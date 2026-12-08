@@ -1,5 +1,6 @@
 """Driving the real llmbroker in tests: its registry seeded through its own public
-store, and its outside world — provider chat completions and curated-list downloads —
+store, and its outside world — provider chat completions and Responses calls, and
+curated-list downloads —
 answered locally. Nothing else of llmbroker is replaced."""
 
 import asyncio
@@ -37,8 +38,31 @@ def completion(content: str | None, tool_calls: list[dict] | None = None) -> htt
     )
 
 
+def response(text: str | None, function_calls: list[dict] | None = None) -> httpx.Response:
+    """An OpenAI Responses answer: ``text`` as one output message, then ``function_calls``."""
+    output: list[dict] = []
+    if text:
+        output.append(
+            {
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": text}],
+            },
+        )
+    output.extend({"type": "function_call", **call} for call in function_calls or [])
+    return httpx.Response(
+        200,
+        json={
+            "status": "completed",
+            "output": output,
+            "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+        },
+    )
+
+
 class FakeProviders:
-    """Answers every chat completion with ``reply`` and records the request bodies."""
+    """Answers every chat completion or Responses call with ``reply`` and records the
+    request bodies."""
 
     def __init__(self) -> None:
         self.bodies: list[dict] = []
@@ -46,7 +70,7 @@ class FakeProviders:
         self.reply: Callable[[dict], httpx.Response] = lambda _body: completion("")
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        if not request.url.path.endswith("/chat/completions"):
+        if not request.url.path.endswith(("/chat/completions", "/responses")):
             return httpx.Response(404)
         body = json.loads(request.content)
         self.bodies.append(body)

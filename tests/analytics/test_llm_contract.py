@@ -10,7 +10,7 @@ import pytest
 
 from dinary_analytics.llm import CHAT_ALIAS, key_ref, run_chat_turn
 
-from _llmbroker_support import FakeProviders, completion, route_provider_http, serve_bundled_presets
+from _llmbroker_support import FakeProviders, response, route_provider_http, serve_bundled_presets
 
 
 @pytest.fixture
@@ -31,15 +31,10 @@ def _add(a: int, b: int) -> int:
 
 
 def _tool_then_answer(body: dict) -> httpx.Response:
-    last = body["messages"][-1]
-    if last["role"] == "tool":
-        return completion(f"sum is {last['content']}")
-    call = {
-        "id": "c1",
-        "type": "function",
-        "function": {"name": "add", "arguments": '{"a": 2, "b": 3}'},
-    }
-    return completion(None, tool_calls=[call])
+    last = body["input"][-1]
+    if last.get("type") == "function_call_output":
+        return response(f"sum is {last['output']}")
+    return response(None, [{"call_id": "c1", "name": "add", "arguments": '{"a": 2, "b": 3}'}])
 
 
 @allure.epic("Analytics")
@@ -55,10 +50,12 @@ def test_a_chat_turn_runs_its_tools_on_the_chat_model(providers, caplog):
     assert len(providers.bodies) == 2
     for body in providers.bodies:
         assert body["model"] == chat_model.model
-        assert body["tools"][0]["function"]["name"] == "add"
-        # OpenAI refuses function tools on chat completions for this model otherwise.
-        assert body["reasoning_effort"] == "none"
-    assert providers.bodies[1]["messages"][-1]["content"] == "5"
+        assert body["tools"][0]["name"] == "add"
+    assert providers.bodies[1]["input"][-1] == {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "5",
+    }
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
