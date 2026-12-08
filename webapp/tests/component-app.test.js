@@ -200,9 +200,8 @@ describe("App flush triggers — receipt queue", () => {
       await receiptStore.enqueue("https://suf.purs.gov.rs/v/?vl=STARTUP1");
 
       mount(App, { global: { plugins: [pinia] } });
-      await drainAsync();
 
-      expect(receiptStore.items).toHaveLength(0);
+      await vi.waitFor(() => expect(receiptStore.items).toHaveLength(0));
     } finally {
       if (onlineDesc) {
         Object.defineProperty(Object.getPrototypeOf(navigator), "onLine", onlineDesc);
@@ -229,9 +228,8 @@ describe("App flush triggers — receipt queue", () => {
 
       Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
       window.dispatchEvent(new Event("online"));
-      await drainAsync();
 
-      expect(receiptStore.items).toHaveLength(0);
+      await vi.waitFor(() => expect(receiptStore.items).toHaveLength(0));
     } finally {
       if (onlineDesc) {
         Object.defineProperty(Object.getPrototypeOf(navigator), "onLine", onlineDesc);
