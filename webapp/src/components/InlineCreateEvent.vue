@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { X, Check } from "lucide-vue-next";
+import { X, Check } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import TagPicker from "./TagPicker.vue";
 

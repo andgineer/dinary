@@ -10,7 +10,7 @@ import {
   Settings,
   Sparkles,
   X,
-} from "lucide-vue-next";
+} from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { useToastStore } from "../stores/toast.js";
 import { recordOutOfSetActivation } from "../composables/oosNudge.js";

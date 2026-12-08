@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref, watch } from "vue";
-import { ArrowDown, ArrowUp, ChevronDown } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, ChevronDown } from "@lucide/vue";
 import BreakdownPanel from "../components/BreakdownPanel.vue";
 import BreakdownRow from "../components/BreakdownRow.vue";
 import { trendKey, useAnalyticsStore } from "../stores/analytics.js";

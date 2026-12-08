@@ -1,5 +1,5 @@
 <script setup>
-import { Eye, EyeOff, Pencil, Trash2 } from "lucide-vue-next";
+import { Eye, EyeOff, Pencil, Trash2 } from "@lucide/vue";
 
 const props = defineProps({
   kind: {

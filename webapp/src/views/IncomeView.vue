@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { RefreshCw, TrendingUp } from "lucide-vue-next";
+import { RefreshCw, TrendingUp } from "@lucide/vue";
 import IncomeForm from "../components/IncomeForm.vue";
 import IncomeRow from "../components/IncomeRow.vue";
 import IncomeEditSheet from "../components/IncomeEditSheet.vue";

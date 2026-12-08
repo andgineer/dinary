@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { Power } from "lucide-vue-next";
+import { Power } from "@lucide/vue";
 import StatusDot from "./StatusDot.vue";
 
 const props = defineProps({

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Calendar, ChevronRight } from "lucide-vue-next";
+import { Calendar, ChevronRight } from "@lucide/vue";
 import TagPicker from "./TagPicker.vue";
 import ManageList from "./ManageList.vue";
 import CurrencyPicker from "./CurrencyPicker.vue";

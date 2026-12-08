@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
-import { X } from "lucide-vue-next";
+import { X } from "@lucide/vue";
 
 const props = defineProps({
   open: { type: Boolean, default: false },

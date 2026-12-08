@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from "vue";
-import { Trash2 } from "lucide-vue-next";
+import { Trash2 } from "@lucide/vue";
 import BaseSheet from "./BaseSheet.vue";
 import ConfirmDeleteSheet from "./ConfirmDeleteSheet.vue";
 import CurrencyPicker from "./CurrencyPicker.vue";

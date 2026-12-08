@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Copy, RefreshCw, X } from "lucide-vue-next";
+import { Copy, RefreshCw, X } from "@lucide/vue";
 import { apiRequest } from "../api/_request.js";
 import { ServerUnreachable } from "../api/serverReach.js";
 import ServerReachHelp from "./ServerReachHelp.vue";

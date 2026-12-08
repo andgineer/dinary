@@ -1,5 +1,5 @@
 <script setup>
-import { Save } from "lucide-vue-next";
+import { Save } from "@lucide/vue";
 
 const props = defineProps({
   bottom: { type: Number, default: 0 },

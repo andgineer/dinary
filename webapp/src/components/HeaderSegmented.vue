@@ -1,5 +1,5 @@
 <script setup>
-import { BarChart3, Cpu, ListChecks, Plus, TrendingUp } from "lucide-vue-next";
+import { BarChart3, Cpu, ListChecks, Plus, TrendingUp } from "@lucide/vue";
 
 const TABS = [
   { id: "add",       icon: Plus,       color: "var(--expense)" },

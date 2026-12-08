@@ -1,6 +1,6 @@
 <script setup>
 import { watch } from "vue";
-import { Pencil } from "lucide-vue-next";
+import { Pencil } from "@lucide/vue";
 import { useSwipeRow } from "../composables/useSwipeRow.js";
 import { useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";

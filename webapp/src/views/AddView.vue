@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from "vue";
-import { QrCode, X, Save } from "lucide-vue-next";
+import { QrCode, X, Save } from "@lucide/vue";
 import ExpenseForm from "../components/ExpenseForm.vue";
 import QrScanner from "../components/QrScanner.vue";
 import KeyboardSaveBar from "../components/KeyboardSaveBar.vue";

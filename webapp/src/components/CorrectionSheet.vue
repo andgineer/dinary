@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Check, Sparkles } from "lucide-vue-next";
+import { Check, Sparkles } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { useReviewStore } from "../stores/review.js";
 import BaseSheet from "./BaseSheet.vue";

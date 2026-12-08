@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
-import { Plus, X, Check } from "lucide-vue-next";
+import { Plus, X, Check } from "@lucide/vue";
 
 const props = defineProps({
   placeholder: { type: String, default: "New name…" },

@@ -140,7 +140,7 @@ Compact would be an explicit prop on every screen, not a global mode.
 
 ## Iconography
 
-Icons come from `lucide-vue-next`. Sizes used in the codebase:
+Icons come from `@lucide/vue`. Sizes used in the codebase:
 
 - **22px** — primary-action icon (HeaderSegmented Add/Review, hero save bar)
 - **20px** — bottom action bar icons (Save, QR)

@@ -2,7 +2,7 @@
 import {
   Plus, Settings, X, Pencil, Eye, EyeOff,
   Save, Search, Calendar, QrCode, Check, Hash, RefreshCw,
-} from "lucide-vue-next";
+} from "@lucide/vue";
 
 const ICONS = {
   plus: Plus,

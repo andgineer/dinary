@@ -1,6 +1,6 @@
 <script setup>
 import { computed, watch } from "vue";
-import { Pencil, Check, Sparkles } from "lucide-vue-next";
+import { Pencil, Check, Sparkles } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { useReviewStore } from "../stores/review.js";
 import { useSwipeRow } from "../composables/useSwipeRow.js";

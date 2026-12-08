@@ -1,5 +1,5 @@
 <script setup>
-import { AlertTriangle, Trash2 } from "lucide-vue-next";
+import { AlertTriangle, Trash2 } from "@lucide/vue";
 
 defineProps({
   open: { type: Boolean, default: false },

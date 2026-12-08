@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { Clock } from "lucide-vue-next";
+import { Clock } from "@lucide/vue";
 import QueueModal from "./components/QueueModal.vue";
 import TemplateSwitchSheet from "./components/TemplateSwitchSheet.vue";
 import HeaderSegmented from "./components/HeaderSegmented.vue";
