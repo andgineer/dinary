@@ -82,6 +82,13 @@ endpoint. The receipt is the source of truth for item amounts; allowing edits
 out of receipt context would create inconsistency between stored receipt items
 and the derived expenses that reference them.
 
+The same holds for the expense date: a receipt-backed expense keeps the date of
+its fiscal receipt, and a date sent for one is rejected (409). The date of a
+manual expense can be corrected. The correction keeps the original time of day
+and timezone offset, and the accounting amount is re-converted from the original
+amount at the exchange rate of the new date, so an amount and a date changed
+together are converted at the new date's rate.
+
 ## Authentication
 
 No auth on admin endpoints. Deployments must sit behind a private network or

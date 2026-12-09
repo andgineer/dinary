@@ -736,6 +736,37 @@ describe("review store: patchExpense()", () => {
   });
 });
 
+describe("review store: patchExpense() with a new datetime", () => {
+  it("re-sorts the loaded list newest first", () => {
+    const store = useReviewStore();
+    store.expenses = [
+      { id: 3, datetime: "2026-05-10 10:00:00+02:00" },
+      { id: 2, datetime: "2026-05-08 10:00:00+02:00" },
+      { id: 1, datetime: "2026-05-05 10:00:00+02:00" },
+    ];
+    store.expensesHasMore = false;
+
+    store.patchExpense(3, { datetime: "2026-05-06 10:00:00+02:00" });
+
+    expect(store.expenses.map((e) => e.id)).toEqual([2, 3, 1]);
+  });
+
+  it("reloads the feed when the expense moves past the loaded page and more exist", () => {
+    const store = useReviewStore();
+    store.expenses = [
+      { id: 3, datetime: "2026-05-10 10:00:00+02:00" },
+      { id: 2, datetime: "2026-05-08 10:00:00+02:00" },
+    ];
+    store.expensesHasMore = true;
+    const fetchSpy = vi.spyOn(reviewApi, "getExpensesFeed").mockResolvedValue({ items: [], has_more: false });
+
+    store.patchExpense(3, { datetime: "2026-04-01 10:00:00+02:00" });
+
+    expect(store.expenses).toEqual([]);
+    expect(fetchSpy).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+  });
+});
+
 describe("review store: confirmAll()", () => {
   beforeEach(() => {
     vi.spyOn(reviewApi, "getExpensesFeed").mockResolvedValue({ items: [], has_more: false });

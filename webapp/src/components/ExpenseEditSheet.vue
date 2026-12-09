@@ -36,6 +36,7 @@ const submitting = ref(false);
 const amount = ref("");
 const selectedCurrency = ref("");
 const comment = ref("");
+const dateValue = ref("");
 
 const SCOPE_OPTIONS = [
   { value: "single", label: "Only this" },
@@ -47,6 +48,9 @@ const SCOPE_OPTIONS = [
 const source = computed(() => props.expense ?? props.ruleItem);
 const isManual = computed(() => props.expense?.receipt_id == null);
 const isReceiptBacked = computed(() => props.expense?.receipt_id != null);
+const originalDate = computed(() => String(props.expense?.datetime ?? "").slice(0, 10));
+const showDate = computed(() => isManual.value && props.expense != null && originalDate.value !== "");
+const dateChanged = computed(() => showDate.value && dateValue.value !== originalDate.value);
 const isCorrection = computed(
   () => props.expense?.review_kind === "expense_correction",
 );
@@ -86,6 +90,7 @@ watch(
     selectedCurrency.value =
       props.expense?.currency_original || currencyStore.preferredCode || "";
     comment.value = props.expense?.comment ?? "";
+    dateValue.value = originalDate.value;
   },
   { immediate: true },
 );
@@ -160,6 +165,10 @@ async function save() {
       return;
     }
   }
+  if (showDate.value && !/^\d{4}-\d{2}-\d{2}$/.test(dateValue.value)) {
+    toast.show("Enter a valid date", "error");
+    return;
+  }
   submitting.value = true;
   try {
     if (props.expense) {
@@ -176,6 +185,8 @@ async function save() {
         patch.amount_original = Number.parseFloat(String(amount.value).replace(",", "."));
         patch.currency_original = selectedCurrency.value;
       }
+      const changedDate = dateChanged.value ? dateValue.value : null;
+      if (changedDate) patch.expense_date = changedDate;
       await reviewStore.updateExpense(props.expense.id, patch);
       const ev = selectedEventId.value
         ? (visibleEvents.value.find((e) => e.id === selectedEventId.value) ?? null)
@@ -192,6 +203,9 @@ async function save() {
               amount_original: Number.parseFloat(String(amount.value).replace(",", ".")),
               currency_original: selectedCurrency.value,
             }
+          : {}),
+        ...(changedDate
+          ? { datetime: changedDate + String(props.expense.datetime).slice(10) }
           : {}),
       });
     } else if (props.ruleItem) {
@@ -243,6 +257,17 @@ function onReceiptResolved() {
       <CurrencyAmountRow
         v-model:amount="amount"
         v-model:currency="selectedCurrency"
+      />
+    </div>
+
+    <div v-if="showDate" class="field-block" data-testid="date-block">
+      <div class="field-label">DATE</div>
+      <input
+        v-model="dateValue"
+        type="date"
+        class="date-input"
+        aria-label="Expense date"
+        data-testid="date-input"
       />
     </div>
 
@@ -531,6 +556,24 @@ function onReceiptResolved() {
 .tag-toggle.is-inactive {
   opacity: 0.6;
   border-style: dashed;
+}
+
+.date-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text);
+  font-size: 0.82rem;
+  padding: 0.2rem 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.date-input:focus {
+  outline: none;
+  border-bottom-color: #60a5fa;
 }
 
 .event-select {

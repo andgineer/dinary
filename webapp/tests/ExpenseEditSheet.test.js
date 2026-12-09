@@ -417,3 +417,67 @@ describe("ExpenseEditSheet — save (rule item path)", () => {
     expect(updateSpy).toHaveBeenCalledWith(99, expect.objectContaining({ update_rule: true }));
   });
 });
+
+describe("ExpenseEditSheet — date field", () => {
+  const MANUAL = { ...EXPENSE, datetime: "2026-05-10 18:45:12+02:00" };
+
+  function mountWithSpies(expense) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useCatalogStore(pinia).replaceSnapshot(CATALOG);
+    const reviewStore = useReviewStore(pinia);
+    const updateSpy = vi.spyOn(reviewStore, "updateExpense").mockResolvedValue();
+    const patchSpy = vi.spyOn(reviewStore, "patchExpense").mockImplementation(() => {});
+    const wrapper = mount(ExpenseEditSheet, {
+      props: { open: true, expense, suggestions: [] },
+      global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB, CategorySheet: true } },
+    });
+    return { wrapper, updateSpy, patchSpy };
+  }
+
+  it("is shown for a manual expense, prefilled with the stored date", () => {
+    const { wrapper } = mountWithSpies(MANUAL);
+    const input = wrapper.find('[data-testid="date-input"]');
+    expect(input.exists()).toBe(true);
+    expect(input.element.value).toBe("2026-05-10");
+  });
+
+  it("is hidden for a receipt-backed expense", () => {
+    const { wrapper } = mountWithSpies({ ...MANUAL, receipt_id: 7 });
+    expect(wrapper.find('[data-testid="date-block"]').exists()).toBe(false);
+  });
+
+  it("is hidden on the rule item path", () => {
+    const { wrapper } = mountWithSpies(null);
+    expect(wrapper.find('[data-testid="date-block"]').exists()).toBe(false);
+  });
+
+  it("leaves the date out of the patch when it is unchanged", async () => {
+    const { wrapper, updateSpy, patchSpy } = mountWithSpies(MANUAL);
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(updateSpy.mock.calls[0][1]).not.toHaveProperty("expense_date");
+    expect(patchSpy.mock.calls[0][1]).not.toHaveProperty("datetime");
+  });
+
+  it("sends a changed date and patches the list item keeping time and offset", async () => {
+    const { wrapper, updateSpy, patchSpy } = mountWithSpies(MANUAL);
+    await wrapper.find('[data-testid="date-input"]').setValue("2026-05-03");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(updateSpy).toHaveBeenCalledWith(42, expect.objectContaining({ expense_date: "2026-05-03" }));
+    expect(patchSpy).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ datetime: "2026-05-03 18:45:12+02:00" }),
+    );
+  });
+
+  it("refuses to save an empty date", async () => {
+    const { wrapper, updateSpy } = mountWithSpies(MANUAL);
+    await wrapper.find('[data-testid="date-input"]').setValue("");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(wrapper.emitted("close")).toBeFalsy();
+  });
+});

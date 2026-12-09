@@ -2,6 +2,9 @@
 
 import json
 import logging
+from datetime import date
+from decimal import Decimal
+from unittest.mock import patch
 
 import allure
 
@@ -328,6 +331,101 @@ class TestPatchExpense:
         assert len(rows) == 1, "exactly one rule row — no duplicate upsert"
         assert rows[0][0] == 2, "rule must reflect the new category"
         assert json.loads(rows[0][1]) == [1], "rule must carry the supplied tag_ids"
+
+
+def _rate_by_day(_con, amount: Decimal, currency: str, expense_date: date) -> Decimal:
+    if currency == "EUR":
+        return amount * Decimal(expense_date.day)
+    return amount
+
+
+@allure.epic("Expenses")
+@allure.feature("API")
+@allure.story("PATCH /api/expenses/{id} date")
+@patch("dinary.api.controllers.expenses.convert_to_accounting_amount", side_effect=_rate_by_day)
+class TestPatchExpenseDate:
+    def _seed_manual(self, *, receipt_id=None):
+        con = storage.get_connection()
+        try:
+            if receipt_id is not None:
+                con.execute(
+                    "INSERT INTO receipts (id, client_receipt_id, url)"
+                    f" VALUES ({receipt_id}, 'pd-r1', 'https://x')"  # noqa: S608
+                )
+            con.execute(
+                "INSERT INTO expenses (id, client_expense_id, datetime, amount,"
+                " amount_original, currency_original, category_id, receipt_id)"
+                " VALUES (1, 'pd-e1', '2026-05-10 18:45:12+02:00', 30.0, 3.0, 'EUR', 1, ?)",
+                [receipt_id],
+            )
+        finally:
+            con.close()
+
+    def _row(self):
+        con = storage.get_connection()
+        try:
+            return con.execute(
+                "SELECT datetime, amount, amount_original, currency_original"
+                " FROM expenses WHERE id = 1"
+            ).fetchone()
+        finally:
+            con.close()
+
+    def test_date_change_keeps_time_and_offset(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        resp = client.patch("/api/expenses/1", json={"expense_date": "2026-05-03"})
+        assert resp.status_code == 204
+        assert str(self._row()[0]) == "2026-05-03 18:45:12+02:00"
+
+    def test_date_change_reconverts_amount_at_new_date(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        resp = client.patch("/api/expenses/1", json={"expense_date": "2026-05-03"})
+        assert resp.status_code == 204
+        row = self._row()
+        assert float(row[1]) == 9.0
+        assert float(row[2]) == 3.0
+        assert row[3] == "EUR"
+
+    def test_amount_and_date_together_use_new_date(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        resp = client.patch(
+            "/api/expenses/1",
+            json={"expense_date": "2026-05-04", "amount_original": "5", "currency_original": "EUR"},
+        )
+        assert resp.status_code == 204
+        row = self._row()
+        assert str(row[0]).startswith("2026-05-04 ")
+        assert float(row[1]) == 20.0
+        assert float(row[2]) == 5.0
+
+    def test_receipt_backed_expense_rejects_date(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual(receipt_id=1)
+        resp = client.patch(
+            "/api/expenses/1",
+            json={"expense_date": "2026-05-03", "comment": "changed"},
+        )
+        assert resp.status_code == 409
+        con = storage.get_connection()
+        try:
+            row = con.execute("SELECT datetime, comment FROM expenses WHERE id = 1").fetchone()
+        finally:
+            con.close()
+        assert str(row[0]) == "2026-05-10 18:45:12+02:00"
+        assert row[1] != "changed"
+
+    def test_absent_date_leaves_datetime_and_amount(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        resp = client.patch("/api/expenses/1", json={"comment": "x"})
+        assert resp.status_code == 204
+        row = self._row()
+        assert str(row[0]) == "2026-05-10 18:45:12+02:00"
+        assert float(row[1]) == 30.0
+        _convert.assert_not_called()
+
+    def test_invalid_date_is_rejected(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        resp = client.patch("/api/expenses/1", json={"expense_date": "2026-02-30"})
+        assert resp.status_code == 422
 
 
 @allure.epic("Expenses")

@@ -301,6 +301,27 @@ export const useReviewStore = defineStore("review", () => {
 
   function patchExpense(id, patch) {
     expenses.value = expenses.value.map((e) => (e.id === id ? { ...e, ...patch } : e));
+    if ("datetime" in patch) {
+      _resortExpenses(id);
+      return;
+    }
+    _persistExpenses();
+  }
+
+  function _compareFeedOrder(a, b) {
+    if (a.datetime !== b.datetime) return String(a.datetime) < String(b.datetime) ? 1 : -1;
+    return b.id - a.id;
+  }
+
+  function _resortExpenses(movedId) {
+    const sorted = [...expenses.value].sort(_compareFeedOrder);
+    // An expense moved past the loaded window would shift the server's page offsets.
+    if (expensesHasMore.value && sorted.at(-1)?.id === movedId) {
+      resetExpenses();
+      void loadExpensesNextPage();
+      return;
+    }
+    expenses.value = sorted;
     _persistExpenses();
   }
 

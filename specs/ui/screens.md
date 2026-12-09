@@ -288,10 +288,12 @@ When the doubtful list has fully paginated (`!hasMore`) and at least one doubtfu
 
 Tapping any row, the Edit pencil, the Edit panel button (or releasing a long swipe on a certain row) opens the sheet:
 
-- **Manual expense** (`receipt_id == null`): AMOUNT block visible at top. Footer Delete is ghost-danger (outline only).
-- **Receipt-backed expense**: no AMOUNT block; instead a small `FROM RECEIPT` pill next to the EDIT EXPENSE eyebrow. SCOPE radios appear at the bottom of the body (`Only this` / `Last month` / `This year` / `All history`, default `single`). "Also update rule" checkbox below SCOPE if the source has `has_rule`. Footer Delete reads "Delete receipt" with a danger-tint background fill.
+- **Manual expense** (`receipt_id == null`): AMOUNT block visible at top, followed by a DATE field prefilled with the expense's date as the user sees it. Footer Delete is ghost-danger (outline only).
+- **Receipt-backed expense**: no AMOUNT block and no DATE field, because the fiscal receipt fixes both; instead a small `FROM RECEIPT` pill next to the EDIT EXPENSE eyebrow. SCOPE radios appear at the bottom of the body (`Only this` / `Last month` / `This year` / `All history`, default `single`). "Also update rule" checkbox below SCOPE if the source has `has_rule`. Footer Delete reads "Delete receipt" with a danger-tint background fill.
 
 Save is sky-blue `#60a5fa`, disabled until a category is selected.
+
+Correcting the date of a manual expense moves it to the new day and keeps its time of day. The list re-sorts so the expense appears at its new position.
 
 ### Delete flows
 

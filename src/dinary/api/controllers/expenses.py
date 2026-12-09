@@ -3,7 +3,7 @@
 import json
 import logging
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -72,6 +72,7 @@ class ExpenseEditRequest(BaseModel):
     amount_original: Decimal | None = None
     currency_original: str | None = None
     comment: str | None = None
+    expense_date: date | None = None
 
 
 class ExpenseListTag(BaseModel):
@@ -276,6 +277,36 @@ def _update_amount(
     )
 
 
+def _update_date(con: sqlite3.Connection, expense_id: int, new_date: date) -> None:
+    row = con.execute("SELECT datetime FROM expenses WHERE id = ?", [expense_id]).fetchone()
+    stored = datetime.fromisoformat(str(row[0]))
+    moved = stored.replace(year=new_date.year, month=new_date.month, day=new_date.day)
+    con.execute("UPDATE expenses SET datetime = ? WHERE id = ?", [moved, expense_id])
+
+
+def _reconvert_amount(con: sqlite3.Connection, expense_id: int) -> None:
+    row = con.execute(
+        "SELECT amount_original, currency_original FROM expenses WHERE id = ?",
+        [expense_id],
+    ).fetchone()
+    _update_amount(con, expense_id, Decimal(str(row[0])), str(row[1]))
+
+
+def _apply_date_and_amount(
+    con: sqlite3.Connection,
+    expense_id: int,
+    req: ExpenseEditRequest,
+    receipt_id: int | None,
+) -> None:
+    # The date goes first: the accounting amount is converted at the rate of the expense date.
+    if req.expense_date is not None:
+        _update_date(con, expense_id, req.expense_date)
+    if req.amount_original is not None and receipt_id is None:
+        _update_amount(con, expense_id, req.amount_original, req.currency_original)
+    elif req.expense_date is not None:
+        _reconvert_amount(con, expense_id)
+
+
 def delete_expense_sync(expense_id: int, con: sqlite3.Connection) -> None:
     """Delete a manual expense. Raises 404 if not found, 409 if receipt-backed."""
     row = con.execute(
@@ -307,6 +338,11 @@ def edit_expense_sync(
         raise HTTPException(status_code=404, detail="Expense not found")
 
     receipt_id = row[1]
+    if req.expense_date is not None and receipt_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Receipt-backed expenses keep the date of their receipt",
+        )
 
     if req.category_id is not None:
         correct_category_sync(
@@ -318,8 +354,7 @@ def edit_expense_sync(
         )
 
     with transaction(con):
-        if req.amount_original is not None and receipt_id is None:
-            _update_amount(con, expense_id, req.amount_original, req.currency_original)
+        _apply_date_and_amount(con, expense_id, req, receipt_id)
         if req.comment is not None:
             con.execute(
                 "UPDATE expenses SET comment = ? WHERE id = ?",
