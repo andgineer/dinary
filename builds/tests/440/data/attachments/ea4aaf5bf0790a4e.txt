@@ -1,0 +1,2 @@
+2026-12-08 09:42:14,457 WARNING  dinary.adapters.receipts.serbian — Token not found in HTML for https://suf.purs.gov.rs/v/?vl=test
+2026-12-08 09:42:14,458 WARNING  dinary.adapters.receipts.serbian — Using journal fallback for https://suf.purs.gov.rs/v/?vl=test; validation passed

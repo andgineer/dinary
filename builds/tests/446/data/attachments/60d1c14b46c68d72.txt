@@ -1,0 +1,2 @@
+2026-12-08 10:37:22,391 WARNING  dinary_analytics.refresh — ledger replica refresh failed: first
+2026-12-08 10:37:22,401 WARNING  dinary_analytics.refresh — ledger replica refresh failed: second
