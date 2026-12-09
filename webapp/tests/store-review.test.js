@@ -767,6 +767,33 @@ describe("review store: patchExpense() with a new datetime", () => {
   });
 });
 
+describe("review store: loadExpensesNextPage() across a reset", () => {
+  it("drops a page that was in flight when the list was reset", async () => {
+    const store = useReviewStore();
+    store.expenses = [{ id: 9, datetime: "2026-05-10 10:00:00+02:00" }];
+    store.expensesPage = 1;
+    store.expensesHasMore = true;
+    let resolveStale;
+    const fetchSpy = vi
+      .spyOn(reviewApi, "getExpensesFeed")
+      .mockImplementationOnce(() => new Promise((r) => { resolveStale = r; }))
+      .mockResolvedValueOnce({ items: [{ id: 1, datetime: "2026-05-01 10:00:00+02:00" }], has_more: true });
+
+    const stale = store.loadExpensesNextPage();
+    store.resetExpenses();
+    await store.loadExpensesNextPage();
+    resolveStale({ items: [{ id: 50, datetime: "2026-01-01 10:00:00+02:00" }], has_more: false });
+    await stale;
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(1, { page: 2, pageSize: 20 });
+    expect(fetchSpy).toHaveBeenNthCalledWith(2, { page: 1, pageSize: 20 });
+    expect(store.expenses.map((e) => e.id)).toEqual([1]);
+    expect(store.expensesPage).toBe(1);
+    expect(store.expensesHasMore).toBe(true);
+    expect(store.expensesLoading).toBe(false);
+  });
+});
+
 describe("review store: confirmAll()", () => {
   beforeEach(() => {
     vi.spyOn(reviewApi, "getExpensesFeed").mockResolvedValue({ items: [], has_more: false });

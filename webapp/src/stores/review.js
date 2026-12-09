@@ -53,6 +53,7 @@ export const useReviewStore = defineStore("review", () => {
   const expensesPage = ref(cachedExpenses?.page ?? 0);
   const expensesHasMore = ref(cachedExpenses?.hasMore ?? true);
   const expensesLoading = ref(false);
+  let expensesGeneration = 0;
 
   function _persistExpenses() {
     try {
@@ -205,9 +206,12 @@ export const useReviewStore = defineStore("review", () => {
     if (expensesLoading.value) return;
     if (expensesPage.value > 0 && !expensesHasMore.value) return;
     expensesLoading.value = true;
+    const generation = expensesGeneration;
     try {
       const nextPage = expensesPage.value + 1;
       const data = await getExpensesFeed({ page: nextPage, pageSize: 20 });
+      // A reset during the request makes this page belong to a list that no longer exists.
+      if (generation !== expensesGeneration) return;
       const existingIds = new Set(expenses.value.map((e) => e.id));
       const incoming = (data.items ?? []).filter((e) => !existingIds.has(e.id));
       expenses.value = [...expenses.value, ...incoming];
@@ -220,7 +224,7 @@ export const useReviewStore = defineStore("review", () => {
         toast.show(err?.message || "Failed to load expenses", "error");
       }
     } finally {
-      expensesLoading.value = false;
+      if (generation === expensesGeneration) expensesLoading.value = false;
     }
   }
 
@@ -234,6 +238,7 @@ export const useReviewStore = defineStore("review", () => {
   }
 
   function resetExpenses() {
+    expensesGeneration += 1;
     expenses.value = [];
     expensesPage.value = 0;
     expensesHasMore.value = true;

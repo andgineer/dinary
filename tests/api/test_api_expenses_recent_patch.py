@@ -402,16 +402,55 @@ class TestPatchExpenseDate:
         self._seed_manual(receipt_id=1)
         resp = client.patch(
             "/api/expenses/1",
-            json={"expense_date": "2026-05-03", "comment": "changed"},
+            json={"expense_date": "2026-05-03", "comment": "changed", "category_id": 2},
         )
         assert resp.status_code == 409
         con = storage.get_connection()
         try:
-            row = con.execute("SELECT datetime, comment FROM expenses WHERE id = 1").fetchone()
+            row = con.execute(
+                "SELECT datetime, comment, category_id FROM expenses WHERE id = 1"
+            ).fetchone()
         finally:
             con.close()
         assert str(row[0]) == "2026-05-10 18:45:12+02:00"
         assert row[1] != "changed"
+        assert row[2] == 1
+
+    def test_missing_rate_rejects_edit_before_any_write(self, _convert, client, db):  # noqa: ARG002
+        self._seed_manual()
+        _convert.side_effect = ValueError("no rate for 2026-05-03")
+        resp = client.patch(
+            "/api/expenses/1",
+            json={"expense_date": "2026-05-03", "category_id": 2, "comment": "changed"},
+        )
+        assert resp.status_code == 422
+        con = storage.get_connection()
+        try:
+            row = con.execute(
+                "SELECT datetime, amount, category_id, comment FROM expenses WHERE id = 1"
+            ).fetchone()
+        finally:
+            con.close()
+        assert str(row[0]) == "2026-05-10 18:45:12+02:00"
+        assert float(row[1]) == 30.0
+        assert row[2] == 1
+        assert row[3] != "changed"
+
+    def test_date_change_on_naive_datetime_stays_naive(self, _convert, client, db):  # noqa: ARG002
+        con = storage.get_connection()
+        try:
+            con.execute(
+                "INSERT INTO expenses (id, client_expense_id, datetime, amount,"
+                " amount_original, currency_original, category_id)"
+                " VALUES (1, 'pd-naive', '2012-12-01 12:00:00', 3.0, 3.0, 'EUR', 1)",
+            )
+        finally:
+            con.close()
+        resp = client.patch("/api/expenses/1", json={"expense_date": "2012-12-05"})
+        assert resp.status_code == 204
+        row = self._row()
+        assert str(row[0]) == "2012-12-05 12:00:00"
+        assert float(row[1]) == 15.0
 
     def test_absent_date_leaves_datetime_and_amount(self, _convert, client, db):  # noqa: ARG002
         self._seed_manual()

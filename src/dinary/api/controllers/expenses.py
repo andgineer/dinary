@@ -1,5 +1,6 @@
 """Expense creation and editing business logic."""
 
+import dataclasses
 import json
 import logging
 import sqlite3
@@ -255,56 +256,58 @@ def list_expenses_sync(
     }
 
 
-def _update_amount(
-    con: sqlite3.Connection,
-    expense_id: int,
-    amount_original: Decimal,
-    currency_original: str | None,
-) -> None:
-    currency = currency_original or settings.app_currency
-    exp_row = con.execute(
-        "SELECT datetime FROM expenses WHERE id = ?",
-        [expense_id],
-    ).fetchone()
-    if exp_row is None:
-        return
-    expense_date = datetime.fromisoformat(str(exp_row[0])).date()
-    with value_error_as_422():
-        amount_acc = convert_to_accounting_amount(con, amount_original, currency, expense_date)
-    con.execute(
-        "UPDATE expenses SET amount_original = ?, currency_original = ?, amount = ? WHERE id = ?",
-        [float(amount_original), currency, float(amount_acc), expense_id],
-    )
+@dataclasses.dataclass(frozen=True)
+class _AmountUpdate:
+    moved_datetime: datetime | None
+    amount_original: Decimal
+    currency_original: str
+    amount: Decimal
 
 
-def _update_date(con: sqlite3.Connection, expense_id: int, new_date: date) -> None:
-    row = con.execute("SELECT datetime FROM expenses WHERE id = ?", [expense_id]).fetchone()
-    stored = datetime.fromisoformat(str(row[0]))
-    moved = stored.replace(year=new_date.year, month=new_date.month, day=new_date.day)
-    con.execute("UPDATE expenses SET datetime = ? WHERE id = ?", [moved, expense_id])
-
-
-def _reconvert_amount(con: sqlite3.Connection, expense_id: int) -> None:
-    row = con.execute(
-        "SELECT amount_original, currency_original FROM expenses WHERE id = ?",
-        [expense_id],
-    ).fetchone()
-    _update_amount(con, expense_id, Decimal(str(row[0])), str(row[1]))
-
-
-def _apply_date_and_amount(
+def _plan_amount_update(
     con: sqlite3.Connection,
     expense_id: int,
     req: ExpenseEditRequest,
     receipt_id: int | None,
-) -> None:
-    # The date goes first: the accounting amount is converted at the rate of the expense date.
+) -> _AmountUpdate | None:
+    amount_changes = req.amount_original is not None and receipt_id is None
+    if not amount_changes and req.expense_date is None:
+        return None
+    row = con.execute(
+        "SELECT datetime, amount_original, currency_original FROM expenses WHERE id = ?",
+        [expense_id],
+    ).fetchone()
+    stored = datetime.fromisoformat(str(row[0]))
+    moved = None
     if req.expense_date is not None:
-        _update_date(con, expense_id, req.expense_date)
-    if req.amount_original is not None and receipt_id is None:
-        _update_amount(con, expense_id, req.amount_original, req.currency_original)
-    elif req.expense_date is not None:
-        _reconvert_amount(con, expense_id)
+        new_date = req.expense_date
+        moved = stored.replace(year=new_date.year, month=new_date.month, day=new_date.day)
+    if req.amount_original is not None and amount_changes:
+        amount_original = req.amount_original
+        currency = req.currency_original or settings.app_currency
+    else:
+        amount_original = Decimal(str(row[1]))
+        currency = str(row[2])
+    with value_error_as_422():
+        amount_acc = convert_to_accounting_amount(
+            con,
+            amount_original,
+            currency,
+            (moved or stored).date(),
+        )
+    return _AmountUpdate(moved, amount_original, currency, amount_acc)
+
+
+def _apply_amount_update(con: sqlite3.Connection, expense_id: int, update: _AmountUpdate) -> None:
+    if update.moved_datetime is not None:
+        con.execute(
+            "UPDATE expenses SET datetime = ? WHERE id = ?",
+            [update.moved_datetime, expense_id],
+        )
+    con.execute(
+        "UPDATE expenses SET amount_original = ?, currency_original = ?, amount = ? WHERE id = ?",
+        [float(update.amount_original), update.currency_original, float(update.amount), expense_id],
+    )
 
 
 def delete_expense_sync(expense_id: int, con: sqlite3.Connection) -> None:
@@ -344,6 +347,9 @@ def edit_expense_sync(
             detail="Receipt-backed expenses keep the date of their receipt",
         )
 
+    # Planned before any write: a missing rate must not leave the category correction committed.
+    amount_update = _plan_amount_update(con, expense_id, req, receipt_id)
+
     if req.category_id is not None:
         correct_category_sync(
             expense_id,
@@ -354,7 +360,8 @@ def edit_expense_sync(
         )
 
     with transaction(con):
-        _apply_date_and_amount(con, expense_id, req, receipt_id)
+        if amount_update is not None:
+            _apply_amount_update(con, expense_id, amount_update)
         if req.comment is not None:
             con.execute(
                 "UPDATE expenses SET comment = ? WHERE id = ?",
