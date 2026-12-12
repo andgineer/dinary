@@ -42,10 +42,14 @@ operators can spot unreliable providers without digging through server logs.
 
 ## Prompt design principles
 
-- Single batch call per receipt: all normalised item names plus store name plus
-  the full active category list in one request. One call per receipt avoids per-item
-  latency and allows the model to use item context (a receipt from a clothing store
-  disambiguates borderline items).
+- Each receipt classification request batches the normalised item names that need
+  model classification with the store name and the visible category list. Batching
+  avoids per-item latency and allows the model to use item context (a receipt from a
+  clothing store disambiguates borderline items).
+- The receipt shares up to eight spelling-matched examples from current rules across
+  chains. A user-reviewed assignment is authoritative for its product. A model-assigned
+  category is provisional. The model should apply an example only to genuinely comparable
+  products.
 - Category IDs are passed as `id: group: name` tuples. The group context helps
   models correctly assign items to broadly-named categories (e.g. "fruit" as the
   catch-all for all produce, not just fruit).

@@ -9,6 +9,7 @@ from llmbroker import AsyncBroker, AsyncResult, LLMRequestError
 
 from dinary.config import settings
 from dinary.db.catalog import list_visible_categories
+from dinary.db.classification_rules import ExampleRule
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,14 @@ _SYSTEM_PROMPT = (
     'If tags are provided, add "tags": [<tag_id>, ...] with tag IDs that clearly apply to the'
     " item; omit if none clearly fit; do not guess."
 )
+
+_EXAMPLE_GUIDANCE = (
+    "A user-reviewed assignment is authoritative for that product. "
+    "A model-assigned category is provisional. "
+    "Use an example for a new item only when the products are genuinely comparable."
+)
+
+_EXAMPLE_LABELS = {"user_correction": "user reviewed", "llm": "model assigned"}
 
 
 @dataclass(slots=True)
@@ -71,6 +80,7 @@ def _build_user_message(
     store_name_raw: str,
     categories: dict[int, str],
     tags: dict[int, str],
+    examples: list[ExampleRule] | None = None,
 ) -> str:
     cat_lines = "\n".join(f"{cat_id}: {name}" for cat_id, name in sorted(categories.items()))
     item_lines = "\n".join(f"- {item}" for item in items)
@@ -78,6 +88,13 @@ def _build_user_message(
     if tags:
         tag_lines = "\n".join(f"{tag_id}: {name}" for tag_id, name in sorted(tags.items()))
         msg += f"\n\nTags:\n{tag_lines}"
+    if examples:
+        example_lines = "\n".join(
+            f"- {json.dumps(rule.item_name_normalized, ensure_ascii=False)}"
+            f" → {rule.category_id} ({_EXAMPLE_LABELS[rule.source]})"
+            for rule in examples
+        )
+        msg += f"\n\nHistorical examples:\n{_EXAMPLE_GUIDANCE}\n{example_lines}"
     msg += f"\n\nItems:\n{item_lines}"
     return msg
 
@@ -116,10 +133,12 @@ async def classify_receipt(
     categories: dict[int, str],
     tags: dict[int, str] | None = None,
     execution_id: int | None = None,
+    *,
+    examples: list[ExampleRule] | None = None,
 ) -> ClassifyOutcome:
     if tags is None:
         tags = {}
-    user_msg = _build_user_message(items, store_name_raw, categories, tags)
+    user_msg = _build_user_message(items, store_name_raw, categories, tags, examples)
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": user_msg},

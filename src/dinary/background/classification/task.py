@@ -22,6 +22,7 @@ from dinary.adapters.receipts.types import (
     ParserParseError,
     ParserRequestError,
 )
+from dinary.background.classification.examples import select_examples
 from dinary.background.classification.item_normalizer import normalize_item_name
 from dinary.background.classification.persist import (
     PersistenceOptions,
@@ -39,7 +40,7 @@ from dinary.background.classification.store_resolver import resolve_store
 from dinary.config import settings
 from dinary.db import storage
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE
-from dinary.db.classification_rules import RuleHit, classify_by_rules
+from dinary.db.classification_rules import ExampleRule, RuleHit, classify_by_rules
 from dinary.db.receipts import (
     ReceiptItemRow,
     ReceiptJobRow,
@@ -481,6 +482,7 @@ async def _run_llm_pass(
     llm_queue: list[tuple[int, str]],
     categories: dict[int, str],
     tags: dict[int, str],
+    examples: list[ExampleRule] | None = None,
 ) -> tuple[dict[int, ClassificationResult], str | None]:
     """Call LLM for queued items; return (results keyed by item_id, call id).
 
@@ -504,6 +506,7 @@ async def _run_llm_pass(
             categories,
             tags,
             execution_id=job.receipt_id,
+            examples=examples,
         )
         if outcome.broker_unavailable:
             raise ConnectionError(
@@ -611,8 +614,20 @@ async def _classify_and_persist(
             await asyncio.to_thread(_load_top_fallback_categories, 1)
         )[0]
 
+    examples = (
+        await asyncio.to_thread(select_examples, [name for _, name in llm_queue], categories)
+        if llm_queue
+        else []
+    )
     try:
-        llm_results, call_id = await _run_llm_pass(broker, job, llm_queue, categories, tags)
+        llm_results, call_id = await _run_llm_pass(
+            broker,
+            job,
+            llm_queue,
+            categories,
+            tags,
+            examples,
+        )
     except ClassificationExhaustedError:
         top_cats = await asyncio.to_thread(_load_top_fallback_categories, _FALLBACK_CATEGORY_COUNT)
         primary_cat = top_cats[0]

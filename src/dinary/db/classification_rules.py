@@ -35,6 +35,26 @@ class RuleSpec:
     llm_call_id: str | None = None
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class ExampleRule:
+    item_name_normalized: str
+    category_id: int
+    source: str
+
+
+def list_example_rules(conn: sqlite3.Connection) -> list[ExampleRule]:
+    """Read current assignments across chains in stable rule order."""
+    rows = conn.execute(
+        """
+        SELECT item_name_normalized, category_id, source
+          FROM classification_rules
+         WHERE confidence_level > 1 AND TRIM(item_name_normalized) <> ''
+         ORDER BY id
+        """,
+    )
+    return [ExampleRule(*row) for row in rows]
+
+
 def classify_by_rules(
     conn: sqlite3.Connection,
     chain_id: int | None,

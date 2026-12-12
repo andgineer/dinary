@@ -58,6 +58,10 @@ class TestBuildUserMessage:
         msg = _build_user_message(["hleb"], "Lidl", _CATEGORIES, {})
         assert "Tags:" not in msg
 
+    def test_empty_examples_preserve_the_prompt(self):
+        msg = _build_user_message(["hleb"], "Lidl", {1: "Food: food"}, {1: "dog"}, [])
+        assert msg == "Store: Lidl\n\nCategories:\n1: Food: food\n\nTags:\n1: dog\n\nItems:\n- hleb"
+
 
 @allure.epic("Receipts")
 @allure.feature("Pipeline")

@@ -7,11 +7,12 @@ from invoke import task
 
 from dinary.adapters.receipts.serbian import parse_receipt
 from dinary.adapters.receipts.types import ParserParseError, ParserRequestError
+from dinary.background.classification.examples import select_examples
 from dinary.background.classification.item_normalizer import normalize_item_name
 from dinary.background.classification.receipt_classifier import (
     classify_receipt as llm_classify_receipt,
 )
-from dinary.db.catalog import list_visible_categories
+from dinary.background.classification.receipt_classifier import load_categories, load_tags
 from dinary.db.receipts import requeue_receipts
 from dinary.db.storage import DB_PATH, get_connection
 
@@ -34,12 +35,10 @@ def classify_receipt(c, url):  # noqa: ARG001
 
     con = get_connection()
     try:
-        cats = list_visible_categories(con)
-        tag_rows = con.execute("SELECT id, name FROM tags WHERE is_active = 1").fetchall()
-        tags = {int(r[0]): str(r[1]) for r in tag_rows}
+        categories = load_categories(con)
+        tags = load_tags(con)
     finally:
         con.close()
-    categories = {row.id: f"{row.group_name}: {row.name}" for row in cats}
 
     async def _run_all() -> None:
         async with llms:
@@ -78,12 +77,14 @@ async def _run_receipt(
     normalized = [normalize_item_name(item.name_raw) for item in receipt.items]
 
     try:
+        examples = await asyncio.to_thread(select_examples, normalized, categories)
         outcome = await llm_classify_receipt(
             broker,
             normalized,
             receipt.store_name,
             categories,
             tags,
+            examples=examples,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"  LLM error: {exc}")

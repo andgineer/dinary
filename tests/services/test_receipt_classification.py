@@ -13,6 +13,8 @@ import llmbroker
 import pytest
 
 from dinary.adapters.rates.helpers import save_db_rate
+from dinary.api.controllers.rules import build_rules_feed
+from dinary.background.classification import examples
 from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
     ClassifyOutcome,
@@ -34,6 +36,7 @@ from dinary.background.classification.task import (
 )
 from dinary.config import settings
 from dinary.db import db_migrations, storage
+from dinary.db.classification_rules import RuleSpec, create_or_update_rule
 from dinary.db.receipts import (
     ReceiptJobRow,
     claim_next_job,
@@ -168,9 +171,15 @@ class TestClassifyAndPersist:
         items = get_receipt_items(conn, receipt_id)
         conn.close()
 
-        with _classify_patch([_hleb_result(conf=4)]) as mock_classify:
-            asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
+        broker = _broker()
+        with (
+            _classify_patch([_hleb_result(conf=4)]) as mock_classify,
+            patch("dinary.background.classification.task.select_examples") as mock_select,
+        ):
+            asyncio.run(_classify_and_persist(broker, job, items, None, None))
             mock_classify.assert_not_called()
+            mock_select.assert_not_called()
+            broker.count.assert_not_awaited()
 
         conn2 = storage.get_connection()
         try:
@@ -185,6 +194,59 @@ class TestClassifyAndPersist:
         assert exp[0] == 120.0
         assert exp[1] == 1
         assert exp[2] == 4
+
+    def test_mixed_receipt_sends_same_examples_on_retry_and_keeps_review_provenance(self, conn):
+        _seed_catalog(conn)
+        receipt_id = _seed_receipt(conn)
+        conn.execute(
+            "INSERT INTO receipt_items (receipt_id, name_raw, total_price, quantity, unit_price)"
+            " VALUES (?, 'Jogurt novi', 10, 1, 10)",
+            [receipt_id],
+        )
+        create_or_update_rule(conn, None, "hleb", RuleSpec(1, 4, "llm"))
+        create_or_update_rule(conn, None, "jogurt 1", RuleSpec(2, 4, "user_correction"))
+        for index in range(2, 12):
+            create_or_update_rule(conn, None, f"jogurt {index}", RuleSpec(1, 3, "llm"))
+        job = claim_next_job(conn)
+        items = get_receipt_items(conn, receipt_id)
+        failed, accepted = _make_execution(), _make_execution()
+        accepted.text = (
+            '[{"item":"jogurt novi","category_id":2,"confidence":3,"alternatives":[1,3]}]'
+        )
+        broker = _broker()
+        broker.count.return_value = 2
+        executions = iter([failed, accepted])
+
+        with patch.object(
+            examples, "list_example_rules", wraps=examples.list_example_rules
+        ) as read:
+
+            async def chat(*_args, **_kwargs):
+                with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+                    read.call_args.args[0].execute("SELECT 1")
+                return next(executions)
+
+            broker.chat.side_effect = chat
+            asyncio.run(_classify_and_persist(broker, job, items, None, None))
+            read.assert_called_once()
+
+        first, second = broker.chat.await_args_list
+        assert first.args[0] == second.args[0]
+        system, user = (message["content"] for message in first.args[0])
+        assert 'Always add "alternatives"' in system
+        before_items, queued_items = user.split("\n\nItems:\n")
+        assert queued_items == "- jogurt novi"
+        example_lines = before_items.split("Historical examples:\n")[1].splitlines()[1:]
+        assert len(example_lines) == 8
+        assert example_lines[0] == '- "jogurt 1" → 2 (user reviewed)'
+        assert example_lines[1] == '- "jogurt 2" → 1 (model assigned)'
+
+        rule = conn.execute(
+            "SELECT id, source, llm_call_id FROM classification_rules WHERE item_name_normalized = ?",
+            ["jogurt novi"],
+        ).fetchone()
+        assert (rule["source"], rule["llm_call_id"]) == ("llm", accepted.call_id)
+        assert [entry["id"] for entry in build_rules_feed(conn, 1, 10)["items"]] == [rule["id"]]
 
     def test_llm_result_creates_expense(self, conn):
         _seed_catalog(conn)
