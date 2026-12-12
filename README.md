@@ -38,11 +38,12 @@
 | src/dinary/api/llm.py                                          |       19 |        0 |    100% |           |
 | src/dinary/api/receipts.py                                     |       58 |        5 |     91% |   108-113 |
 | src/dinary/api/rules.py                                        |       23 |        0 |    100% |           |
+| src/dinary/background/classification/examples.py               |       63 |        0 |    100% |           |
 | src/dinary/background/classification/item\_normalizer.py       |       13 |        0 |    100% |           |
 | src/dinary/background/classification/persist.py                |      124 |        3 |     98% |179, 228, 293 |
-| src/dinary/background/classification/receipt\_classifier.py    |       59 |        0 |    100% |           |
+| src/dinary/background/classification/receipt\_classifier.py    |       65 |        0 |    100% |           |
 | src/dinary/background/classification/store\_resolver.py        |       31 |        1 |     97% |        69 |
-| src/dinary/background/classification/task.py                   |      290 |       20 |     93% |85, 144-145, 151-158, 226-240, 400, 517-518, 562 |
+| src/dinary/background/classification/task.py                   |      292 |       20 |     93% |86, 145-146, 152-159, 227-241, 401, 520-521, 565 |
 | src/dinary/background/rate\_prefetch/task.py                   |       51 |        2 |     96% |    59, 87 |
 | src/dinary/background/sheet\_logging/income\_sheet\_logging.py |      177 |       44 |     75% |59-64, 90-91, 98-99, 107-109, 120, 153, 166-169, 177-180, 205-206, 218, 235, 241-243, 271-278, 290, 294, 318-326 |
 | src/dinary/background/sheet\_logging/logging\_jobs.py          |       63 |        9 |     86% |78-79, 95-101 |
@@ -54,7 +55,7 @@
 | src/dinary/db/catalog.py                                       |      119 |        1 |     99% |        86 |
 | src/dinary/db/category\_apply.py                               |       40 |        0 |    100% |           |
 | src/dinary/db/category\_seed.py                                |       59 |        6 |     90% |141-148, 153 |
-| src/dinary/db/classification\_rules.py                         |       38 |        2 |     95% |     67-68 |
+| src/dinary/db/classification\_rules.py                         |       43 |        2 |     95% |     87-88 |
 | src/dinary/db/currencies.py                                    |       34 |        5 |     85% |15-16, 53-58 |
 | src/dinary/db/db\_migrations.py                                |       56 |        2 |     96% |    53, 56 |
 | src/dinary/db/expenses.py                                      |      130 |       12 |     91% |126, 168, 201-208, 227-233, 316, 420, 462 |
@@ -75,7 +76,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **5734** |  **612** | **89%** |           |
+| **TOTAL**                                                      | **5810** |  **612** | **89%** |           |
 
 
 ## Setup coverage badge
