@@ -255,16 +255,9 @@ class TestProcessJobEdgeCases:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-2",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch(
@@ -422,16 +415,9 @@ class TestProcessJobEdgeCases:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-PD",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch(
@@ -660,16 +646,9 @@ class TestProcessJobEdgeCases:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="Lidl",
-            store_pib_raw="100",
-            invoice_number="INV-C1",
-            parsed_at=None,
-            used_journal_fallback=True,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
@@ -753,16 +732,9 @@ class TestProcessJobEdgeCases:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
             patch(
@@ -844,16 +816,9 @@ class TestProcessJobEdgeCases:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
             patch("dinary.background.classification.task.classify_receipt") as classify_mock,
@@ -1252,16 +1217,9 @@ class TestReceiptSheetLogging:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-LOG-1",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch(
@@ -1325,16 +1283,9 @@ class TestReceiptSheetLogging:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-LOG-2",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         # Two items → two individual expenses (one per item)
         with (
@@ -1409,6 +1360,7 @@ def _make_classify_outcome(
         execution = MagicMock()
         execution.text = "ok"
         execution.call_id = "call-test-model"
+        execution.llm_name = "test-model"
         execution.record_quality = AsyncMock()
     execution_failed = not broker_unavailable and (any(r.category_id is None for r in results))
     return ClassifyOutcome(
@@ -1477,16 +1429,9 @@ class TestPerItemExpenses:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-PI-1",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
@@ -1546,16 +1491,9 @@ class TestPerItemExpenses:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-TAGS-1",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
@@ -1676,16 +1614,9 @@ class TestPerItemExpenses:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-EVT",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
@@ -1744,16 +1675,9 @@ class TestPerItemExpenses:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-NOEVT",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
@@ -1813,16 +1737,9 @@ class TestPerItemExpenses:
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="INV-AUTOTAG",
-            parsed_at=None,
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        with storage.connection() as conn:
+            job = claim_next_job(conn)
+        assert job is not None and job.receipt_id == receipt_id
 
         with (
             patch("dinary.background.classification.task.parse_receipt", return_value=parsed),

@@ -1,6 +1,7 @@
 """DB write path for receipt classification results."""
 
 import dataclasses
+import json
 import logging
 import sqlite3
 import uuid
@@ -14,6 +15,7 @@ from dinary.background.classification.item_normalizer import normalize_item_name
 from dinary.background.classification.receipt_classifier import ClassificationResult
 from dinary.background.sheet_logging import sheet_logging
 from dinary.config import settings
+from dinary.db.classification_feedback import Prediction, record_batch, record_prediction
 from dinary.db.classification_rules import RuleHit, RuleSpec, create_or_update_rule
 from dinary.db.expenses import enqueue_for_logging
 from dinary.db.receipts import (
@@ -38,6 +40,10 @@ class RateMissingError(Exception):
 class PersistenceOptions:
     llm_call_id: str | None = None
     journal_correction_category_id: int | None = None
+    cutoff: tuple[str, int] | None = None
+    inputs: dict = dataclasses.field(default_factory=dict)
+    model_name: str | None = None
+    used_frequency_fallback: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -53,6 +59,8 @@ class _ReceiptContext:
     chain_id: int | None
     receipt_id: int
     llm_call_id: str | None
+    batch_id: int | None
+    used_frequency_fallback: bool
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -135,6 +143,25 @@ def _write_single_item(
     enqueue_for_logging(conn, expense_id)
     update_receipt_item(conn, item.id, norm, expense_id)
 
+    if ctx.batch_id is not None and cat_id is not None:
+        record_prediction(
+            conn,
+            ctx.batch_id,
+            Prediction(
+                item.id,
+                expense_id,
+                rule_id,
+                ctx.chain_id,
+                norm,
+                "exact" if hit else "fallback" if ctx.used_frequency_fallback else "inference",
+                cat_id,
+                hit.alternatives_json
+                if hit
+                else json.dumps(llm_r.alternative_category_ids if llm_r else []),
+                conf,
+            ),
+        )
+
     seen: set[int] = set()
     for tag_id in [*tag_ids_for_item, *ctx.event_auto_tag_ids]:
         if tag_id not in seen:
@@ -202,6 +229,50 @@ def _journal_reconciliation(
     return _JournalReconciliation()
 
 
+def _write_results(
+    conn: sqlite3.Connection,
+    ctx: _ReceiptContext,
+    items: list[ReceiptItemRow],
+    classifications: dict[int, tuple[int | None, int]],
+    norms: dict[int, str],
+    reconciliation: _JournalReconciliation,
+    options: PersistenceOptions,
+) -> None:
+    if reconciliation.discard_items:
+        conn.execute(
+            "DELETE FROM receipt_items WHERE receipt_id = ?",
+            [ctx.receipt_id],
+        )
+
+    items_to_write = [] if reconciliation.discard_items else items
+    if items_to_write and options.cutoff is not None:
+        batch_id = record_batch(
+            conn,
+            (ctx.receipt_id, ctx.store_id),
+            options.cutoff,
+            options.inputs,
+            (options.model_name, options.llm_call_id),
+        )
+        ctx = dataclasses.replace(ctx, batch_id=batch_id)
+    for item in items_to_write:
+        cat_id, conf = classifications.get(item.id, (None, 1))
+        norm = norms.get(item.id) or normalize_item_name(item.name_raw)
+        _write_single_item(conn, item, cat_id, conf, norm, ctx)
+
+    if reconciliation.amount_original is not None:
+        category_id = options.journal_correction_category_id
+        if category_id is None:
+            raise RuntimeError(
+                f"receipt_id={ctx.receipt_id}: journal correction has no category",
+            )
+        _write_journal_correction(
+            conn,
+            reconciliation.amount_original,
+            category_id,
+            ctx,
+        )
+
+
 def persist_classification_results(
     job: ReceiptJobRow,
     items: list[ReceiptItemRow],
@@ -266,8 +337,19 @@ def persist_classification_results(
             chain_id=chain_id,
             receipt_id=job.receipt_id,
             llm_call_id=options.llm_call_id,
+            batch_id=None,
+            used_frequency_fallback=options.used_frequency_fallback,
         )
         with transaction(conn):
+            if (
+                conn.execute(
+                    "SELECT 1 FROM receipt_classification_jobs"
+                    " WHERE receipt_id = ? AND status = 'in_progress' AND claim_token = ?",
+                    [job.receipt_id, job.claim_token],
+                ).fetchone()
+                is None
+            ):
+                return
             if conn.execute(
                 "SELECT 1 FROM expenses WHERE receipt_id = ? LIMIT 1",
                 [job.receipt_id],
@@ -275,31 +357,7 @@ def persist_classification_results(
                 complete_job(conn, job.receipt_id)
                 return
 
-            if reconciliation.discard_items:
-                conn.execute(
-                    "DELETE FROM receipt_items WHERE receipt_id = ?",
-                    [job.receipt_id],
-                )
-
-            items_to_write = [] if reconciliation.discard_items else items
-            for item in items_to_write:
-                cat_id, conf = classifications.get(item.id, (None, 1))
-                norm = norms.get(item.id) or normalize_item_name(item.name_raw)
-                _write_single_item(conn, item, cat_id, conf, norm, ctx)
-
-            if reconciliation.amount_original is not None:
-                category_id = options.journal_correction_category_id
-                if category_id is None:
-                    raise RuntimeError(
-                        f"receipt_id={job.receipt_id}: journal correction has no category",
-                    )
-                _write_journal_correction(
-                    conn,
-                    reconciliation.amount_original,
-                    category_id,
-                    ctx,
-                )
-
+            _write_results(conn, ctx, items, classifications, norms, reconciliation, options)
             complete_job(conn, job.receipt_id)
     try:
         sheet_logging.notify_new_work()

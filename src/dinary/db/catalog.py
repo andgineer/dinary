@@ -90,43 +90,47 @@ def activate_category(con: sqlite3.Connection, code: str) -> None:
     """Resolves ``group_id`` from the active template if NULL — ``is_active=1``
     with ``group_id=NULL`` is never a valid catalog state, so this raises instead."""
     with storage.transaction(con):
-        row = con.execute(
-            "SELECT group_id FROM categories WHERE code = ?",
-            [code],
-        ).fetchone()
-        if row is None:
-            msg = f"Unknown category code: {code!r}"
-            raise ValueError(msg)
+        activate_category_in_transaction(con, code)
 
-        if row["group_id"] is None:
-            template_code = get_active_template(con)
-            template_row = (
-                con.execute(
-                    "SELECT definition_json FROM category_templates WHERE code = ?",
-                    [template_code],
-                ).fetchone()
-                if template_code is not None
-                else None
-            )
-            group_code = (
-                _resolve_group_code_in_template(json.loads(template_row["definition_json"]), code)
-                if template_row is not None
-                else None
-            )
-            if group_code is None:
-                msg = f"Cannot activate {code!r}: no group could be resolved"
-                raise ValueError(msg)
+
+def activate_category_in_transaction(con: sqlite3.Connection, code: str) -> None:
+    row = con.execute(
+        "SELECT group_id FROM categories WHERE code = ?",
+        [code],
+    ).fetchone()
+    if row is None:
+        msg = f"Unknown category code: {code!r}"
+        raise ValueError(msg)
+
+    if row["group_id"] is None:
+        template_code = get_active_template(con)
+        template_row = (
             con.execute(
-                "UPDATE categories SET group_id = "
-                "(SELECT id FROM category_groups WHERE code = ?) WHERE code = ?",
-                [group_code, code],
-            )
-
-        con.execute(
-            "UPDATE categories SET is_active = 1, is_hidden = 0 WHERE code = ?",
-            [code],
+                "SELECT definition_json FROM category_templates WHERE code = ?",
+                [template_code],
+            ).fetchone()
+            if template_code is not None
+            else None
         )
-        set_catalog_version(con, get_catalog_version(con) + 1)
+        group_code = (
+            _resolve_group_code_in_template(json.loads(template_row["definition_json"]), code)
+            if template_row is not None
+            else None
+        )
+        if group_code is None:
+            msg = f"Cannot activate {code!r}: no group could be resolved"
+            raise ValueError(msg)
+        con.execute(
+            "UPDATE categories SET group_id = "
+            "(SELECT id FROM category_groups WHERE code = ?) WHERE code = ?",
+            [group_code, code],
+        )
+
+    con.execute(
+        "UPDATE categories SET is_active = 1, is_hidden = 0 WHERE code = ?",
+        [code],
+    )
+    set_catalog_version(con, get_catalog_version(con) + 1)
 
 
 def hide_category(con: sqlite3.Connection, code: str) -> None:

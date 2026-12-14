@@ -10,9 +10,10 @@ import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 
 import httpx
-from llmbroker import AsyncBroker
+from llmbroker import AsyncBroker, AsyncResult
 
 from dinary.adapters.receipts.dispatch import parse_receipt
 from dinary.adapters.receipts.types import (
@@ -32,6 +33,7 @@ from dinary.background.classification.persist import (
 )
 from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
+    classification_messages,
     classify_receipt,
     load_categories,
     load_tags,
@@ -40,6 +42,7 @@ from dinary.background.classification.store_resolver import resolve_store
 from dinary.config import settings
 from dinary.db import storage
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE
+from dinary.db.classification_feedback import feedback_time
 from dinary.db.classification_rules import ExampleRule, RuleHit, classify_by_rules
 from dinary.db.receipts import (
     ReceiptItemRow,
@@ -483,11 +486,8 @@ async def _run_llm_pass(
     categories: dict[int, str],
     tags: dict[int, str],
     examples: list[ExampleRule] | None = None,
-) -> tuple[dict[int, ClassificationResult], str | None]:
-    """Call LLM for queued items; return (results keyed by item_id, call id).
-
-    The call id names the broker call that produced the accepted reply, threaded on
-    to the rules so a later correction can rate it; ``None`` when no LLM pass ran.
+) -> tuple[dict[int, ClassificationResult], AsyncResult | None]:
+    """Return results keyed by item ID and the accepted broker response.
 
     Raises ConnectionError when the broker is completely unavailable so the
     caller's transient-error handler retries the job instead of silently
@@ -522,11 +522,10 @@ async def _run_llm_pass(
                         "record_quality(1.0) raised for receipt_id=%s — continuing",
                         job.receipt_id,
                     )
-            call_id = outcome.execution.call_id if outcome.execution is not None else None
             return {
                 item_id: result
                 for (item_id, _), result in zip(llm_queue, outcome.results, strict=True)
-            }, call_id
+            }, outcome.execution
         if outcome.execution is not None:
             try:
                 await outcome.execution.record_quality(0.0)
@@ -578,6 +577,72 @@ def _get_items(job: ReceiptJobRow) -> list[ReceiptItemRow]:
         return items
 
 
+def _journal_items(
+    conn: sqlite3.Connection,
+    job: ReceiptJobRow,
+    items: list[ReceiptItemRow],
+) -> tuple[list[ReceiptItemRow], bool]:
+    if not job.used_journal_fallback:
+        return items, False
+    totals = conn.execute(
+        """
+        SELECT r.total_amount, COALESCE(SUM(ri.total_price), 0)
+          FROM receipts r LEFT JOIN receipt_items ri ON ri.receipt_id = r.id
+         WHERE r.id = ?
+         GROUP BY r.id
+        """,
+        [job.receipt_id],
+    ).fetchone()
+    if totals is None:
+        return items, False
+    receipt_total, items_total = (
+        Decimal(str(amount)).quantize(Decimal("0.01")) for amount in totals
+    )
+    return ([] if items_total > receipt_total else items), items_total != receipt_total
+
+
+class _PreparedBatch(NamedTuple):
+    items: list[ReceiptItemRow]
+    needs_journal_correction: bool
+    rule_hits: dict[int, RuleHit]
+    llm_queue: list[tuple[int, str]]
+    norms: dict[int, str]
+    cutoff: tuple[str, int]
+    categories: dict[int, str]
+    tags: dict[int, str]
+    examples: list[ExampleRule]
+
+
+def _prepare_batch(
+    job: ReceiptJobRow,
+    items: list[ReceiptItemRow],
+    chain_id: int | None,
+) -> _PreparedBatch:
+    with storage.connection() as conn:
+        conn.execute("BEGIN")
+        cutoff_id = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM classification_reviews",
+        ).fetchone()[0]
+        cutoff = (feedback_time(), cutoff_id)
+        classification_items, journal_correction_required = _journal_items(conn, job, items)
+        rule_hits, llm_queue, norms = _run_rules_pass(conn, classification_items, chain_id)
+        categories = load_categories(conn)
+        tags = load_tags(conn)
+        names = [name for _, name in llm_queue]
+        examples = select_examples(names, categories, conn=conn) if names else []
+    return _PreparedBatch(
+        classification_items,
+        journal_correction_required,
+        rule_hits,
+        llm_queue,
+        norms,
+        cutoff,
+        categories,
+        tags,
+        examples,
+    )
+
+
 async def _classify_and_persist(
     broker: AsyncBroker,
     job: ReceiptJobRow,
@@ -585,42 +650,26 @@ async def _classify_and_persist(
     store_id: int | None,
     chain_id: int | None,
 ) -> None:
-    with storage.connection() as conn:
-        classification_items = items
-        journal_correction_required = False
-        if job.used_journal_fallback:
-            receipt_total_row = conn.execute(
-                "SELECT total_amount FROM receipts WHERE id = ?",
-                [job.receipt_id],
-            ).fetchone()
-            if receipt_total_row is not None:
-                receipt_total = Decimal(str(receipt_total_row[0])).quantize(Decimal("0.01"))
-                stored_total_row = conn.execute(
-                    "SELECT COALESCE(SUM(total_price), 0) FROM receipt_items WHERE receipt_id = ?",
-                    [job.receipt_id],
-                ).fetchone()
-                items_total = Decimal(str(stored_total_row[0])).quantize(Decimal("0.01"))
-                journal_correction_required = items_total != receipt_total
-                if items_total > receipt_total:
-                    classification_items = []
-
-        rule_hits, llm_queue, norms = _run_rules_pass(conn, classification_items, chain_id)
-        categories = load_categories(conn)
-        tags = load_tags(conn)
-
+    (
+        classification_items,
+        journal_correction_required,
+        rule_hits,
+        llm_queue,
+        norms,
+        cutoff,
+        categories,
+        tags,
+        examples,
+    ) = await asyncio.to_thread(_prepare_batch, job, items, chain_id)
     journal_correction_category_id = None
     if journal_correction_required:
         journal_correction_category_id = (
             await asyncio.to_thread(_load_top_fallback_categories, 1)
         )[0]
 
-    examples = (
-        await asyncio.to_thread(select_examples, [name for _, name in llm_queue], categories)
-        if llm_queue
-        else []
-    )
+    used_frequency_fallback = False
     try:
-        llm_results, call_id = await _run_llm_pass(
+        llm_results, execution = await _run_llm_pass(
             broker,
             job,
             llm_queue,
@@ -640,10 +689,28 @@ async def _classify_and_persist(
             )
             for item_id, norm in llm_queue
         }
-        call_id = None
+        execution = None
+        used_frequency_fallback = True
 
     classifications = _compute_classifications(classification_items, rule_hits, llm_results)
 
+    store = job.store_name_raw or "Unknown Store"
+    inputs = {
+        "items": llm_queue,
+        "store": store,
+        "categories": categories,
+        "tags": tags,
+        "examples": [dataclasses.asdict(example) for example in examples],
+        "messages": classification_messages(
+            [name for _, name in llm_queue],
+            store,
+            categories,
+            tags,
+            examples,
+        )
+        if llm_queue
+        else [],
+    }
     await asyncio.to_thread(
         persist_classification_results,
         job,
@@ -653,5 +720,12 @@ async def _classify_and_persist(
         llm_results,
         (store_id, chain_id),
         norms,
-        PersistenceOptions(call_id, journal_correction_category_id),
+        PersistenceOptions(
+            llm_call_id=execution.call_id if execution else None,
+            journal_correction_category_id=journal_correction_category_id,
+            cutoff=cutoff,
+            inputs=inputs,
+            model_name=execution.llm_name if execution else None,
+            used_frequency_fallback=used_frequency_fallback,
+        ),
     )

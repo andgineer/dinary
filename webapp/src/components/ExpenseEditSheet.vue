@@ -27,6 +27,7 @@ const toast = useToastStore();
 const currencyStore = useCurrencyStore();
 
 const selectedCategoryId = ref(null);
+const categorySelected = ref(false);
 const selectedTagIds = ref(new Set());
 const selectedEventId = ref(null);
 const scope = ref("single");
@@ -81,6 +82,7 @@ watch(
     }
     const src = source.value;
     selectedCategoryId.value = src?.category_id != null ? Number(src.category_id) : null;
+    categorySelected.value = false;
     selectedTagIds.value = new Set((src?.tags ?? []).map((t) => Number(t.id ?? t)));
     selectedEventId.value = props.expense?.event_id != null ? Number(props.expense.event_id) : null;
     scope.value = "single";
@@ -181,6 +183,7 @@ async function save() {
         update_rule: updateRule.value,
         comment: comment.value.trim(),
       };
+      if (props.expense.receipt_id != null && !categorySelected.value) patch.category_selected = false;
       if (isManual.value) {
         patch.amount_original = Number.parseFloat(String(amount.value).replace(",", "."));
         patch.currency_original = selectedCurrency.value;
@@ -395,7 +398,7 @@ function onReceiptResolved() {
     v-if="open"
     :open="categorySheetOpen"
     :suggestions="suggestions"
-    @select="selectedCategoryId = $event"
+    @select="selectedCategoryId = $event; categorySelected = true"
     @close="categorySheetOpen = false"
   />
 

@@ -481,3 +481,22 @@ describe("ExpenseEditSheet — date field", () => {
     expect(wrapper.emitted("close")).toBeFalsy();
   });
 });
+
+describe("ExpenseEditSheet — category decisions", () => {
+  it("distinguishes an untouched category from selecting the same category", async () => {
+    const expense = { ...EXPENSE, receipt_id: 7, has_rule: true };
+    const { pinia, wrapper } = mountSheet({ expense });
+    const save = vi.spyOn(useReviewStore(pinia), "updateExpense").mockResolvedValue();
+
+    await wrapper.find('[data-testid="tag-toggle-2"]').trigger("click");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(save.mock.calls[0][1]).toMatchObject({ category_id: 10, category_selected: false });
+
+    await wrapper.find('[data-testid="category-chip"]').trigger("click");
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(save.mock.calls[1][1]).not.toHaveProperty("category_selected");
+  });
+});

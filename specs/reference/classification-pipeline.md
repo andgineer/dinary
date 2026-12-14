@@ -161,3 +161,35 @@ A rule learned at one branch of a retail chain applies to all branches. Storing
 rules at store granularity would waste LLM calls and leave new branches without
 coverage until they accumulated their own history. See
 [stores.md](stores.md) for the store/chain data model.
+
+## Classification and review history
+
+The ledger records each committed item assignment as a new inference, an exact
+rule match, or a frequency fallback. An inference retains its first category,
+ordered alternatives, confidence, and model identity. The batch retains the
+ordered prompt inputs and the spelling examples visible when classification
+started, including the cutoff for earlier reviews. Live classification continues
+to use the current rules and the same spelling examples.
+
+The ledger records an individual category decision or a bulk confirmation in
+the same transaction as the corresponding expense or rule update. A decision
+keeps its previous and chosen categories, its scope, and the originating
+assignment if it is known. A choice equal to that assignment confirms it.
+A different choice corrects it. Later choices, including reversals, are separate
+decisions. Rule approval records one decision for the product rule regardless
+of how many expenses share it. An expense edit records whether the user
+explicitly applied the category to the rule.
+
+Tag-only changes, manual expenses, and receipt-total adjustments contribute no
+category evidence. Older rules remain available as spelling examples. Their
+original predictions and review decisions are unknown until observations are
+recorded. Reclassification keeps earlier committed assignments and reviews.
+Deleting a receipt removes its linked classification and review evidence.
+
+The private replay compares spelling examples, product types, and contrasting
+rule decisions with the production prompt and provider pool as its starting
+point. It uses examples available at each receipt's recorded cutoff and scores
+the first individually reviewed assignment for each first-seen product in the
+recorded history. Bulk confirmations and later revisions are reported
+separately. Replay requests and responses stay outside the live ledger and
+production model ratings.

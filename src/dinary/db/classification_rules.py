@@ -21,6 +21,7 @@ class RuleHit:
     category_id: int
     confidence_level: int
     tag_ids: list[int]
+    alternatives_json: str = "[]"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -40,13 +41,14 @@ class ExampleRule:
     item_name_normalized: str
     category_id: int
     source: str
+    rule_id: int | None = dataclasses.field(default=None, compare=False)
 
 
 def list_example_rules(conn: sqlite3.Connection) -> list[ExampleRule]:
     """Read current assignments across chains in stable rule order."""
     rows = conn.execute(
         """
-        SELECT item_name_normalized, category_id, source
+        SELECT item_name_normalized, category_id, source, id
           FROM classification_rules
          WHERE confidence_level > 1 AND TRIM(item_name_normalized) <> ''
          ORDER BY id
@@ -68,7 +70,7 @@ def classify_by_rules(
     """
     row = conn.execute(
         """
-        SELECT id, category_id, confidence_level, tag_ids
+        SELECT id, category_id, confidence_level, tag_ids, alternative_category_ids
           FROM classification_rules
          WHERE (chain_id = ? OR chain_id IS NULL)
            AND item_name_normalized = ?
@@ -91,6 +93,7 @@ def classify_by_rules(
         category_id=int(row["category_id"]),
         confidence_level=int(row["confidence_level"]),
         tag_ids=tag_ids,
+        alternatives_json=row["alternative_category_ids"] or "[]",
     )
 
 

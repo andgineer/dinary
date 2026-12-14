@@ -99,7 +99,7 @@ def _build_user_message(
     return msg
 
 
-def _parse_response(
+def parse_classifications(
     raw: str,
     tag_id_set: set[int],
 ) -> list[ClassificationResult]:
@@ -126,6 +126,19 @@ def _parse_response(
     ]
 
 
+def classification_messages(
+    items: list[str],
+    store: str,
+    categories: dict[int, str],
+    tags: dict[int, str],
+    examples: list[ExampleRule] | None = None,
+) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": _build_user_message(items, store, categories, tags, examples)},
+    ]
+
+
 async def classify_receipt(
     broker: AsyncBroker,
     items: list[str],
@@ -138,11 +151,7 @@ async def classify_receipt(
 ) -> ClassifyOutcome:
     if tags is None:
         tags = {}
-    user_msg = _build_user_message(items, store_name_raw, categories, tags, examples)
-    messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user", "content": user_msg},
-    ]
+    messages = classification_messages(items, store_name_raw, categories, tags, examples)
     try:
         execution = await broker.chat(
             messages,
@@ -159,7 +168,7 @@ async def classify_receipt(
         )
 
     try:
-        results = _parse_response(execution.text, set(tags.keys()))
+        results = parse_classifications(execution.text, set(tags.keys()))
     except (json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
         logger.warning("LLM parse error (%s): %.200s", exc, execution.text)
         return ClassifyOutcome(

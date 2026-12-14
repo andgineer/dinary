@@ -9,7 +9,7 @@ import pytest
 from dinary.background.classification.receipt_classifier import (
     ClassifyOutcome,
     _build_user_message,
-    _parse_response,
+    parse_classifications,
     classify_receipt,
     get_chain_name,
 )
@@ -74,7 +74,7 @@ class TestParseResponse:
                 {"item": "pasta", "category_id": None, "confidence": 1},
             ]
         )
-        results = _parse_response(raw, set())
+        results = parse_classifications(raw, set())
         assert len(results) == 2
         assert results[0].category_id == 1
         assert results[0].confidence_level == 3
@@ -86,61 +86,61 @@ class TestParseResponse:
         import pytest
 
         with pytest.raises((ValueError, json.JSONDecodeError)):
-            _parse_response("not json at all", set())
+            parse_classifications("not json at all", set())
 
     def test_not_list_raises_value_error(self):
         import pytest
 
         with pytest.raises(ValueError, match="expected list"):
-            _parse_response('{"item": "hleb"}', set())
+            parse_classifications('{"item": "hleb"}', set())
 
     def test_missing_category_id_raises(self):
         raw = json.dumps([{"item": "hleb"}])
         with pytest.raises((ValueError, KeyError)):
-            _parse_response(raw, set())
+            parse_classifications(raw, set())
 
     def test_category_id_null_parsed_as_none(self):
         raw = json.dumps([{"item": "hleb", "category_id": None, "confidence": 1}])
-        results = _parse_response(raw, set())
+        results = parse_classifications(raw, set())
         assert results[0].category_id is None
 
     def test_extracts_alternatives_caps_at_3(self):
         raw = json.dumps(
             [{"item": "x", "category_id": 1, "confidence": 3, "alternatives": [2, 3, 4, 5, 6]}]
         )
-        results = _parse_response(raw, set())
+        results = parse_classifications(raw, set())
         assert results[0].alternative_category_ids == [2, 3, 4]
 
     def test_alternatives_ignores_non_int(self):
         raw = json.dumps(
             [{"item": "x", "category_id": 1, "confidence": 3, "alternatives": [1, "bad", 2.5, 3]}]
         )
-        results = _parse_response(raw, set())
+        results = parse_classifications(raw, set())
         assert results[0].alternative_category_ids == [1, 3]
 
     def test_alternatives_missing_key(self):
         raw = json.dumps([{"item": "x", "category_id": 1, "confidence": 3}])
-        results = _parse_response(raw, set())
+        results = parse_classifications(raw, set())
         assert results[0].alternative_category_ids == []
 
     def test_tags_filtered_to_provided_set(self):
         raw = json.dumps([{"item": "x", "category_id": 1, "confidence": 3, "tags": [1, 2, 5]}])
-        results = _parse_response(raw, {1, 2, 3})
+        results = parse_classifications(raw, {1, 2, 3})
         assert sorted(results[0].tag_ids) == [1, 2]
 
     def test_tags_ignores_non_int(self):
         raw = json.dumps([{"item": "x", "category_id": 1, "confidence": 3, "tags": [1, "x", 2]}])
-        results = _parse_response(raw, {1, 2})
+        results = parse_classifications(raw, {1, 2})
         assert sorted(results[0].tag_ids) == [1, 2]
 
     def test_tags_missing_key(self):
         raw = json.dumps([{"item": "x", "category_id": 1, "confidence": 3}])
-        results = _parse_response(raw, {1, 2})
+        results = parse_classifications(raw, {1, 2})
         assert results[0].tag_ids == []
 
     def test_tags_non_integer_float_excluded(self):
         raw = json.dumps([{"item": "x", "category_id": 1, "confidence": 3, "tags": [1.5]}])
-        results = _parse_response(raw, {1, 2})
+        results = parse_classifications(raw, {1, 2})
         assert results[0].tag_ids == []
 
 

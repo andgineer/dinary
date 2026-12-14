@@ -57,6 +57,7 @@ def _make_classify_outcome(results: list[ClassificationResult]) -> ClassifyOutco
     execution = MagicMock()
     execution.text = "ok"
     execution.call_id = "call-test-model"
+    execution.llm_name = "test-model"
     execution.record_quality = AsyncMock()
     return ClassifyOutcome(
         results=results,

@@ -23,11 +23,12 @@ from dinary.api.controllers.correction_ratings import pending_rating_for_rule
 from dinary.api.controllers.expense_corrections import (
     CategoryCorrectionRequest,
     CorrectionScope,
-    correct_category_sync,
+    apply_category_correction,
 )
 from dinary.api.http_errors import value_error_as_422
 from dinary.config import settings
 from dinary.db.catalog import activate_category, get_catalog_version
+from dinary.db.classification_feedback import Decision
 from dinary.db.expenses import (
     ExpensePayload,
     describe_expense_conflict,
@@ -65,6 +66,7 @@ class ExpenseResponse(BaseModel):
 
 class ExpenseEditRequest(BaseModel):
     category_id: int | None = None
+    category_selected: bool = True
     tag_ids: list[int] = Field(default_factory=list)
     event_id: int | None = None
     clear_event: bool = False
@@ -350,40 +352,74 @@ def edit_expense_sync(
     # Planned before any write: a missing rate must not leave the category correction committed.
     amount_update = _plan_amount_update(con, expense_id, req, receipt_id)
 
-    if req.category_id is not None:
-        correct_category_sync(
-            expense_id,
-            CategoryCorrectionRequest(category_id=req.category_id, scope=req.scope),
-            con,
-            skip_rule=req.update_rule,
-            pending_ratings=pending_ratings,
-        )
-
     with transaction(con):
+        if req.category_id is not None:
+            _apply_edit_category(con, expense_id, req, pending_ratings)
         if amount_update is not None:
             _apply_amount_update(con, expense_id, amount_update)
-        if req.comment is not None:
-            con.execute(
-                "UPDATE expenses SET comment = ? WHERE id = ?",
-                [req.comment, expense_id],
-            )
-        con.execute("DELETE FROM expense_tags WHERE expense_id = ?", [expense_id])
-        for tag_id in req.tag_ids:
-            con.execute(
-                "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?, ?)",
-                [expense_id, tag_id],
-            )
-
-        if req.clear_event:
-            con.execute("UPDATE expenses SET event_id = NULL WHERE id = ?", [expense_id])
-        elif req.event_id is not None:
-            con.execute(
-                "UPDATE expenses SET event_id = ? WHERE id = ?",
-                [req.event_id, expense_id],
-            )
+        _apply_expense_details(con, expense_id, req)
 
         if req.update_rule:
             _apply_rule_update(con, expense_id, req.category_id, req.tag_ids, pending_ratings)
+
+
+def _apply_expense_details(
+    con: sqlite3.Connection,
+    expense_id: int,
+    req: ExpenseEditRequest,
+) -> None:
+    if req.comment is not None:
+        con.execute(
+            "UPDATE expenses SET comment = ? WHERE id = ?",
+            [req.comment, expense_id],
+        )
+    con.execute("DELETE FROM expense_tags WHERE expense_id = ?", [expense_id])
+    for tag_id in req.tag_ids:
+        con.execute(
+            "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?, ?)",
+            [expense_id, tag_id],
+        )
+
+    if req.clear_event:
+        con.execute("UPDATE expenses SET event_id = NULL WHERE id = ?", [expense_id])
+    elif req.event_id is not None:
+        con.execute(
+            "UPDATE expenses SET event_id = ? WHERE id = ?",
+            [req.event_id, expense_id],
+        )
+
+
+def _apply_edit_category(
+    con: sqlite3.Connection,
+    expense_id: int,
+    req: ExpenseEditRequest,
+    pending_ratings: list[tuple[str, float]] | None,
+) -> None:
+    assert req.category_id is not None
+    decision = None
+    if req.category_selected:
+        linked_rule = (
+            req.update_rule
+            and con.execute(
+                "SELECT 1 FROM expenses WHERE id = ? AND rule_id IS NOT NULL",
+                [expense_id],
+            ).fetchone()
+            is not None
+        )
+        decision = Decision(
+            req.category_id,
+            "expense_edit",
+            req.scope,
+            "rule" if linked_rule else "expense",
+        )
+    apply_category_correction(
+        con,
+        expense_id,
+        CategoryCorrectionRequest(category_id=req.category_id, scope=req.scope),
+        req.update_rule,
+        pending_ratings,
+        decision,
+    )
 
 
 def _apply_rule_update(
@@ -406,7 +442,7 @@ def _apply_rule_update(
     effective_category_id = category_id if category_id is not None else int(row[1])
     rule_id = int(row[0])
     # This write is what flips the rule away from its llm origin, so the model
-    # verdict has to be read here — ``correct_category_sync`` ran in skip_rule
+    # verdict has to be read here — ``apply_category_correction`` ran in skip_rule
     # mode and left the rule untouched.
     rating = pending_rating_for_rule(con, rule_id, effective_category_id)
     if rating is not None and pending_ratings is not None:

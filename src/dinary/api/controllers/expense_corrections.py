@@ -9,7 +9,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from dinary.api.controllers.correction_ratings import pending_rating_for_item
-from dinary.db.catalog import activate_category
+from dinary.db.catalog import activate_category_in_transaction
+from dinary.db.classification_feedback import Decision, record_expense_decisions
 from dinary.db.classification_rules import RuleSpec, create_or_update_rule
 from dinary.db.storage import transaction
 
@@ -75,20 +76,6 @@ def _chain_id_for_store(con: sqlite3.Connection, store_id: int | None) -> int | 
     return int(row[0]) if row and row[0] is not None else None
 
 
-def _upsert_rule_in_tx(
-    con: sqlite3.Connection,
-    chain_id: int | None,
-    item_name_normalized: str,
-    category_id: int,
-) -> None:
-    create_or_update_rule(
-        con,
-        chain_id,
-        item_name_normalized,
-        RuleSpec(category_id, 4, "user_correction"),
-    )
-
-
 def _validate_category_for_correction(con: sqlite3.Connection, category_id: int) -> None:
     cat_row = con.execute(
         "SELECT code, is_active, is_hidden, is_retired FROM categories WHERE id = ?",
@@ -101,7 +88,7 @@ def _validate_category_for_correction(con: sqlite3.Connection, category_id: int)
     if cat_row["is_hidden"]:
         raise HTTPException(status_code=422, detail=f"Hidden category_id: {category_id}")
     if not cat_row["is_active"]:
-        activate_category(con, cat_row["code"])
+        activate_category_in_transaction(con, cat_row["code"])
 
 
 def correct_category_sync(
@@ -111,6 +98,25 @@ def correct_category_sync(
     skip_rule: bool = False,
     pending_ratings: list[tuple[str, float]] | None = None,
 ) -> CategoryCorrectionResponse:
+    with transaction(con):
+        return apply_category_correction(
+            con,
+            expense_id,
+            req,
+            skip_rule,
+            pending_ratings,
+            Decision(req.category_id, "correct", req.scope, "expense" if skip_rule else "rule"),
+        )
+
+
+def apply_category_correction(
+    con: sqlite3.Connection,
+    expense_id: int,
+    req: CategoryCorrectionRequest,
+    skip_rule: bool,
+    pending_ratings: list[tuple[str, float]] | None,
+    decision: Decision | None,
+) -> CategoryCorrectionResponse:
     row = con.execute(
         "SELECT receipt_id, store_id FROM expenses WHERE id = ?",
         [expense_id],
@@ -119,59 +125,72 @@ def correct_category_sync(
         raise HTTPException(status_code=404, detail="Expense not found")
 
     _validate_category_for_correction(con, req.category_id)
+    missing_rule_links = {}
+    if decision is not None:
+        missing_rule_links = record_expense_decisions(
+            con,
+            expense_id,
+            decision,
+            match_rule_by_name=decision.action == "correct" and not skip_rule,
+        )
 
     receipt_id = row[0]
     store_id = row[1]
     chain_id = _chain_id_for_store(con, store_id)
 
-    with transaction(con):
-        con.execute(
-            "UPDATE expenses"
-            " SET category_id = ?,"
-            # manual expenses have no receipt_id — leave their confidence_level untouched
-            " confidence_level = CASE WHEN receipt_id IS NOT NULL"
-            "                         THEN 4"
-            "                         ELSE confidence_level END"
-            " WHERE id = ?",
-            [req.category_id, expense_id],
-        )
+    con.execute(
+        "UPDATE expenses"
+        " SET category_id = ?,"
+        # manual expenses have no receipt_id — leave their confidence_level untouched
+        " confidence_level = CASE WHEN receipt_id IS NOT NULL"
+        "                         THEN 4"
+        "                         ELSE confidence_level END"
+        " WHERE id = ?",
+        [req.category_id, expense_id],
+    )
 
-        item_names: list[str] = []
-        if receipt_id is not None:
-            items = con.execute(
-                "SELECT name_normalized FROM receipt_items WHERE expense_id = ?",
-                [expense_id],
-            ).fetchall()
-            for (name_norm,) in items:
-                if name_norm:
-                    item_names.append(name_norm)
+    items = con.execute(
+        "SELECT DISTINCT name_normalized FROM receipt_items"
+        " WHERE expense_id = ? AND receipt_id = ? AND name_normalized <> ''",
+        [expense_id, receipt_id],
+    ).fetchall()
 
-        since = _since_for_scope(req.scope)
-        batch_count = 0
-        for name_norm in set(item_names):
-            if not skip_rule:
-                # Read the model verdict before the upsert flips source to
-                # 'user_correction'; that flip is what dedups a second correction.
-                rating = pending_rating_for_item(
-                    con,
-                    chain_id,
-                    name_norm,
-                    req.category_id,
-                )
-                if rating is not None and pending_ratings is not None:
-                    pending_ratings.append(rating)
-                _upsert_rule_in_tx(con, chain_id, name_norm, req.category_id)
-
-            if req.scope == CorrectionScope.single:
-                continue
-
-            other_expense_ids = _query_other_items(con, name_norm, chain_id, expense_id, since)
-            for (old_exp_id,) in other_expense_ids:
+    since = _since_for_scope(req.scope)
+    batch_count = 0
+    for (name_norm,) in items:
+        if not skip_rule:
+            # Read the model verdict before the upsert flips source to
+            # 'user_correction'; that flip is what dedups a second correction.
+            rating = pending_rating_for_item(
+                con,
+                chain_id,
+                name_norm,
+                req.category_id,
+            )
+            if rating is not None and pending_ratings is not None:
+                pending_ratings.append(rating)
+            rule_id = create_or_update_rule(
+                con,
+                chain_id,
+                name_norm,
+                RuleSpec(req.category_id, 4, "user_correction"),
+            )
+            if review_id := missing_rule_links.get(name_norm):
                 con.execute(
-                    "UPDATE expenses SET category_id = ?, confidence_level = 4 WHERE id = ?",
-                    [req.category_id, old_exp_id],
+                    "UPDATE classification_reviews SET rule_id = ? WHERE id = ?",
+                    [rule_id, review_id],
                 )
-                batch_count += 1
+
+        if req.scope == CorrectionScope.single:
+            continue
+
+        other_expense_ids = _query_other_items(con, name_norm, chain_id, expense_id, since)
+        for (old_exp_id,) in other_expense_ids:
+            con.execute(
+                "UPDATE expenses SET category_id = ?, confidence_level = 4 WHERE id = ?",
+                [req.category_id, old_exp_id],
+            )
+            batch_count += 1
 
     return CategoryCorrectionResponse(
         corrected_expense_id=expense_id,

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from dinary.api.controllers.correction_ratings import pending_rating_for_rule
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE
+from dinary.db.classification_feedback import Decision, record_rule_decision
 from dinary.db.receipts import classification_job_counts
 from dinary.db.storage import transaction
 
@@ -218,6 +219,13 @@ def confirm_rules_bulk(con: sqlite3.Connection, rule_ids: list[int]) -> int:
         return 0
     placeholders = ",".join("?" * len(rule_ids))
     with transaction(con):
+        for rule_id in dict.fromkeys(rule_ids):
+            row = con.execute(
+                "SELECT category_id FROM classification_rules WHERE id = ?",
+                [rule_id],
+            ).fetchone()
+            if row is not None:
+                record_rule_decision(con, rule_id, Decision(row[0], "bulk", "all"))
         con.execute(
             f"UPDATE classification_rules SET confidence_level=4, source='user_correction'"  # noqa: S608
             f" WHERE id IN ({placeholders})",
@@ -256,6 +264,7 @@ def approve_rule_category(
             detail=f"Unknown or inactive category_id: {category_id}",
         )
     with transaction(con):
+        record_rule_decision(con, rule_id, Decision(category_id, "approve", "all"))
         # Read the model verdict before the update flips source to
         # 'user_correction'; that flip is what dedups a second correction.
         rating = pending_rating_for_rule(con, rule_id, category_id)

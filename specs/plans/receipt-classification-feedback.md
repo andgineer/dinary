@@ -119,6 +119,24 @@ The current suggestions included the reviewed category for 111 and 112 products 
 120 in the two passes. Test any review aid separately by measuring user effort and mistakes
 caught. Keep the current review order during the classifier experiment.
 
+## Running the experiment
+
+Run the replay from the project root with
+`uv run --group analytics python -m dinary_analytics.receipt_replay_run`.
+Use `freeze --help` and `run --help` for arguments. Keep the protocol, type cache,
+reports and SQLite snapshots in a private directory outside version control.
+Supply the configured llmbroker direct alias for the fixed type model. The
+replay copies the snapshot for broker routing and writes its report separately.
+
+Use `run --stage development` after the development window closes. It reports
+the maximum gain available from the targeted baseline errors. Add `--compare`
+to make classifier calls when the bound reaches the target. If the development
+results justify a change to the experiment, freeze the revised protocol before
+the reserved validation window begins. Keep the type cache for both stages.
+After the validation window closes, use `run --stage validation` on a fresh
+snapshot and report the paired comparisons. Keep this plan until both stages
+have run and the results are recorded.
+
 ## Acceptance tests and documentation
 
 - Test migration of existing ledgers, rollback, retries, duplicate lines, bulk confirmation,

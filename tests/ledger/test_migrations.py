@@ -15,9 +15,11 @@ import pytest
 from llmbroker import sqlite as llmbroker_sqlite
 from llmbroker.backends import spec as llmbroker_spec
 
+from dinary.api.controllers.rules import approve_rule_category
 from dinary.config import settings
 from dinary.db import db_migrations, storage
 from dinary.db.catalog import get_catalog_version
+from dinary.db.classification_rules import list_example_rules
 
 
 @pytest.fixture
@@ -693,3 +695,33 @@ class TestLlmbrokerUpgrade:
         finally:
             con.close()
         assert version[0] == llmbroker_spec.SCHEMA_VERSION
+
+
+def test_classification_feedback_migration_does_not_infer_legacy_reviews(tmp_path):
+    db = tmp_path / "before-feedback.db"
+    _apply_through(db, "0003")
+    with storage.connect(db) as con:
+        con.execute("INSERT INTO category_groups (id, name, sort_order) VALUES (1, 'Food', 1)")
+        con.execute("INSERT INTO categories (id, name, group_id) VALUES (1, 'Produce', 1)")
+        con.execute(
+            "INSERT INTO classification_rules"
+            " (id, item_name_normalized, category_id, confidence_level, source,"
+            " alternative_category_ids) VALUES (1, 'pear', 1, 4, 'user_correction', '[2,3]')",
+        )
+    db_migrations.migrate_db(db)
+    with storage.connect(db) as con:
+        assert list_example_rules(con)[0].item_name_normalized == "pear"
+        assert not con.execute("SELECT * FROM classification_predictions").fetchall()
+        assert not con.execute("SELECT * FROM classification_reviews").fetchall()
+        approve_rule_category(1, 1, con)
+        assert tuple(
+            con.execute(
+                "SELECT product, prediction_id, previous_category_id, chosen_category_id"
+                " FROM classification_reviews",
+            ).fetchone()
+        ) == ("pear", None, 1, 1)
+
+    _rollback_to(db, "0003")
+    with storage.connect(db) as con:
+        assert "classification_reviews" not in _table_names(con)
+        assert list_example_rules(con)[0].item_name_normalized == "pear"

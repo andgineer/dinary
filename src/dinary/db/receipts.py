@@ -268,10 +268,7 @@ def requeue_receipts(
         """,  # noqa: S608
         receipt_ids,
     )
-    conn.execute(
-        f"DELETE FROM expenses WHERE receipt_id IN ({placeholders})",  # noqa: S608
-        receipt_ids,
-    )
+    _delete_receipt_expenses(conn, receipt_ids)
     if clear_rules:
         # Delete rules scoped to the chains of the target receipts, plus
         # generic rules (chain_id IS NULL) that map names found in those receipts.
@@ -400,20 +397,22 @@ def get_receipt_summary(conn: sqlite3.Connection, receipt_id: int) -> dict | Non
     }
 
 
+def _delete_receipt_expenses(conn: sqlite3.Connection, receipt_ids: list[int]) -> None:
+    placeholders = ",".join("?" * len(receipt_ids))
+    for table in ("expense_tags", "sheet_logging_jobs"):
+        conn.execute(
+            f"DELETE FROM {table} WHERE expense_id IN ("  # noqa: S608
+            f"SELECT id FROM expenses WHERE receipt_id IN ({placeholders}))",
+            receipt_ids,
+        )
+    conn.execute(
+        f"DELETE FROM expenses WHERE receipt_id IN ({placeholders})",  # noqa: S608
+        receipt_ids,
+    )
+
+
 def delete_receipt_cascade(conn: sqlite3.Connection, receipt_id: int) -> None:
     """Delete a receipt and all its expenses (cascade). Idempotent."""
     with transaction(conn):
-        # expense_tags and sheet_logging_jobs (from migration 0001) have no ON DELETE action;
-        # all 0004 child tables are handled automatically by CASCADE / SET NULL.
-        conn.execute(
-            "DELETE FROM expense_tags WHERE expense_id IN "
-            "(SELECT id FROM expenses WHERE receipt_id = ?)",
-            [receipt_id],
-        )
-        conn.execute(
-            "DELETE FROM sheet_logging_jobs WHERE expense_id IN "
-            "(SELECT id FROM expenses WHERE receipt_id = ?)",
-            [receipt_id],
-        )
-        conn.execute("DELETE FROM expenses WHERE receipt_id = ?", [receipt_id])
+        _delete_receipt_expenses(conn, [receipt_id])
         conn.execute("DELETE FROM receipts WHERE id = ?", [receipt_id])

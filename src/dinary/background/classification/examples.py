@@ -1,9 +1,11 @@
 """Select spelling-matched historical assignments for a receipt batch."""
 
 import math
+import sqlite3
 import unicodedata
 from collections import Counter, deque
 from collections.abc import Collection, Iterator
+from contextlib import nullcontext
 
 from dinary.db.classification_rules import ExampleRule, list_example_rules
 from dinary.db.storage import connection
@@ -66,13 +68,18 @@ def _interleave(rankings: deque[Iterator[ExampleRule]]) -> list[ExampleRule]:
     return list(selected)
 
 
-def select_examples(items: list[str], category_ids: Collection[int]) -> list[ExampleRule]:
+def select_examples(
+    items: list[str],
+    category_ids: Collection[int],
+    *,
+    conn: sqlite3.Connection | None = None,
+) -> list[ExampleRule]:
     """Return up to eight examples shared across the items sent to the classifier."""
     query_keys = list(filter(None, map(_comparison_key, dict.fromkeys(items))))
     if not query_keys or not category_ids:
         return []
-    with connection() as conn:
-        rules = list_example_rules(conn)
+    with connection() if conn is None else nullcontext(conn) as read_conn:
+        rules = list_example_rules(read_conn)
 
     excluded_keys = set(query_keys)
     documents = []

@@ -1,6 +1,7 @@
 """Tests for the receipt classification drain cycle."""
 
 import asyncio
+import json
 import shutil
 import sqlite3
 import unittest.mock
@@ -13,7 +14,8 @@ import llmbroker
 import pytest
 
 from dinary.adapters.rates.helpers import save_db_rate
-from dinary.api.controllers.rules import build_rules_feed
+from dinary.api.controllers.expenses import ExpenseEditRequest, edit_expense_sync
+from dinary.api.controllers.rules import approve_rule_category, build_rules_feed, confirm_rules_bulk
 from dinary.background.classification import examples
 from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
@@ -21,6 +23,7 @@ from dinary.background.classification.receipt_classifier import (
 )
 from dinary.background.classification.item_normalizer import normalize_item_name
 from dinary.background.classification.persist import (
+    PersistenceOptions,
     RateMissingError,
     persist_classification_results,
 )
@@ -40,8 +43,10 @@ from dinary.db.classification_rules import RuleSpec, create_or_update_rule
 from dinary.db.receipts import (
     ReceiptJobRow,
     claim_next_job,
+    delete_receipt_cascade,
     get_receipt_items,
     insert_job,
+    requeue_receipts,
 )
 
 
@@ -125,6 +130,7 @@ def _make_execution():
     execution = MagicMock()
     execution.text = "ok"
     execution.call_id = "call-test-model"
+    execution.llm_name = "test-model"
     execution.record_quality = AsyncMock()
     return execution
 
@@ -248,6 +254,152 @@ class TestClassifyAndPersist:
         assert (rule["source"], rule["llm_call_id"]) == ("llm", accepted.call_id)
         assert [entry["id"] for entry in build_rules_feed(conn, 1, 10)["items"]] == [rule["id"]]
 
+        batch = conn.execute("SELECT * FROM classification_batches").fetchone()
+        inputs = json.loads(batch["inputs_json"])
+        assert inputs["messages"] == first.args[0]
+        assert inputs["items"] == [[items[1].id, "jogurt novi"]]
+        assert inputs["examples"][0]["rule_id"] is not None
+        assert inputs["examples"][0]["source"] == "user_correction"
+        assert batch["model_name"] == "test-model"
+        assert batch["call_id"] == accepted.call_id
+        assert batch["review_cutoff_id"] == 0
+        rows = conn.execute(
+            "SELECT source, category_id, alternatives_json, confidence"
+            " FROM classification_predictions ORDER BY id"
+        )
+        assert [tuple(row) for row in rows] == [
+            ("exact", 1, "[]", 4),
+            ("inference", 2, "[1, 3]", 3),
+        ]
+
+    def test_decisions_keep_prediction_across_retries_reversals_and_reclassification(self, conn):
+        _seed_catalog(conn)
+        receipt_id = _seed_receipt(conn)
+        conn.execute(
+            "INSERT INTO receipt_items (receipt_id, name_raw, total_price) VALUES (?, 'hleb', 10)",
+            [receipt_id],
+        )
+        job = claim_next_job(conn)
+        items = get_receipt_items(conn, receipt_id)
+        with _classify_patch([_hleb_result(), _hleb_result()]):
+            asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
+        asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
+        assert conn.execute("SELECT COUNT(*) FROM classification_batches").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM classification_predictions").fetchone()[0] == 2
+
+        origin = conn.execute(
+            "SELECT prediction_id, rule_id FROM classification_rule_origins",
+        ).fetchone()
+        prediction_id, rule_id = origin
+        ratings = []
+        confirm_rules_bulk(conn, [rule_id, rule_id, 99999])
+        approve_rule_category(rule_id, 2, conn, ratings)
+        approve_rule_category(rule_id, 1, conn, ratings)
+        assert ratings == []
+        assert [
+            tuple(r)
+            for r in conn.execute(
+                "SELECT prediction_id, previous_category_id, chosen_category_id, action"
+                " FROM classification_reviews ORDER BY id"
+            )
+        ] == [
+            (prediction_id, 1, 1, "bulk"),
+            (prediction_id, 1, 2, "approve"),
+            (prediction_id, 2, 1, "approve"),
+        ]
+
+        with storage.transaction(conn):
+            requeue_receipts(conn, [receipt_id], clear_rules=True)
+        new_job = claim_next_job(conn)
+        with _classify_patch([_hleb_result(cat_id=2), _hleb_result(cat_id=2)]):
+            asyncio.run(_classify_and_persist(_broker(), new_job, items, None, None))
+        new_prediction_id, new_rule_id = conn.execute(
+            "SELECT prediction_id, rule_id FROM classification_rule_origins",
+        ).fetchone()
+        assert new_rule_id != rule_id
+        approve_rule_category(new_rule_id, 1, conn)
+        assert [
+            row[0]
+            for row in conn.execute(
+                "SELECT prediction_id FROM classification_reviews ORDER BY id",
+            )
+        ] == [prediction_id, prediction_id, prediction_id, new_prediction_id]
+        assert (
+            conn.execute("SELECT MAX(review_cutoff_id) FROM classification_batches").fetchone()[0]
+            == 3
+        )
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+
+        delete_receipt_cascade(conn, receipt_id)
+        for table in (
+            "classification_batches",
+            "classification_predictions",
+            "classification_reviews",
+        ):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+    def test_replaced_claim_cannot_commit_a_prediction(self, conn):
+        _seed_catalog(conn)
+        receipt_id = _seed_receipt(conn)
+        stale_job = claim_next_job(conn)
+        assert stale_job is not None
+        items = get_receipt_items(conn, receipt_id)
+        with storage.transaction(conn):
+            requeue_receipts(conn, [receipt_id])
+        current_job = claim_next_job(conn)
+        assert current_job is not None and current_job.claim_token != stale_job.claim_token
+
+        with _classify_patch([_hleb_result(cat_id=1)]):
+            asyncio.run(_classify_and_persist(_broker(), stale_job, items, None, None))
+        assert conn.execute("SELECT COUNT(*) FROM classification_batches").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 0
+
+        with _classify_patch([_hleb_result(cat_id=2)]):
+            asyncio.run(_classify_and_persist(_broker(), current_job, items, None, None))
+        assert conn.execute("SELECT category_id FROM classification_predictions").fetchone()[0] == 2
+
+    def test_expense_edit_records_scope_and_rolls_back_with_details(self, conn):
+        _seed_catalog(conn)
+        receipt_id = _seed_receipt(conn)
+        job = claim_next_job(conn)
+        with _classify_patch([_hleb_result()]):
+            asyncio.run(
+                _classify_and_persist(
+                    _broker(), job, get_receipt_items(conn, receipt_id), None, None
+                )
+            )
+        expense_id, prediction_id = conn.execute(
+            "SELECT expense_id, id FROM classification_predictions",
+        ).fetchone()
+
+        with pytest.raises(sqlite3.IntegrityError):
+            edit_expense_sync(expense_id, ExpenseEditRequest(category_id=2, tag_ids=[999]), conn)
+        assert conn.execute("SELECT COUNT(*) FROM classification_reviews").fetchone()[0] == 0
+        assert conn.execute("SELECT category_id FROM expenses").fetchone()[0] == 1
+        assert conn.execute("SELECT category_id FROM classification_rules").fetchone()[0] == 1
+
+        edit_expense_sync(
+            expense_id,
+            ExpenseEditRequest(category_id=1, category_selected=False),
+            conn,
+        )
+        edit_expense_sync(expense_id, ExpenseEditRequest(category_id=2), conn)
+        edit_expense_sync(
+            expense_id,
+            ExpenseEditRequest(category_id=3, update_rule=True, scope="month"),
+            conn,
+        )
+        assert [
+            tuple(r)
+            for r in conn.execute(
+                "SELECT prediction_id, previous_category_id, chosen_category_id, scope, target"
+                " FROM classification_reviews ORDER BY id",
+            )
+        ] == [
+            (prediction_id, 1, 2, "single", "expense"),
+            (prediction_id, 2, 3, "month", "rule"),
+        ]
+
     def test_llm_result_creates_expense(self, conn):
         _seed_catalog(conn)
         receipt_id = _seed_receipt(conn)
@@ -303,6 +455,12 @@ class TestClassifyAndPersist:
 
         assert exp_count == 1, "fallback must create an expense at the top catalog category"
         assert job_row is None, "job must be completed (deleted) after fallback"
+        with storage.connection() as read_conn:
+            row = read_conn.execute(
+                "SELECT source, model_name FROM classification_predictions"
+                " JOIN classification_batches ON classification_batches.id = batch_id",
+            ).fetchone()
+        assert tuple(row) == ("fallback", None)
 
     def test_conf1_llm_result_creates_expense_and_rule(self, conn):
         """cat_id=1, conf=1 → execution_failed=False → expense IS created and rule IS created."""
@@ -845,10 +1003,12 @@ class TestRunLLMPass:
             "dinary.background.classification.task.classify_receipt",
             return_value=outcome,
         ) as mock_classify:
-            results, call_id = asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+            results, execution = asyncio.run(
+                _run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {})
+            )
         assert mock_classify.call_count == 1
         assert results[1] == expected
-        assert call_id == "call-test-model"
+        assert execution.call_id == "call-test-model"
 
     def test_accepted_outcome_records_positive_quality(self):
         """An accepted reply records a positive (1.0) quality rating on that model."""
@@ -953,10 +1113,12 @@ class TestRunLLMPass:
             "dinary.background.classification.task.classify_receipt",
             side_effect=_side_effect,
         ) as mock_classify:
-            results, call_id = asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+            results, execution = asyncio.run(
+                _run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {})
+            )
         assert mock_classify.call_count == 2
         assert results[1] == expected
-        assert call_id == "call-test-model"
+        assert execution.call_id == "call-test-model"
 
 
 @allure.epic("Receipts")
@@ -1034,6 +1196,11 @@ class TestPersistRollbackSafety:
                 {},
                 (None, None),
                 {item.id: normalize_item_name(item.name_raw) for item in items},
+                PersistenceOptions(cutoff=("2026-05-01T10:00:00+02:00", 0)),
+            )
+        with storage.connection() as read_conn:
+            assert (
+                read_conn.execute("SELECT COUNT(*) FROM classification_batches").fetchone()[0] == 0
             )
 
     def test_best_effort_rollback_suppresses_secondary_error(self, tmp_path):
