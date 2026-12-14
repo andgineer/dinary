@@ -1,0 +1,1 @@
+2026-12-12 17:29:04,649 WARNING  dinary.adapters.rates.service — NBS could not resolve RSD/EUR on 2025-02-24, falling back to NBP
