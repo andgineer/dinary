@@ -193,3 +193,9 @@ the first individually reviewed assignment for each first-seen product in the
 recorded history. Bulk confirmations and later revisions are reported
 separately. Replay requests and responses stay outside the live ledger and
 production model ratings.
+
+Production keeps the spelling examples. The historical contrast check found no
+eligible pairs before the archived receipt cutoffs, even when earlier
+same-category transitions were counted as possible individual confirmations.
+The replay stops before classifier calls when its development sample cannot
+reach a five-percentage-point improvement.

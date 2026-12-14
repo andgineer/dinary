@@ -76,6 +76,21 @@ inv restore-primary   # download a live snapshot from VM1 into data/dinary.db
 inv dev               # do NOT use --reset; that would wipe the snapshot
 ```
 
+## Receipt classification replay
+
+Use `uv run --group analytics python -m dinary_analytics.receipt_replay_run` to
+compare classifier prompts on a private ledger snapshot. The `freeze --help`
+and `run --help` commands list the arguments. Keep the snapshot, protocol, type
+cache, and reports outside version control. Supply a configured llmbroker
+direct alias for product typing. The classifier uses the snapshot's free pool
+and writes its results separately.
+
+Run the development stage to count historical errors that could receive a
+contrasting example. The `--compare` flag runs the classifier only when those
+examples could reach the improvement threshold. A separate validation window
+can test the frozen protocol when a development result warrants a production
+change.
+
 ## Tests and code quality
 
 ```bash
