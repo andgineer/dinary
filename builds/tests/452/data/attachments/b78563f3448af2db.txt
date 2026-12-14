@@ -1,0 +1,1 @@
+2026-12-14 13:20:27,022 INFO     dinary.background.sheet_logging.income_sheet_logging — Income (2026, 5) appended to sheet
