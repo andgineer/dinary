@@ -13,10 +13,11 @@ starts over as a new entry. The name is also what the admin screen shows.
 ## Provider pool rationale
 
 Which endpoints are worth pooling is llmbroker's curation, not dinary's: the list is
-multi-provider and free-tier only, one model per provider, and it changes without a
-dinary release. What dinary requires of it is a pool wide enough that a single
-provider's rate limit never stops classification — the failover below is the whole
-reason a pool exists rather than one configured model.
+multi-provider and free-tier only, a provider may contribute several models, and it
+changes without a dinary release. Classification uses the list's balanced view. What
+dinary requires of it is a pool wide enough that a single provider's rate limit never
+stops classification — the failover below is the whole reason a pool exists rather
+than one configured model.
 
 A key is needed per provider, and the pool routes over whichever keys are present:
 a provider with no key stays inactive rather than failing anything. Keys and how to

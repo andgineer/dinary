@@ -312,7 +312,7 @@ Tell them what goes where:
 - `GEMINI_API_KEY` — a free key from <https://aistudio.google.com/apikey>,
   **Create API key**, pasted after the `=`. Without any key, expenses can still be
   entered by hand, but receipts are not sorted.
-- `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ZAI_API_KEY` — optional and free. Each adds
+- `GROQ_API_KEY`, `OPENROUTER_API_KEY` — optional and free. Each adds
   models that take over when Gemini is busy; uncomment the line to use one.
 - `OPENAI_API_KEY` — optional and paid, and only for the analysis dashboard on their
   computer; the server does not use it.
