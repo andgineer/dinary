@@ -203,6 +203,33 @@ Tapping a payment group reveals the individual entries, unmatched expectations
 and previous full-period count and total. Distinguish the full period from
 the comparison through today.
 
+### Start from the last saved expense (Option B)
+
+After a successful local save on **Add**, reset the form as usual and show
+one compact card below it, above the QR and Save buttons.
+
+```text
+LAST SAVED
+Mobile                       900 RSD
+Today              ↻ Make recurring
+```
+
+Show the saved category, purchase date and original amount with currency.
+Keep the card visible after the toast disappears and while the user enters
+another expense. Replace it only on the next successful save, even if that
+expense is backdated. A failed save leaves the previous card in place.
+
+**Make recurring** opens the same prefilled rule sheet for the expense on
+the card. With sufficient history, the second tap confirms the reminder.
+Opening or closing the sheet preserves any new entry in progress. Show
+**Edit reminder** when the expense already matches an explicit rule.
+
+While the expense is queued, show **Pending sync**. Allow the user to open
+the sheet immediately and enable confirmation once that expense syncs.
+An earlier expense finishing sync must never replace the current card.
+
+### Confirm a reminder
+
 Offer **Make this a rule** on a suggestion or an existing expense. For a grouped
 row, let the user select the relevant pattern. Open a prefilled bottom sheet.
 For example, an internet payment could show “Internet”, “Monthly”, “Day 8”,
@@ -235,6 +262,9 @@ were last updated and flag pending entries before suggesting anything is missing
 - Test the PWA on a narrow screen, including empty and stale states, inline
   expansion, individual payment details, one-confirmation rule creation and
   editing every prefilled choice. Run the Python and frontend suites.
+- Test **Last saved** across consecutive saves, backdated entries, failed
+  saves and delayed sync. Verify the sheet targets the displayed expense,
+  preserves the next draft and switches to **Edit reminder** after confirmation.
 - Later, evaluate an optional periodic **Improve recurring predictions** mode
   in [Dinary Analytics](../reference/analytics-ai.md). Compare its proposed
   grouping and timing refinements against the same replay. Keep the replica
