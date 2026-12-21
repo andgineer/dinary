@@ -38,7 +38,7 @@ shows the same badge while a payment reminder the user made has a missed cycle (
 of the tab's accessible name.
 
 On a narrow screen each tab shrinks to no less than 32 px wide, and below 440 px the
-version string next to the brand is hidden so that all six tabs fit.
+version string sits under the brand so that all six tabs fit.
 
 
 Each tab button: inactive = `color-mix(in srgb, <tabColor> 14%, transparent)` bg + tab color text. Active = solid tab color fill + `#fff` icon + `0 4px 12px <tabColor>66` glow.
@@ -47,7 +47,7 @@ Each tab button: inactive = `color-mix(in srgb, <tabColor> 14%, transparent)` bg
 
 ### Header chrome
 
-- **Brand** (`Dinary`) on the left, followed by a muted version string on screens 440 px and wider.
+- **Brand** (`Dinary`) on the left, with a muted version string that is always visible: beside the brand on screens 440 px and wider, under it on narrower ones.
 - **Queue strip** — full-width amber strip below the header row, renders only when `queue.items.length + receiptQueue.items.length > 0`. Shows count + "tap to review →". Tap → `QueueModal`. Stacks above the other strips when present.
 - **Out-of-set nudge banner** — full-width strip below the queue strip, shown when the out-of-set nudge has triggered (see [patterns.md#category-set-search-manage-and-switch](patterns.md#category-set-search-manage-and-switch)). "Switch category set" opens the template switcher; `✕` dismisses. Stays until the user acts.
 - **Offline notice strip** — warning-color strip below the other strips when `!isOnline`. Copy adapts by view: `Offline — expenses will be queued` on Add, `Offline — incomes can't be added or edited` on Income, generic `Offline — changes not available` elsewhere.
@@ -180,7 +180,7 @@ on the server disappears.
 
 ## Recurring view
 
-Recorded regular payments, the payments worth a look, and what to buy next.
+The user's rules with their state, suggested regular payments, and what to buy next.
 Reached via the inline `recurring` tab. The server prepares the lists in the
 background; behaviour, thresholds and privacy are in
 [recurrence.md](../reference/recurrence.md).
@@ -191,32 +191,35 @@ background; behaviour, thresholds and privacy are in
 │  Not counted yet: 1 receipt still    │ notes, only when something applies
 │  processing.                         │
 │                                      │
-│  My payments                         │
-│  Internet                  Recorded  │ PaymentRow, tap to expand
-│  Dec 8 · 3,600 RSD                   │
-│  Mobile        1 payment · 900 RSD   │
-│  Last recorded Dec 6                 │
+│  My rules                            │
+│  Rent                      Not paid  │ ReminderRow, tap to edit
+│  Last paid Nov 15    Was due Dec 15  │
+│  Mark as paid                        │ only for a missed payment
+│  Internet                      Paid  │
+│  Dec 8 · 3,600 RSD       Next Jan 8  │
+│                                      │
+│  Suggested payments                  │
+│  Mobile        1 payment · 900 RSD   │ PaymentRow, tap to expand
+│  Last paid Dec 6                     │
 │  By Nov 15 · 2 payments · 1,600 RSD  │ comparison line, only on a difference
 │                                      │
 │  Worth checking                      │
 │  Utilities      No entry this month  │
-│  Last recorded Nov 10 · 5,200 RSD    │
+│  Last paid Nov 10 · 5,200 RSD        │
 │                                      │
 │  Next shopping                       │
-│  Coffee         Dec 5 · 900 RSD   ✎  │ SupplyRow; a reminder shows its due date
-│  Due Dec 15                          │
-│  Milk          Dec 14 · 180 RSD   ↻  │ an automatic suggestion
+│  Milk       Dec 14 · 180 RSD   ↻  👁⃠ │ SupplyRow: make a rule, never show
 │                                      │
 │  Also consider                       │
-│  Mushrooms     Dec 13 · 180 RSD   ↻  │
+│  Mushrooms  Dec 13 · 180 RSD   ↻  👁⃠ │
 │                                      │
 │  Discover more                    ⌄  │ expands inline
-│  My reminders (1)                 ⌄  │ expands inline, 👁 / 👁⃠ dividers
+│  Hidden (1)                       ⌄  │ expands inline, only when not empty
 └──────────────────────────────────────┘
 ```
 
-Owned by `views/RecurringView.vue`, with rows from `PaymentRow` and `SupplyRow` and
-the shared `RuleSheet`.
+Owned by `views/RecurringView.vue`, with rows from `ReminderRow`, `PaymentRow` and
+`SupplyRow` and the shared `RuleSheet`.
 
 ### Header and notes
 
@@ -230,25 +233,29 @@ the shared `RuleSheet`.
 
 ### Sections
 
-- **My payments** and **Worth checking** hold one `PaymentRow` per category. A row
-  shows its title, this month's state (`Recorded`, a count with totals, `Due <day>`,
-  `No entry this month` or `No entry yet`), the last recorded entry, and the same
+- **My rules** is the first section and the only place for rules. It holds every rule, one
+  `ReminderRow` each, the most urgent first and paused ones last. A payment reads `Paid`,
+  `Marked as paid` or `Not paid`, with its last payment and its due or next date; a supply
+  reads `Time to buy` or `Not needed yet`. A payment that is due or missed, and a supply
+  to buy, is marked. `updating…` stands in until the server has taken a change into
+  account. Tapping a row opens the rule sheet.
+- **Suggested payments** and **Worth checking** hold one `PaymentRow` per category, for
+  learned payments only. A row shows its title, this month's state (`Paid`, a count with totals, `Due <day>`,
+  `No entry this month` or `No entry yet`), the last entry, and the same
   part of last month when the two differ. A row that needs a look is marked. Tapping
   the row expands it in place, one at a time.
 - **Each fact once.** The collapsed line and the expanded panel are read together,
   so the panel never repeats what the collapsed line already says, and no entry
   appears twice in the panel. The panel holds, in this order:
   - For a plain recorded payment, whose date and amount are already on the collapsed
-    line, only what is new: the reminder's or suggestion's name when it differs from
-    the row title, and its **Edit reminder** or **Make this a rule**.
+    line, only what is new: the suggestion's name when it differs from the row title,
+    and its actions, **Make this a rule** and **Never show**.
   - **Expected**: the payments without a matching entry, each with its expected day
-    (with `No entry`, `Due` or `Marked as paid` only when the collapsed line does not
-    already say so), its name when it differs from the row title, its expected
+    (with `No entry` or `Due` only when the collapsed line does not already say so), its name when it differs from the row title, its expected
     amount, the last recorded entry unless the collapsed line already gives that
-    same entry, any entries that might be it, and **Make this a rule** or **Edit
-    reminder**.
-  - **Recorded**, when the collapsed line does not show the entry: each matched
-    entry under the payment it matches, with its action.
+    same entry, any entries that might be it, and its actions.
+  - **Paid**, when the collapsed line does not show the entry: each matched
+    entry under the payment it matches, with its actions.
   - **Other entries this month**: only the entries that match no payment and are no
     possible match of one, such as an extra charge in the category. The block is
     absent when there are none.
@@ -256,20 +263,20 @@ the shared `RuleSheet`.
     figures only when they differ. When the collapsed line already compares with
     the same part of last month, only the whole month is added, or that nothing
     more came after that day.
-- A missed cycle of the user's own payment reminder also offers **Mark as paid**, for
+- A missed cycle of a payment rule offers **Mark as paid** on its row in My rules, for
   a payment made but not recorded or recorded in a way the reminder does not match.
   One tap, no typing; its accessible name says what it does and names the payment and
-  its expected day. The cycle then shows as marked as paid with **Undo**, the row's
-  state reads `Marked as paid`, and the row leaves Worth checking at once. Both actions need the server and are disabled offline.
-- **Next shopping** (up to three automatic suggestions after every due reminder)
-  and **Also consider** (up to two) hold `SupplyRow`s: the name, the last purchase
-  date with its total, and for a reminder its due date. Tapping a row opens the
-  rule sheet: a new reminder prefilled from the suggestion, or the existing one.
+  its due day. The row's state then reads `Marked as paid` at once, with **Undo**. Both
+  actions need the server and are disabled offline.
+- **Next shopping** (up to three) and **Also consider** (up to two) hold `SupplyRow`s:
+  the name and the last purchase date with its total. Tapping a row opens the rule sheet
+  with a new rule prefilled from the suggestion; the crossed-out eye beside it is
+  **Never show**.
 - **Discover more** expands inline into weaker payment patterns and further
   supplies, in the same row style.
-- **My reminders (N)** expands inline into every reminder, active and paused,
-  separated by state dividers. Each shows its last match and next date, or
-  `updating…` until the server has taken a change into account.
+- **Never show** takes the product off every list at once and names it in a toast.
+  **Hidden (N)**, the last section, expands inline into the hidden products, each with
+  **Show again**. Hiding and showing need the server and are disabled offline.
 
 Amounts are in their original currency, and a mixed-currency total is split per
 currency. Scores, typical intervals and model explanations are never shown.
@@ -277,7 +284,7 @@ currency. Scores, typical intervals and model explanations are never shown.
 ### Empty states
 
 A dashed card with the `Repeat` icon: `Looking through your expenses` before the
-first result, `Nothing recurring yet` when every list is empty, `Offline` or
+first result, `Nothing recurring yet` when there is no rule and every list is empty, `Offline` or
 `Couldn't load` when no copy is cached. Skeleton rows show while the first copy
 loads.
 

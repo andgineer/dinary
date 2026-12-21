@@ -1,7 +1,7 @@
 """Arrange reviewed payments, supplies and user rules into the prepared mobile screen."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -46,10 +46,9 @@ _NEEDS_ATTENTION = (Status.MISSING, Status.DUE, Status.REVIEW)
 
 @dataclass(frozen=True)
 class _Payments:
-    """What remains of one group's review after paused rules and interval rules are applied."""
+    """The learned payments of one group, without whatever the user's rules stand for."""
 
     group: ProductGroup
-    category: str
     comparison: MonthComparison
     expectations: tuple[Expectation, ...]
     patterns: Mapping[str, PaymentPattern]
@@ -141,30 +140,45 @@ class _Screen:
         ranking: SupplyRanking,
         groups: Iterable[ProductGroup],
         rules: Sequence[Rule],
+        hidden: Collection[str],
         today: date,
     ) -> None:
         self.today = today
+        self.hidden = hidden
         self.ranking = ranking
         self.rules = rules
-        self.by_key = {rule.key: rule for rule in rules}
         self.groups = {group.key: group for group in groups}
         self.expectations = {
             review.group.key: _accept_late(review.payments.expectations)
             for review in overview.payments
         }
-        self.payments = [self._remaining(review) for review in overview.payments]
+        self.ruled = {
+            review.group.key: self._ruled(review.group.key) for review in overview.payments
+        }
+        self.payments = [
+            self._learned(review) for review in overview.payments if review.group.key not in hidden
+        ]
         self.paid = {review.group.key: self._scheduled(review) for review in overview.payments}
+
+    def _ruled(self, group_key: str) -> set[int]:
+        """Return the expenses that belong to the user's payment rules in the group."""
+        known = self._known(group_key)
+        ruled = {
+            expectation.entry.expense_id
+            for expectation in self.expectations[group_key]
+            if expectation.target.explicit and expectation.entry
+        }
+        for rule in self.rules:
+            if rule.group_key == group_key and rule.schedule.kind is RuleKind.CALENDAR:
+                ruled.update(entry.expense_id for entry in matching_expenses(rule, known))
+        return ruled
 
     def _scheduled(self, review: GroupReview) -> set[int]:
         """Return the expenses that belong to monthly payments of the group."""
-        known = self._known(review.group.key)
         paid = {m.entry.expense_id for p in review.payments.patterns for m in p.matches}
-        for rule in self.rules:
-            if rule.group_key == review.group.key and rule.schedule.kind is RuleKind.CALENDAR:
-                paid.update(entry.expense_id for entry in matching_expenses(rule, known))
-        return paid
+        return paid | self.ruled[review.group.key]
 
-    def _remaining(self, review: GroupReview) -> _Payments:
+    def _learned(self, review: GroupReview) -> _Payments:
         key = review.group.key
         ruled = [rule for rule in self.rules if rule.group_key == key]
         patterns = {
@@ -174,20 +188,10 @@ class _Screen:
         }
         expectations = tuple(
             expectation
-            for expectation in self.expectations[review.group.key]
-            if not expectation.target.paused
-            and (expectation.target.explicit or expectation.target.key in patterns)
+            for expectation in self.expectations[key]
+            if expectation.target.key in patterns
         )
-        category = review.group.category or next(
-            rule.source_category for rule in self.rules if rule.group_key == review.group.key
-        )
-        return _Payments(
-            review.group,
-            category,
-            review.payments.comparison,
-            expectations,
-            patterns,
-        )
+        return _Payments(review.group, review.payments.comparison, expectations, patterns)
 
     def _known(self, group_key: str) -> list[Evidence]:
         group = self.groups.get(group_key)
@@ -211,16 +215,11 @@ class _Screen:
 
     def _expectation(self, expectation: Expectation, payments: _Payments) -> dict:
         target = expectation.target
-        rule = self.by_key.get(target.key)
-        if rule:
-            last, suggestion = expectation.entry or self._last_match(rule), None
-        else:
-            last = payments.patterns[target.key].last
-            suggestion = f"{RuleKind.CALENDAR}-{last.expense_id}"
+        last = payments.patterns[target.key].last
         return {
-            "suggestion_id": suggestion,
-            "rule_id": rule.id if rule else None,
-            "label": rule.label if rule else payments.group.name or None,
+            "suggestion_id": f"{RuleKind.CALENDAR}-{last.expense_id}",
+            "product": payments.group.key,
+            "label": payments.group.name or None,
             "status": _status(expectation, self.today),
             "due_date": expectation.expected.isoformat(),
             "amount": float(target.amount) if target.amount else None,
@@ -240,12 +239,18 @@ class _Screen:
                     entry
                     for payments in members
                     for entry in getattr(payments.comparison, period).entries
+                    if entry.expense_id not in self.ruled[payments.group.key]
                 )
                 for period in ("current", "previous_to_date", "previous_full")
             ),
         )
         current = sorted(comparison.current.entries, key=lambda e: (e.day, e.expense_id))
-        known = [entry for payments in members for entry in self._known(payments.group.key)]
+        known = [
+            entry
+            for payments in members
+            for entry in self._known(payments.group.key)
+            if entry.expense_id not in self.ruled[payments.group.key]
+        ]
         last = max(known, key=lambda e: (e.day, e.expense_id), default=None)
         cutoff = previous_cutoff(self.today)
         shown = [self._expectation(*pair) for pair in expected]
@@ -275,7 +280,7 @@ class _Screen:
         by_category = defaultdict(list)
         for payments in self.payments:
             if payments.expectations:
-                by_category[payments.category].append(payments)
+                by_category[payments.group.category].append(payments)
         rows = [self._row(category, members) for category, members in by_category.items()]
         rows.sort(key=lambda row: (_URGENCY[row["status"]], row["id"]))
         worth_checking = [
@@ -287,12 +292,11 @@ class _Screen:
         group = self.groups[group_key]
         return {
             "suggestion_id": f"{RuleKind.INTERVAL}-{purchase.expense_ids[-1]}",
-            "rule_id": None,
+            "product": group_key,
             "kind": "supply",
             "label": group.name or None,
             "category": group.category,
             "last": _last(purchase),
-            "due_date": None,
         }
 
     def _interval_due(self, rule: Rule) -> date | None:
@@ -305,41 +309,16 @@ class _Screen:
     def _is_active(self, rule: Rule, due: date) -> bool:
         return self.today >= due + timedelta(days=rule.remind_offset_days)
 
-    def due_supplies(self) -> list[dict]:
-        items = []
-        for rule in self.rules:
-            if rule.schedule.kind is not RuleKind.INTERVAL:
-                continue
-            due = self._interval_due(rule)
-            if due is None or not self._is_active(rule, due):
-                continue
-            last = self._last_purchase(rule)
-            group = self.groups.get(rule.group_key)
-            items.append(
-                {
-                    "suggestion_id": None,
-                    "rule_id": rule.id,
-                    "kind": "supply",
-                    "label": rule.label,
-                    "category": group.category if group else rule.source_category,
-                    "last": _last(last) if last else None,
-                    "due_date": due.isoformat(),
-                },
-            )
-        return sorted(items, key=lambda item: item["due_date"])
-
     def shopping(self) -> tuple[list[dict], list[dict], list[dict]]:
-        """Fill the shopping slots, user reminders first, and pass the rest to discovery."""
-        due = self.due_supplies()
+        """Fill the shopping slots and pass the rest to discovery."""
         primary = [self._supply(s.history.key, s.history.last) for s in self.ranking.primary]
         secondary = [self._supply(s.history.key, s.history.last) for s in self.ranking.secondary]
         gaps = [
             (gap.prominent, self._supply(gap.history.key, gap.history.last))
             for gap in self.ranking.unusual_gaps
         ]
-        free = max(0, _NEXT_SHOPPING_SLOTS - len(due))
         prominent = [item for is_prominent, item in gaps if is_prominent]
-        waiting = [*primary[free:], *secondary]
+        waiting = [*primary[_NEXT_SHOPPING_SLOTS:], *secondary]
         # One slot goes to an unusual gap, which would otherwise never surface beside staples.
         waiting = [*waiting[:1], *prominent[:1], *waiting[1:], *prominent[1:]]
         faded = [item for is_prominent, item in gaps if not is_prominent]
@@ -350,7 +329,7 @@ class _Screen:
             if slow.history.key not in seen
         ]
         return (
-            [*due, *primary[:free]],
+            primary[:_NEXT_SHOPPING_SLOTS],
             waiting[:_ALSO_CONSIDER_SLOTS],
             [*waiting[_ALSO_CONSIDER_SLOTS:], *faded, *slower],
         )
@@ -359,12 +338,11 @@ class _Screen:
         return [
             {
                 "suggestion_id": f"{RuleKind.CALENDAR}-{pattern.last.expense_id}",
-                "rule_id": None,
+                "product": payments.group.key,
                 "kind": "payment",
                 "label": payments.group.name or None,
-                "category": payments.category,
+                "category": payments.group.category,
                 "last": _last_entry(pattern.last),
-                "due_date": None,
             }
             for payments in self.payments
             if payments.group.key not in shown_supplies
@@ -384,7 +362,13 @@ class _Screen:
         if expectation.coverage in (Coverage.RECORDED, Coverage.SETTLED):
             due = day_in_month(month_index(due) + rule.schedule.every_months, rule.schedule.day)
         last = expectation.entry or self._last_match(rule)
-        return {"status": status, "next_date": due.isoformat(), "last": _last_entry(last)}
+        return {
+            "status": status,
+            "cycle_date": expectation.expected.isoformat(),
+            "next_date": due.isoformat(),
+            "last": _last_entry(last),
+            "candidates": [_entry(entry) for entry in expectation.candidates],
+        }
 
     def _interval_state(self, rule: Rule) -> dict:
         due = self._interval_due(rule)
@@ -395,8 +379,10 @@ class _Screen:
             status = Status.DUE if self._is_active(rule, due) else Status.EXPECTED
         return {
             "status": status,
+            "cycle_date": None,
             "next_date": due.isoformat() if due else None,
             "last": _last(last) if last else None,
+            "candidates": [],
         }
 
     def rule_states(self) -> dict[str, dict]:
@@ -428,7 +414,11 @@ def build_screen(
     ranking: SupplyRanking,
     groups: Iterable[ProductGroup],
     rules: Sequence[Rule],
+    hidden: Collection[str],
     today: date,
 ) -> dict:
-    """Return the screen as plain JSON values, showing each suggestion once."""
-    return _Screen(overview, ranking, groups, rules, today).build()
+    """Return the screen as plain JSON values, showing each suggestion once.
+
+    `hidden` holds the keys of groups that are never suggested. Their rules still count.
+    """
+    return _Screen(overview, ranking, groups, rules, hidden, today).build()

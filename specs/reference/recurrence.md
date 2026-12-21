@@ -5,8 +5,9 @@
 The Recurring screen answers three questions from the ledger alone: what regular
 payments have been recorded this month, which one would usually have been recorded
 by today and is not, and what the user is likely to buy on the next shopping trip.
-Everything starts as an automatic suggestion. Any suggestion, and any expense, can
-become an explicit reminder with one confirmation.
+The user's own rules come first, each with its state for the moment. Everything else is
+an automatic suggestion, kept apart from the rules. Any suggestion, and any expense, can
+become a rule with one confirmation, and any suggestion can be hidden for good.
 
 Reminders live in the app. Nothing is pushed to the phone, and nothing is ever
 booked: a reminder only looks for a matching expense that the user records.
@@ -57,10 +58,11 @@ recurrence code: categories come from a template or from the user, and only the 
 say what a category's expenses are. A product without a label is uncertain until its
 label arrives.
 
-A type routes a product to a detector; it never creates a reminder by itself. An
-uncertain product, or one whose history contradicts its type, is tried by both
-detectors, and strong repeated evidence can promote a subscription hidden in a broad
-category. A product known only by its category is ranked as a supply only when its
+A type routes a product to a detector; it never creates a reminder by itself. A supply is
+shopping: it is never suggested as a payment, however regularly it is bought. An
+uncertain product, or a calendar payment whose history contradicts its type, is tried by
+both detectors, and strong repeated evidence can promote a subscription labelled as
+another purchase. A product known only by its category is ranked as a supply only when its
 category's label says supply, because a broad category alone names nothing to buy.
 
 Before any label exists, for example on a fresh installation, with labelling turned
@@ -112,8 +114,8 @@ than half stay two.
 
 ## This month against last month
 
-Each payment row is one category: independent payments are grouped by category for
-display only. A row shows what is recorded this month through today, the same part of
+Each suggested payment row is one category: independent learned payments are grouped by
+category for display only, and expenses that belong to a rule are left out of it. A row shows what is recorded this month through today, the same part of
 last month and the whole of last month, each as a count and a total per original
 currency. Paid items stay visible. Tapping a row shows this month's entries, the
 payments without a matching entry and the previous full month.
@@ -132,10 +134,12 @@ ratio, the row shows last month's figures beside this month's.
 
 A row moves to **Worth checking** only when nothing at all is recorded for it this
 month and one of its payments is missing, due or needs a review. Otherwise its
-discrepancy stays on its row in **My payments**. The warning clears as soon as the
+discrepancy stays on its row in **Suggested payments**. The warning clears as soon as the
 matching entry is recorded. A missing record is a question about the ledger, never a
 claim about an unpaid bill: the payment may have been made and not entered, paid from
-another account or simply ended, and the screen says only that no entry was found.
+another account or simply ended, so for a learned payment the screen says only that no
+entry was found. A rule is the user's own statement that the payment is due, so it reads
+**Paid** or **Not paid**.
 
 ### Marking a missed reminder as paid
 
@@ -158,6 +162,15 @@ user created has a missed cycle. Only these reminders are deterministic enough f
 flag outside the screen: a learned payment, a due supply, a payment that is only due
 and one that needs a review do not raise it. The flag clears when the matching entry is recorded, when the
 cycle is marked as paid, or when the reminder is paused or deleted.
+
+## Hidden products
+
+The user can hide any suggestion. Its product is then never suggested again, as a payment
+or as a supply, in any list. Hiding applies to the product rather than to one entry: it
+follows the product when grouping changes, as a rule does. An expense without a
+description is known only by its category, so hiding it hides every learned payment of
+such expenses in that category. Rules are not affected. Hidden products are stored on the
+server, listed on the screen, and can be shown again.
 
 ## Ranking supplies
 
@@ -212,6 +225,9 @@ and an amount range; a supply defaults to any amount. A reminder can be set from
 days before to fourteen days after the due date.
 
 - Explicit rules claim their expenses before any learned pattern does.
+- Every rule is shown with its state: a payment is paid, marked as paid, or not paid with
+  its due date; a supply is due to buy or not needed yet. Rules take no place among the
+  suggestions.
 - A rule replaces the learned suggestion it overlaps, including the old price of a
   payment that has since changed. A matching expense satisfies that period's payment
   or restarts the supply timer.
@@ -244,8 +260,8 @@ of days.
 
 Opening the screen reads a prepared result; it never computes anything. A refresh is
 requested when a receipt commits, an expense is created, edited or deleted, a category
-is corrected, a stuck receipt is resolved or deleted, a rule changes, or a cycle is
-marked as paid or unmarked. Requests
+is corrected, a stuck receipt is resolved or deleted, a rule changes, a cycle is
+marked as paid or unmarked, or a product is hidden or shown again. Requests
 arriving within a second share one refresh, and only one refresh runs at a time. The
 result is also rebuilt at startup and when the local day changes, which catches up
 after downtime.

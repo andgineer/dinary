@@ -169,7 +169,7 @@ The verb→icon table is canonical — see `future-screens-guide.md`. Don't intr
 
 ## Layout
 
-- **Mobile-first, max-width 480px.** Centered with `margin: 0 auto`. Above 600px viewport, content padding doubles (`@media (min-width: 600px)`).
+- **Mobile-first, max-width 480px.** Centered with `margin: 0 auto`. Above 600px viewport, content padding doubles (`@media (min-width: 600px)`). The app shell alone sets the side padding and maximum width, so all six tabs are equally wide; a view adds none of its own.
 - **Sticky header** at top. Sticky bottom action bar in `AddView` and `IncomeView`; no bottom bar in `ReviewView` or `LLMView`.
 - **Safe areas** — every bottom-fixed element uses `padding-bottom: calc(<base> + env(safe-area-inset-bottom, 0px))`.
 - **Hit target ≥ 44px** for any thumb-reachable control. The HeaderSegmented `•••` button is 36×30 because it lives inside a 44+px container; the surrounding pill is the hit target.

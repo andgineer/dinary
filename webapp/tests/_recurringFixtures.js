@@ -17,6 +17,7 @@ export function makeScreen(overrides = {}) {
     also_consider: [],
     discover_more: [],
     rules: [],
+    hidden: [],
     ...overrides,
   };
 }
@@ -39,16 +40,34 @@ export function makeRule(overrides = {}) {
     start_date: "2026-12-05",
     source_expense_id: 123,
     status: "expected",
+    cycle_date: null,
     next_date: "2026-12-15",
     last: { date: "2026-12-05", totals: rsd(900) },
+    candidates: [],
     ...overrides,
   };
+}
+
+export function makePaymentRule(overrides = {}) {
+  return makeRule({
+    kind: "calendar",
+    label: "Internet",
+    currency: "RSD",
+    amount: 3600,
+    day_of_month: 8,
+    every_months: 1,
+    interval_days: null,
+    status: "missing",
+    cycle_date: "2026-12-08",
+    next_date: "2026-12-08",
+    last: { date: "2026-11-08", totals: rsd(3600) },
+    ...overrides,
+  });
 }
 
 export function makeExpectation(overrides = {}) {
   return {
     suggestion_id: "calendar-5",
-    rule_id: null,
     label: "internet",
     status: "recorded",
     due_date: "2026-12-08",
@@ -82,11 +101,9 @@ export function makePayment(overrides = {}) {
 export function makeSupply(overrides = {}) {
   return {
     suggestion_id: "interval-52",
-    rule_id: null,
     kind: "supply",
     label: "milk",
     last: { date: "2026-12-14", totals: rsd(180) },
-    due_date: null,
     category_id: 1,
     category_name: "Groceries",
     ...overrides,

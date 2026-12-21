@@ -732,6 +732,7 @@ def test_classification_feedback_migration_does_not_infer_legacy_reviews(tmp_pat
 class TestRecurrenceTables:
     _TABLES = {
         "recurrence_labels",
+        "recurrence_hidden",
         "recurrence_results",
         "recurrence_rules",
     }

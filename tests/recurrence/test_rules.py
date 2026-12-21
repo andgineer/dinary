@@ -5,7 +5,13 @@ from decimal import Decimal
 import pytest
 from _recurrence_builders import every, spend
 
-from dinary.recurrence.evidence import DescriptionKey, ProductHint, RecurrenceType, group_evidence
+from dinary.recurrence.evidence import (
+    DescriptionKey,
+    ProductHint,
+    RecurrenceType,
+    group_evidence,
+    relinked_key,
+)
 from dinary.recurrence.matching import MatchRange
 from dinary.recurrence.rules import (
     Rule,
@@ -16,10 +22,13 @@ from dinary.recurrence.rules import (
     linked_expenses,
     matching_expenses,
     propose,
-    relinked_key,
 )
 
 TODAY = date(2026, 9, 20)
+
+
+def moved_key(rule, groups):
+    return relinked_key(rule.group_key, rule.expense_ids, rule.source_name, groups)
 
 
 def calendar_rule(**fields):
@@ -130,16 +139,16 @@ def test_rule_follows_its_expenses_to_a_new_group():
         expense_ids=tuple(e.expense_id for e in entries),
     )
     hint = {DescriptionKey("milk", "groceries"): ProductHint("milk", RecurrenceType.SUPPLY)}
-    assert relinked_key(rule, group_evidence(entries, hint)) == "product:milk"
+    assert moved_key(rule, group_evidence(entries, hint)) == "product:milk"
 
 
 def test_rule_without_its_expenses_is_found_by_name():
     entries = every("2026-08-01", [7, 7])
     hint = {DescriptionKey("milk", "groceries"): ProductHint("dairy", RecurrenceType.SUPPLY)}
     rule = calendar_rule(group_key="name:fruit:milk", source_name="milk", expense_ids=(999_999,))
-    assert relinked_key(rule, group_evidence(entries, hint)) == "product:dairy"
+    assert moved_key(rule, group_evidence(entries, hint)) == "product:dairy"
     unknown = replace(rule, source_name="bread")
-    assert relinked_key(unknown, group_evidence(entries, hint)) == "name:fruit:milk"
+    assert moved_key(unknown, group_evidence(entries, hint)) == "name:fruit:milk"
 
 
 def test_links_keep_the_source_and_recent_matches():

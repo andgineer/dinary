@@ -8,8 +8,10 @@ import {
   httpError,
   makeExpectation,
   makePayment,
+  makePaymentRule,
   makeRule,
   makeScreen,
+  makeSupply,
 } from "./_recurringFixtures.js";
 
 beforeEach(async () => {
@@ -216,58 +218,23 @@ describe("recurring store: rules", () => {
   });
 });
 
-const missedRule = (overrides = {}) =>
-  makeExpectation({
-    suggestion_id: null,
-    rule_id: 1,
-    status: "missing",
-    entry: null,
-    ...overrides,
-  });
-
-function missedRow(expectation = missedRule()) {
-  return makePayment({
-    status: expectation.status,
-    discrepancy: "worth_checking",
-    current: { count: 0, totals: [] },
-    entries: [],
-    expectations: [expectation],
-  });
-}
-
 describe("recurring store: missed payments", () => {
-  async function loaded(overrides) {
+  it.each([
+    ["flags a missed payment rule", { rules: [makePaymentRule()] }, true],
+    ["ignores a rule that is only due", { rules: [makePaymentRule({ status: "due" })] }, false],
+    ["ignores a rule that needs a review", { rules: [makePaymentRule({ status: "review" })] }, false],
+    ["ignores a cycle marked as paid", { rules: [makePaymentRule({ status: "settled" })] }, false],
+    ["ignores a due supply", { rules: [makeRule({ status: "due" })] }, false],
+    [
+      "ignores a learned payment",
+      { worth_checking: [makePayment({ expectations: [makeExpectation({ status: "missing" })] })] },
+      false,
+    ],
+  ])("%s", async (_name, overrides, flagged) => {
     mockScreen(overrides);
     const store = useRecurringStore();
     await store.load();
-    return store;
-  }
-
-  it("flags a missed payment of a reminder the user made", async () => {
-    const store = await loaded({ worth_checking: [missedRow()] });
-    expect(store.hasMissedPayment).toBe(true);
-  });
-
-  it("flags one in My payments too", async () => {
-    const row = makePayment({ expectations: [makeExpectation(), missedRule({ due_date: "2026-12-09" })] });
-    const store = await loaded({ payments: [row] });
-    expect(store.hasMissedPayment).toBe(true);
-  });
-
-  it.each([
-    ["a learned payment", missedRule({ suggestion_id: "calendar-5", rule_id: null })],
-    ["a reminder that is only due", missedRule({ status: "due" })],
-    ["a reminder that needs a review", missedRule({ status: "review" })],
-    ["a cycle marked as paid", missedRule({ status: "settled" })],
-  ])("does not flag %s", async (_name, expectation) => {
-    const store = await loaded({ worth_checking: [missedRow(expectation)] });
-    expect(store.hasMissedPayment).toBe(false);
-  });
-
-  it("does not flag a due supply reminder", async () => {
-    const supply = { suggestion_id: null, rule_id: 2, kind: "supply", label: "Milk", due_date: "2026-12-01" };
-    const store = await loaded({ next_shopping: [supply], rules: [makeRule({ id: 2, status: "due" })] });
-    expect(store.hasMissedPayment).toBe(false);
+    expect(store.hasMissedPayment).toBe(flagged);
   });
 
   it("has nothing to flag before the first copy", () => {
@@ -276,10 +243,12 @@ describe("recurring store: missed payments", () => {
 });
 
 describe("recurring store: a cycle marked as paid", () => {
-  const rule = makeRule({ kind: "calendar", day_of_month: 8, interval_days: null });
+  const missed = makePaymentRule();
+  // The server answers a change before it has worked out the new state.
+  const waiting = makePaymentRule({ status: null, cycle_date: null, next_date: null, last: null });
 
   async function loaded() {
-    mockScreen({ worth_checking: [missedRow()], rules: [rule] });
+    mockScreen({ rules: [missed] });
     const store = useRecurringStore();
     await store.load();
     return store;
@@ -288,50 +257,44 @@ describe("recurring store: a cycle marked as paid", () => {
   it("settles the cycle at once and asks for new lists", async () => {
     const store = await loaded();
     const recheck = vi.spyOn(useLastSavedStore(), "requestCheck");
-    const changed = { ...rule, status: null };
-    const settle = vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: changed });
+    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: waiting });
     await store.settleCycle(1, "2026-12-08");
-    expect(settle).toHaveBeenCalledWith(1, "2026-12-08");
-    expect(store.screen.worth_checking).toEqual([]);
-    const [row] = store.screen.payments;
-    expect([row.status, row.discrepancy, row.expectations[0].status]).toEqual(["settled", "none", "settled"]);
+    expect(api.settleCycle).toHaveBeenCalledWith(1, "2026-12-08");
+    const [rule] = store.rules;
+    expect([rule.status, rule.cycle_date, rule.last]).toEqual(["settled", "2026-12-08", missed.last]);
     expect(store.hasMissedPayment).toBe(false);
-    expect(store.rules).toEqual([changed]);
     expect(store.dirtyFlag).toBe(true);
     expect(recheck).toHaveBeenCalled();
     setActivePinia(createPinia());
-    expect(useRecurringStore().screen.payments[0].status).toBe("settled");
+    expect(useRecurringStore().rules[0].status).toBe("settled");
   });
 
   it("undoes the mark and flags the payment again", async () => {
     const store = await loaded();
-    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule });
-    const unsettle = vi.spyOn(api, "unsettleCycle").mockResolvedValue({ rule });
+    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: waiting });
+    vi.spyOn(api, "unsettleCycle").mockResolvedValue({ rule: waiting });
     await store.settleCycle(1, "2026-12-08");
     await store.unsettleCycle(1, "2026-12-08");
-    expect(unsettle).toHaveBeenCalledWith(1, "2026-12-08");
-    expect(store.screen.payments).toEqual([]);
-    expect(store.screen.worth_checking[0].discrepancy).toBe("worth_checking");
+    expect(api.unsettleCycle).toHaveBeenCalledWith(1, "2026-12-08");
     expect(store.hasMissedPayment).toBe(true);
   });
 
-  it("leaves other cycles and reminders alone", async () => {
+  it("keeps the mark while the server is refreshing, then trusts the server", async () => {
     const store = await loaded();
-    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule });
-    await store.settleCycle(1, "2026-11-08");
-    await store.settleCycle(3, "2026-12-08");
-    expect(store.hasMissedPayment).toBe(true);
-  });
-
-  it("keeps the mark over lists the server has not refreshed yet, then trusts the server", async () => {
-    const store = await loaded();
-    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule });
+    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: waiting });
     await store.settleCycle(1, "2026-12-08");
-    mockScreen({ worth_checking: [missedRow()], rules: [rule], refresh_pending: true });
+    mockScreen({ rules: [waiting], refresh_pending: true });
     await store.load();
-    expect(store.hasMissedPayment).toBe(false);
-    mockScreen({ worth_checking: [missedRow()], rules: [rule] });
+    expect(store.rules[0].status).toBe("settled");
+    mockScreen({ rules: [missed] });
     await store.load();
+    expect(store.hasMissedPayment).toBe(true);
+  });
+
+  it("leaves a later cycle alone", async () => {
+    const store = await loaded();
+    vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: missed });
+    await store.settleCycle(1, "2026-11-08");
     expect(store.hasMissedPayment).toBe(true);
   });
 
@@ -343,11 +306,56 @@ describe("recurring store: a cycle marked as paid", () => {
     expect(store.dirtyFlag).toBe(true);
   });
 
-  it("drops a reminder that was deleted elsewhere", async () => {
+  it("drops a rule that was deleted elsewhere", async () => {
     const store = await loaded();
     vi.spyOn(api, "settleCycle").mockRejectedValue(httpError(404, "Rule not found"));
     await expect(store.settleCycle(1, "2026-12-08")).rejects.toThrow("Rule not found");
     expect(store.rules).toEqual([]);
+  });
+});
+
+describe("recurring store: hidden products", () => {
+  const bag = { id: 7, label: "bag", category_name: "Household" };
+
+  async function loaded(overrides) {
+    mockScreen(overrides);
+    const store = useRecurringStore();
+    await store.load();
+    return store;
+  }
+
+  it("takes the suggestion off every list and keeps the rest", async () => {
+    const other = makeExpectation({ suggestion_id: "calendar-6" });
+    const store = await loaded({
+      payments: [makePayment({ expectations: [makeExpectation(), other] })],
+      worth_checking: [makePayment({ id: "bags" })],
+      next_shopping: [makeSupply({ suggestion_id: "calendar-5" }), makeSupply()],
+    });
+    vi.spyOn(api, "hideProduct").mockResolvedValue({ hidden: bag });
+    await store.hideProduct("calendar-5");
+    expect(store.screen.payments[0].expectations).toEqual([other]);
+    expect(store.screen.worth_checking).toEqual([]);
+    expect(store.screen.next_shopping).toEqual([makeSupply()]);
+    expect(store.hidden).toEqual([bag]);
+    expect(store.dirtyFlag).toBe(true);
+  });
+
+  it("changes nothing when hiding fails", async () => {
+    const store = await loaded({ next_shopping: [makeSupply()] });
+    vi.spyOn(api, "hideProduct").mockRejectedValue(httpError(500));
+    await expect(store.hideProduct("interval-52")).rejects.toThrow();
+    expect(store.screen.next_shopping).toHaveLength(1);
+  });
+
+  it.each([
+    ["shows it again", () => Promise.resolve(null)],
+    ["treats an unknown one as shown", () => Promise.reject(httpError(404))],
+  ])("%s", async (_name, answer) => {
+    const store = await loaded({ hidden: [bag] });
+    vi.spyOn(api, "showProduct").mockImplementation(answer);
+    await store.showProduct(7);
+    expect(store.hidden).toEqual([]);
+    expect(store.dirtyFlag).toBe(true);
   });
 });
 

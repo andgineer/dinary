@@ -23,7 +23,15 @@ from dinary.background.recurrence.task import local_today
 from dinary.config import settings
 from dinary.recurrence.rules import first_due
 
-LISTS = ("payments", "worth_checking", "next_shopping", "also_consider", "discover_more", "rules")
+LISTS = (
+    "payments",
+    "worth_checking",
+    "next_shopping",
+    "also_consider",
+    "discover_more",
+    "rules",
+    "hidden",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -497,20 +505,10 @@ def missed_rule(client):
     return rule, due
 
 
-def rule_items(body):
-    return [
-        item
-        for section in ("payments", "worth_checking")
-        for row in body[section]
-        for item in row["expectations"]
-        if item["rule_id"] is not None
-    ]
-
-
 def test_a_missed_payment_can_be_marked_paid_and_unmarked(client, requests):
     rule, due = missed_rule(client)
-    (item,) = rule_items(client.get("/api/recurring").json())
-    assert (item["status"], item["due_date"]) == ("missing", due.isoformat())
+    (listed,) = client.get("/api/recurring").json()["rules"]
+    assert (listed["status"], listed["cycle_date"]) == ("missing", due.isoformat())
     path = f"/api/recurring/rules/{rule['id']}/settled/{due}"
     for _ in range(2):
         response = client.put(path)
@@ -521,16 +519,12 @@ def test_a_missed_payment_can_be_marked_paid_and_unmarked(client, requests):
     ]
     refresh()
     body = client.get("/api/recurring").json()
-    assert body["worth_checking"] == []
-    assert [item["status"] for item in rule_items(body)] == ["settled"]
     assert body["rules"][0]["status"] == "settled"
     for _ in range(2):
         assert client.delete(path).status_code == 200
     assert query("SELECT revision, settled_months_json FROM recurrence_rules") == [(3, "[]")]
     refresh()
-    assert [item["status"] for item in rule_items(client.get("/api/recurring").json())] == [
-        "missing",
-    ]
+    assert client.get("/api/recurring").json()["rules"][0]["status"] == "missing"
     assert len(requests) == 5
 
 
@@ -546,3 +540,54 @@ def test_only_a_past_due_date_of_a_payment_reminder_can_be_marked_paid(client, r
     timer = create(client, interval(expense_id=spend(days_ago(3), 200)))["rule"]
     assert client.put(f"/api/recurring/rules/{timer['id']}/settled/{due}").status_code == 422
     assert query("SELECT settled_months_json FROM recurrence_rules") == [("[]",), ("[]",)]
+
+
+def shown(body):
+    return [row for section in LISTS[:5] for row in body[section]]
+
+
+def test_a_product_can_be_hidden_and_shown_again(client, requests):
+    for months_back in range(5):
+        spend(days_ago(30 * months_back + 1), 3600)
+    refresh()
+    (row,) = shown(client.get("/api/recurring").json())
+    request = {"suggestion_id": row["expectations"][0]["suggestion_id"]}
+    for _ in range(2):
+        response = client.post("/api/recurring/hidden", json=request)
+        assert response.status_code == 200, response.text
+    hidden = response.json()["hidden"]
+    assert hidden["label"] == "Internet"
+    # The prepared result still holds the suggestion until the refresh.
+    body = client.get("/api/recurring").json()
+    assert (shown(body), body["hidden"]) == ([], [hidden])
+    refresh()
+    assert shown(client.get("/api/recurring").json()) == []
+    path = f"/api/recurring/hidden/{hidden['id']}"
+    assert client.delete(path).status_code == 204
+    assert client.delete(path).status_code == 404
+    refresh()
+    body = client.get("/api/recurring").json()
+    assert (len(shown(body)), body["hidden"]) == (1, [])
+    assert len(requests) == 3
+
+
+def test_a_hidden_product_follows_its_new_group(client, requests):
+    for days in range(1, 40, 3):
+        last = scan(days_ago(days), "Bag")
+    client.post("/api/recurring/hidden", json={"suggestion_id": f"interval-{last}"})
+    execute(
+        "INSERT INTO recurrence_labels (name, category, product_group, type)"
+        " VALUES ('bag', 'groceries', 'bags', 'supply')",
+    )
+    refresh()
+    body = client.get("/api/recurring").json()
+    assert (shown(body), [item["label"] for item in body["hidden"]]) == ([], ["bag"])
+    ((key,),) = query("SELECT group_key FROM recurrence_hidden")
+    assert key.startswith("product:")
+
+
+@pytest.mark.parametrize(("suggestion", "status"), [("weekly-1", 422), ("interval-999", 404)])
+def test_only_a_known_suggestion_can_be_hidden(client, requests, suggestion, status):
+    response = client.post("/api/recurring/hidden", json={"suggestion_id": suggestion})
+    assert response.status_code == status
+    assert requests == []

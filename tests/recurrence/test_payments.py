@@ -180,10 +180,10 @@ def test_an_ended_payment_stops_warning():
 def test_only_concentrated_evidence_promotes_other_types():
     subscription = monthly(8, range(1, 6), 20)
     today = date(2026, 5, 31)
-    for kind in RecurrenceType:
+    for kind in (RecurrenceType.CALENDAR, RecurrenceType.OTHER, RecurrenceType.UNCERTAIN):
         assert learn_patterns(subscription, today, kind)[0].tier is Tier.MAIN
     frequent = [spend(date(2026, m, d), 20) for m in range(1, 6) for d in (1, 8, 15, 22)]
-    for kind in (RecurrenceType.SUPPLY, RecurrenceType.OTHER, RecurrenceType.UNCERTAIN):
+    for kind in (RecurrenceType.OTHER, RecurrenceType.UNCERTAIN):
         assert {p.tier for p in learn_patterns(frequent, today, kind)} <= {Tier.PREFILL}
 
 
@@ -191,7 +191,8 @@ def test_uncertain_service_may_have_other_charges():
     entries = [*monthly(8, range(1, 6), 20), *monthly(20, (2, 3), 5)]
     today = date(2026, 5, 31)
     assert learn_patterns(entries, today, RecurrenceType.UNCERTAIN)[0].tier is Tier.MAIN
-    assert learn_patterns(entries, today, RecurrenceType.SUPPLY)[0].tier is Tier.PREFILL
+    assert learn_patterns(entries, today, RecurrenceType.OTHER)[0].tier is Tier.PREFILL
+    assert learn_patterns(entries, today, RecurrenceType.SUPPLY) == []
 
 
 def test_comparison_uses_the_same_portion_of_last_month():

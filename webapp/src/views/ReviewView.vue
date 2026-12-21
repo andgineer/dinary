@@ -367,11 +367,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .review-view {
-  padding: 1rem 1.25rem;
   padding-bottom: 2rem;
-  max-width: 480px;
-  width: 100%;
-  margin: 0 auto;
 }
 
 .review-header {

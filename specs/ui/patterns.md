@@ -477,7 +477,7 @@ References: `CommentField.vue`, `composables/commentSuggestions.js`, `stores/com
 ## Rule sheet
 
 One sheet creates and edits a reminder wherever it starts: a Recurring suggestion,
-a reminder in **My reminders**, an expense in `ExpenseEditSheet`, or the Last saved
+a rule in **My rules**, an expense in `ExpenseEditSheet`, or the Last saved
 card.
 
 - **Prefill, then one confirmation.** The sheet opens filled from the expense's own

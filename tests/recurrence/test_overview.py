@@ -44,7 +44,7 @@ def test_a_contradicted_calendar_type_is_still_tried_as_a_supply():
 
 def test_rules_silence_automatic_supply_suggestions():
     groups = group_evidence(every("2026-01-01", [4] * 20))
-    assert keys(review_groups(groups, TODAY, supply_rule_groups={MILK}))[1] == []
+    assert keys(review_groups(groups, TODAY, not_ranked={MILK}))[1] == []
     monthly = MonthlyTarget(
         "rule",
         10,

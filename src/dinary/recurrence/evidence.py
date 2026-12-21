@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -177,3 +177,19 @@ def current_group_key(
     }
     best = max(found, key=lambda key: (found[key], key == saved_key), default=saved_key)
     return best if found.get(best) else saved_key
+
+
+def relinked_key(
+    saved_key: str,
+    expense_ids: Iterable[int],
+    source_name: str,
+    groups: Sequence[ProductGroup],
+) -> str:
+    """Follow saved expenses to their group, or their product name once they are all gone."""
+    key = current_group_key(saved_key, expense_ids, groups)
+    if not source_name or any(group.key == key for group in groups):
+        return key
+    named = Counter(
+        group.key for group in groups for entry in group.evidence if entry.name == source_name
+    )
+    return named.most_common(1)[0][0] if named else key

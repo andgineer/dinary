@@ -47,6 +47,7 @@ def fake_result(**fields):
     defaults = {
         "screen": {"marker": 1},
         "links": [],
+        "hidden_links": [],
         "wanted_labels": [],
     }
     return defaults | fields
@@ -278,7 +279,7 @@ def test_rules_follow_regrouping_retraining_and_category_edits():
     with storage.connection() as con:
         (stored,) = list_rules(con)
     assert stored.rule.group_key == "name:fruit:milk"
-    assert [item["rule_id"] for item in published()["next_shopping"]] == [stored.rule.id]
+    assert published()["rule_states"][str(stored.rule.id)]["status"] == "due"
 
 
 def test_requests_without_a_running_task_are_harmless():

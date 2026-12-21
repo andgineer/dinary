@@ -8,16 +8,19 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from dinary.api.controllers.recurring import (
     MAX_ID,
+    HideRequest,
     PrefillSource,
     RuleCreateRequest,
     RuleFields,
     build_recurring_screen,
     create_rule,
     edit_rule,
+    hide_product,
     pause_rule,
     prefill_rule,
     remove_rule,
     settle_cycle,
+    show_product,
 )
 from dinary.background.recurrence.signal import request_refresh
 from dinary.db.storage import get_db
@@ -109,5 +112,25 @@ def delete_rule_route(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> Response:
     remove_rule(con, rule_id)
+    request_refresh()
+    return Response(status_code=204)
+
+
+@router.post("/api/recurring/hidden")
+def post_hidden(
+    body: HideRequest,
+    con: sqlite3.Connection = Depends(get_db),  # noqa: B008
+) -> dict:
+    result = hide_product(con, body.suggestion_id)
+    request_refresh()
+    return result
+
+
+@router.delete("/api/recurring/hidden/{hidden_id}", status_code=204)
+def delete_hidden_route(
+    hidden_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    con: sqlite3.Connection = Depends(get_db),  # noqa: B008
+) -> Response:
+    show_product(con, hidden_id)
     request_refresh()
     return Response(status_code=204)

@@ -16,7 +16,7 @@ import { useReviewStore } from "../src/stores/review.js";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import * as recurringApi from "../src/api/recurring.js";
 import { useRecurringStore } from "../src/stores/recurring.js";
-import { makeExpectation, makePayment, makeScreen } from "./_recurringFixtures.js";
+import { makeExpectation, makePayment, makePaymentRule, makeScreen } from "./_recurringFixtures.js";
 
 
 beforeEach(async () => {
@@ -89,6 +89,12 @@ describe("App shell", () => {
     expect(wrapper.find('.toast').exists()).toBe(true);
   });
 
+  it("shows the app version in the header", async () => {
+    const wrapper = mount(App, { global: { plugins: [createPinia()] } });
+    await flushPromises();
+    expect(wrapper.find(".app-header .header-version").text()).toMatch(/^v\S+$/);
+  });
+
   it("hides the queue strip when the queue is empty", async () => {
     const wrapper = mount(App, { global: { plugins: [createPinia()] } });
     await flushPromises();
@@ -150,18 +156,7 @@ describe("App — recurring badge", () => {
   let wrapper = null;
   let online;
 
-  const missed = (overrides = {}) =>
-    makeScreen({
-      worth_checking: [
-        makePayment({
-          status: "missing",
-          current: { count: 0, totals: [] },
-          expectations: [
-            makeExpectation({ suggestion_id: null, rule_id: 1, status: "missing", entry: null, ...overrides }),
-          ],
-        }),
-      ],
-    });
+  const missed = () => makeScreen({ rules: [makePaymentRule()] });
 
   beforeEach(() => {
     online = true;
@@ -193,9 +188,8 @@ describe("App — recurring badge", () => {
   });
 
   it("does not flag a missed payment that was only learned", async () => {
-    vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(
-      missed({ suggestion_id: "calendar-5", rule_id: null }),
-    );
+    const learned = makePayment({ status: "missing", expectations: [makeExpectation({ status: "missing" })] });
+    vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(makeScreen({ worth_checking: [learned] }));
     await mountApp();
     expect(badge().exists()).toBe(false);
   });

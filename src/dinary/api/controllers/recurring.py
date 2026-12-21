@@ -21,6 +21,7 @@ from dinary.db.recurrence_evidence import (
     load_purchase,
     load_purchases_since,
 )
+from dinary.db.recurrence_hidden import delete_hidden, insert_hidden, list_hidden
 from dinary.db.recurrence_labels import load_hints
 from dinary.db.recurrence_results import load_result
 from dinary.db.recurrence_rules import (
@@ -43,6 +44,7 @@ from dinary.recurrence.evidence import (
     group_evidence,
     group_key,
 )
+from dinary.recurrence.hidden import HiddenProduct
 from dinary.recurrence.matching import MatchRange, day_in_month, month_index
 from dinary.recurrence.rules import (
     EARLIEST_REMINDER_DAYS,
@@ -149,6 +151,12 @@ class RuleCreateRequest(RuleFields):
         return self
 
 
+class HideRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    suggestion_id: str = Field(max_length=40)
+
+
 @dataclass(frozen=True)
 class PrefillSource:
     expense_id: int | None = None
@@ -165,7 +173,13 @@ def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
     rule = stored.rule
     calendar = rule.schedule.kind is RuleKind.CALENDAR
     if state is None or state["revision"] != stored.revision:
-        state = {"status": "paused" if rule.paused else None, "next_date": None, "last": None}
+        state = {
+            "status": "paused" if rule.paused else None,
+            "cycle_date": None,
+            "next_date": None,
+            "last": None,
+            "candidates": [],
+        }
     return {
         "id": rule.id,
         "client_rule_id": stored.client_rule_id,
@@ -183,15 +197,41 @@ def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
         "start_date": rule.start.isoformat(),
         "source_expense_id": rule.source_expense_id,
         "status": state["status"],
+        "cycle_date": state["cycle_date"],
         "next_date": state["next_date"],
         "last": state["last"],
+        "candidates": state["candidates"],
     }
 
 
-def _name_categories(con: sqlite3.Connection, payload: dict) -> None:
-    """Use current names, because renaming a category does not change the prepared result."""
+def _load_categories(con: sqlite3.Connection) -> dict[str, tuple[int, str]]:
     rows = con.execute("SELECT id, name, COALESCE(code, name) AS key FROM categories")
-    categories = {row["key"]: (row["id"], row["name"]) for row in rows}
+    return {row["key"]: (row["id"], row["name"]) for row in rows}
+
+
+def _drop_hidden(payload: dict, hidden: set[str]) -> None:
+    """Leave out what was hidden after the result was prepared."""
+    for section in _SECTIONS:
+        kept = []
+        for item in payload[section]:
+            if "expectations" in item:
+                shown = [e for e in item["expectations"] if e.pop("product") not in hidden]
+                if not shown:
+                    continue
+                item |= {"expectations": shown, "status": shown[0]["status"]}  # noqa: PLW2901
+            elif item.pop("product") in hidden:
+                continue
+            kept.append(item)
+        payload[section] = kept
+
+
+def _hidden_json(item: HiddenProduct, categories: dict[str, tuple[int, str]]) -> dict:
+    _, category = categories.get(item.source_category, (None, item.source_category))
+    return {"id": item.id, "label": item.label or category, "category_name": category}
+
+
+def _name_categories(payload: dict, categories: dict[str, tuple[int, str]]) -> None:
+    """Use current names, because renaming a category does not change the prepared result."""
     for section in _SECTIONS:
         for item in payload[section]:
             key = item.pop("category")
@@ -210,7 +250,10 @@ def build_recurring_screen(con: sqlite3.Connection) -> dict:
     result = load_result(con)
     payload: dict = dict.fromkeys(_SECTIONS, ()) | (result.payload if result else {})
     states = payload.pop("rule_states", {})
-    _name_categories(con, payload)
+    hidden = list_hidden(con)
+    categories = _load_categories(con)
+    _drop_hidden(payload, {item.group_key for item in hidden})
+    _name_categories(payload, categories)
     return {
         "as_of": result.computed_for.isoformat() if result else None,
         "refreshed_at": result.published_at if result else None,
@@ -218,6 +261,7 @@ def build_recurring_screen(con: sqlite3.Connection) -> dict:
         "stale": failing or result is None or result.computed_for != local_today(),
         "receipts_queue": receipts_queue,
         **payload,
+        "hidden": [_hidden_json(item, categories) for item in hidden],
         "rules": [
             _rule_json(stored, states.get(str(stored.rule.id))) for stored in list_rules(con)
         ],
@@ -433,3 +477,31 @@ def settle_cycle(con: sqlite3.Connection, rule_id: int, due: date, *, settled: b
 def remove_rule(con: sqlite3.Connection, rule_id: int) -> None:
     if not delete_rule(con, rule_id):
         raise HTTPException(status_code=404, detail="Rule not found")
+
+
+def hide_product(con: sqlite3.Connection, suggestion_id: str) -> dict:
+    """Never suggest the product of a suggestion again. Repeating it changes nothing."""
+    source, _ = _parse_source(PrefillSource(suggestion_id=suggestion_id))
+    with transaction(con):
+        entry = _source_purchase(con, source).evidence
+        description = DescriptionKey(entry.name, entry.category)
+        hint = load_hints(con).get(description)
+        key = group_key(description, hint)
+        item = next((known for known in list_hidden(con) if known.group_key == key), None)
+        if item is None:
+            label = (hint.group if hint and entry.name else None) or entry.name
+            blank = HiddenProduct(
+                id=0,
+                label=label,
+                source_name=entry.name,
+                source_category=entry.category,
+                group_key=key,
+                expense_ids=(entry.expense_id,),
+            )
+            item = insert_hidden(con, blank)
+        return {"hidden": _hidden_json(item, _load_categories(con))}
+
+
+def show_product(con: sqlite3.Connection, hidden_id: int) -> None:
+    if not delete_hidden(con, hidden_id):
+        raise HTTPException(status_code=404, detail="Hidden product not found")

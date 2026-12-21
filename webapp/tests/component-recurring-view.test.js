@@ -10,6 +10,7 @@ import {
   httpError,
   makeExpectation,
   makePayment,
+  makePaymentRule,
   makePrefill,
   makeRule,
   makeScreen,
@@ -54,13 +55,20 @@ const titles = () => wrapper.findAll(".section-title").map((title) => title.text
 describe("RecurringView: layout", () => {
   it("shows the sections in the agreed order and expands Discover more inline", async () => {
     await openView({
+      rules: [makeRule()],
       payments: [makePayment()],
       worth_checking: [makePayment({ id: "power", title: "Electricity" })],
       next_shopping: [makeSupply()],
       also_consider: [makeSupply({ suggestion_id: "interval-60", label: "persimmons" })],
       discover_more: [makeSupply({ suggestion_id: "calendar-61", kind: "payment", label: "gym" })],
     });
-    expect(titles()).toEqual(["My payments", "Worth checking", "Next shopping", "Also consider"]);
+    expect(titles()).toEqual([
+      "My rules",
+      "Suggested payments",
+      "Worth checking",
+      "Next shopping",
+      "Also consider",
+    ]);
     expect(wrapper.text()).not.toContain("Gym");
     await find("discover-toggle").trigger("click");
     expect(find("discover-more").text()).toContain("Gym");
@@ -70,7 +78,7 @@ describe("RecurringView: layout", () => {
     await openView({ next_shopping: [makeSupply()] });
     expect(titles()).toEqual(["Next shopping"]);
     expect(find("discover-toggle").exists()).toBe(false);
-    expect(find("rules-toggle").exists()).toBe(false);
+    expect(find("hidden-toggle").exists()).toBe(false);
   });
 
   it("keeps one payment expanded at a time", async () => {
@@ -169,53 +177,81 @@ describe("RecurringView: states", () => {
 });
 
 describe("RecurringView: a missed payment marked as paid", () => {
-  const own = () =>
-    makeExpectation({ suggestion_id: null, rule_id: 1, status: "missing", entry: null, due_date: "2026-12-08" });
-  const missedRow = () =>
-    makePayment({
-      status: "missing",
-      discrepancy: "worth_checking",
-      current: { count: 0, totals: [] },
-      entries: [],
-      expectations: [own()],
-    });
-  const rule = makeRule({ kind: "calendar", day_of_month: 8, interval_days: null });
-
-  it("moves the payment out of Worth checking at once and can undo it", async () => {
-    const settle = vi.spyOn(api, "settleCycle").mockResolvedValue({ rule });
-    const unsettle = vi.spyOn(api, "unsettleCycle").mockResolvedValue({ rule });
-    await openView({ worth_checking: [missedRow()], rules: [rule] });
-    // Until its refresh ends, the server still sends the lists from before the change.
-    api.fetchRecurring.mockResolvedValue(
-      makeScreen({ worth_checking: [missedRow()], rules: [rule], refresh_pending: true }),
-    );
-    await wrapper.find(".payment-toggle").trigger("click");
-    await find("expectation-settle").trigger("click");
+  it("shows the payment as marked at once and can undo it", async () => {
+    const waiting = makePaymentRule({ status: null, cycle_date: null, next_date: null, last: null });
+    const settle = vi.spyOn(api, "settleCycle").mockResolvedValue({ rule: waiting });
+    const unsettle = vi.spyOn(api, "unsettleCycle").mockResolvedValue({ rule: waiting });
+    await openView({ rules: [makePaymentRule()] });
+    // Until its refresh ends, the server does not know how the changed rule stands.
+    api.fetchRecurring.mockResolvedValue(makeScreen({ rules: [waiting], refresh_pending: true }));
+    await find("rule-settle").trigger("click");
     await flushPromises();
     expect(settle).toHaveBeenCalledWith(1, "2026-12-08");
-    expect(titles()).toEqual(["My payments"]);
-    await find("expectation-unsettle").trigger("click");
+    expect(find("rule-state").text()).toBe("Marked as paid");
+    await find("rule-unsettle").trigger("click");
     await flushPromises();
     expect(unsettle).toHaveBeenCalledWith(1, "2026-12-08");
-    expect(titles()).toEqual(["Worth checking"]);
+    expect(find("rule-state").text()).toBe("Not paid");
   });
 
-  it("says so when the mark could not be saved", async () => {
+  it("leaves the payment as it was when the mark could not be saved", async () => {
     vi.spyOn(api, "settleCycle").mockRejectedValue(httpError(500, "Server error"));
-    await openView({ worth_checking: [missedRow()], rules: [rule] });
-    await wrapper.find(".payment-toggle").trigger("click");
-    await find("expectation-settle").trigger("click");
+    await openView({ rules: [makePaymentRule()] });
+    await find("rule-settle").trigger("click");
     await flushPromises();
-    expect(titles()).toEqual(["Worth checking"]);
-    expect(find("expectation-settle").attributes("disabled")).toBeUndefined();
+    expect(find("rule-state").text()).toBe("Not paid");
+    expect(find("rule-settle").attributes("disabled")).toBeUndefined();
   });
 
-  it("cannot mark a payment as paid offline", async () => {
-    await openView({ worth_checking: [missedRow()], rules: [rule] });
+  it("cannot mark or hide anything offline", async () => {
+    await openView({ rules: [makePaymentRule()], next_shopping: [makeSupply()] });
     online = false;
     window.dispatchEvent(new Event("offline"));
+    await flushPromises();
+    expect(find("rule-settle").attributes("disabled")).toBeDefined();
+    expect(find("supply-hide").attributes("disabled")).toBeDefined();
+  });
+});
+
+describe("RecurringView: hidden products", () => {
+  const bag = { id: 7, label: "bag", category_name: "Household" };
+
+  it("removes a hidden product at once and can show it again", async () => {
+    const hide = vi.spyOn(api, "hideProduct").mockResolvedValue({ hidden: bag });
+    const show = vi.spyOn(api, "showProduct").mockResolvedValue(null);
+    await openView({ next_shopping: [makeSupply({ label: "bag" })] });
+    api.fetchRecurring.mockResolvedValue(makeScreen({ hidden: [bag] }));
+    await find("supply-hide").trigger("click");
+    await flushPromises();
+    expect(hide).toHaveBeenCalledWith("interval-52");
+    expect(find("next-shopping").exists()).toBe(false);
+    expect(find("hidden-toggle").text()).toBe("Hidden (1)");
+    await find("hidden-toggle").trigger("click");
+    expect(find("hidden-row").text()).toContain("Bag");
+    api.fetchRecurring.mockResolvedValue(makeScreen());
+    await find("hidden-show").trigger("click");
+    await flushPromises();
+    expect(show).toHaveBeenCalledWith(7);
+    expect(find("hidden-toggle").exists()).toBe(false);
+  });
+
+  it("hides a suggested payment", async () => {
+    const hide = vi.spyOn(api, "hideProduct").mockResolvedValue({ hidden: bag });
+    await openView({ payments: [makePayment()] });
+    api.fetchRecurring.mockResolvedValue(makeScreen({ hidden: [bag] }));
     await wrapper.find(".payment-toggle").trigger("click");
-    expect(find("expectation-settle").attributes("disabled")).toBeDefined();
+    await find("expectation-hide").trigger("click");
+    await flushPromises();
+    expect(hide).toHaveBeenCalledWith("calendar-5");
+    expect(find("payments").exists()).toBe(false);
+  });
+
+  it("keeps the product when hiding fails", async () => {
+    vi.spyOn(api, "hideProduct").mockRejectedValue(httpError(500));
+    await openView({ next_shopping: [makeSupply()] });
+    await find("supply-hide").trigger("click");
+    await flushPromises();
+    expect(find("supply-row").exists()).toBe(true);
   });
 });
 
@@ -233,62 +269,41 @@ describe("RecurringView: rules", () => {
 
   it("opens the user's own rule for editing", async () => {
     const prefill = vi.spyOn(api, "fetchPrefill");
-    await openView({
-      next_shopping: [makeSupply({ suggestion_id: null, rule_id: 1, label: "Coffee" })],
-      rules: [makeRule()],
-    });
-    await find("supply-row").trigger("click");
+    await openView({ rules: [makeRule()] });
+    await find("rule-open").trigger("click");
     await flushPromises();
     expect(find("rule-sheet").text()).toContain("EDIT REMINDER");
     expect(prefill).not.toHaveBeenCalled();
   });
 
-  it("ignores a row whose rule is already gone", async () => {
-    await openView({ next_shopping: [makeSupply({ suggestion_id: null, rule_id: 1 })] });
-    await find("supply-row").trigger("click");
-    expect(find("rule-sheet").exists()).toBe(false);
+  it("lists every rule at the top, the most urgent first and paused ones last", async () => {
+    await openView({
+      rules: [
+        makeRule({ id: 1, label: "Tea", paused: true, status: "paused" }),
+        makePaymentRule({ id: 2, label: "Rent", status: "recorded" }),
+        makePaymentRule({ id: 3, label: "Phone", status: "expected" }),
+        makeRule({ id: 4, label: "Milk", status: "due" }),
+        makePaymentRule({ id: 5, label: "Power" }),
+        makeRule({ id: 6, label: "New", status: null, next_date: null }),
+      ],
+      next_shopping: [makeSupply()],
+    });
+    const names = find("my-rules").findAll(".reminder-name").map((name) => name.text());
+    expect(names).toEqual(["Power", "Milk", "New", "Phone", "Rent", "Tea"]);
+    expect(titles()[0]).toBe("My rules");
   });
 
-  it("keeps paused rules reachable", async () => {
-    await openView({
-      rules: [makeRule(), makeRule({ id: 2, label: "Tea", paused: true, status: "paused" })],
-    });
-    await find("rules-toggle").trigger("click");
-    expect(find("rules-active").text()).toContain("Coffee");
-    expect(find("rules-active").text()).not.toContain("Tea");
-    await find("rules-paused").find("button").trigger("click");
+  it("does not call the screen empty while there is a rule", async () => {
+    await openView({ rules: [makeRule()] });
+    expect(find("recurring-empty").exists()).toBe(false);
+  });
+
+  it("resumes a paused rule from its sheet", async () => {
+    await openView({ rules: [makeRule({ paused: true, status: "paused" })] });
+    await find("rule-open").trigger("click");
     await flushPromises();
     expect(find("rule-pause").text()).toBe("Resume reminder");
     expect(find("rule-delete").exists()).toBe(true);
-  });
-
-  it("shows a rule waiting for a refresh as updating and one without expenses as having none", async () => {
-    await openView({
-      stale: true,
-      rules: [
-        makeRule({ status: null, next_date: null, last: null }),
-        makeRule({ id: 2, label: "Tea", status: "due", next_date: "2026-12-15", last: null }),
-      ],
-    });
-    await find("rules-toggle").trigger("click");
-    const rows = find("rules-active").findAll('[data-testid="supply-row"]').map((row) => plainText(row));
-    expect(rows[0]).toContain("Coffee updating…");
-    expect(rows[1]).toContain("Tea No entries");
-  });
-
-  it("names a reminder date by whether it has passed", async () => {
-    await openView({
-      rules: [
-        makeRule({ status: "missing", next_date: "2026-12-10" }),
-        makeRule({ id: 2, label: "Tea", status: "due", next_date: "2026-12-15" }),
-        makeRule({ id: 3, label: "Rent", status: "expected", next_date: "2027-01-05" }),
-      ],
-    });
-    await find("rules-toggle").trigger("click");
-    const rows = find("rules-active").findAll('[data-testid="supply-row"]').map((row) => plainText(row));
-    expect(rows[0]).toContain("Expected Dec 10");
-    expect(rows[1]).toContain("Due Dec 15");
-    expect(rows[2]).toContain("Next Jan 5");
   });
 
   it("uses no scores, intervals or model words on the list", async () => {

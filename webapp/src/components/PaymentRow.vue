@@ -18,12 +18,11 @@ const props = defineProps({
   row: { type: Object, required: true },
   asOf: { type: String, required: true },
   expanded: { type: Boolean, default: false },
-  // Marking a cycle as paid needs the server.
-  canSettle: { type: Boolean, default: true },
+  // Hiding needs the server.
+  canHide: { type: Boolean, default: true },
 });
-// `open-rule` carries an expectation: a suggestion to confirm or a rule to edit.
-// `settle` and `unsettle` carry a reminder's cycle that the user paid without an entry.
-const emit = defineEmits(["toggle", "open-rule", "settle", "unsettle"]);
+// `open-rule` and `hide` carry an expectation.
+const emit = defineEmits(["toggle", "open-rule", "hide"]);
 
 const isPlainRecorded = computed(
   () =>
@@ -39,8 +38,7 @@ const noEntry = computed(() =>
 );
 
 const summary = computed(() => {
-  if (isPlainRecorded.value) return "Recorded";
-  if (props.row.status === "settled" && props.row.current.count === 0) return "Marked as paid";
+  if (isPlainRecorded.value) return "Paid";
   if (props.row.current.count > 0) return formatPeriod(props.row.current);
   const due = props.row.expectations.find((e) => e.status === "due");
   if (props.row.status === "due" && due) return `Due ${formatDay(due.due_date)}`;
@@ -55,7 +53,7 @@ const lastLine = computed(() => {
   const { last } = props.row;
   if (isPlainRecorded.value || !last) return formatLast(last);
   const totals = props.row.current.count === 0 ? ` · ${formatTotals(last.totals)}` : "";
-  return `Last recorded ${formatDay(last.date)}${totals}`;
+  return `Last paid ${formatDay(last.date)}${totals}`;
 });
 
 const comparison = computed(() => {
@@ -91,10 +89,6 @@ const otherHeading = computed(() =>
     : `Other entries in ${formatMonth(props.asOf)}`,
 );
 
-function expectationKey(expectation) {
-  return expectation.suggestion_id ?? `rule-${expectation.rule_id}`;
-}
-
 function sameText(a, b) {
   return (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 }
@@ -116,18 +110,8 @@ function statusLine(expectation) {
   if (expectation.status === "review") {
     return `${day} · check the possible match${expectation.candidates.length === 1 ? "" : "es"}`;
   }
-  if (expectation.status === "settled") {
-    return summary.value === "Marked as paid" ? day : `Marked as paid · ${day}`;
-  }
   return day;
 }
-
-function actionLabel(expectation) {
-  return expectation.rule_id === null ? "Make this a rule" : "Edit reminder";
-}
-
-const canMarkPaid = (expectation) => expectation.rule_id !== null && expectation.status === "missing";
-const canUndoPaid = (expectation) => expectation.rule_id !== null && expectation.status === "settled";
 
 function sameLast(a, b) {
   if (!a || !b) return !a && !b;
@@ -135,9 +119,9 @@ function sameLast(a, b) {
 }
 
 // With nothing this month the collapsed line already gives the last entry with its amount.
-function lastRecorded(expectation) {
+function lastPaid(expectation) {
   if (props.row.current.count === 0 && sameLast(expectation.last, props.row.last)) return null;
-  return expectation.last ? `Last recorded ${formatLast(expectation.last)}` : "No entries";
+  return expectation.last ? `Last paid ${formatLast(expectation.last)}` : "No entries";
 }
 
 const samePeriod = (a, b) => a.count === b.count && formatTotals(a.totals) === formatTotals(b.totals);
@@ -184,7 +168,7 @@ const previousLines = computed(() => {
     <BreakdownPanel v-if="expanded" :id="`payment-detail-${row.id}`" state="ready">
       <div
         v-for="item in shortMatches"
-        :key="expectationKey(item)"
+        :key="item.suggestion_id"
         class="detail-block"
         data-testid="detail-recorded-short"
       >
@@ -194,24 +178,34 @@ const previousLines = computed(() => {
             type="button"
             class="expectation-action"
             data-testid="expectation-action"
-            :aria-label="`${actionLabel(item)}: ${capitalize(item.label)}`"
+            :aria-label="`Make this a rule: ${capitalize(item.label)}`"
             @click="emit('open-rule', item)"
           >
-            {{ actionLabel(item) }}
+            Make this a rule
+          </button>
+          <button
+            type="button"
+            class="expectation-action expectation-action--muted"
+            data-testid="expectation-hide"
+            :disabled="!canHide"
+            :aria-label="`Never show: ${capitalize(item.label)}`"
+            @click="emit('hide', item)"
+          >
+            Never show
           </button>
         </div>
       </div>
 
       <div v-if="unmatched.length" class="detail-block" data-testid="detail-unmatched">
         <span class="detail-heading">Expected</span>
-        <div v-for="item in unmatched" :key="expectationKey(item)" class="expectation">
+        <div v-for="item in unmatched" :key="item.suggestion_id" class="expectation">
           <BreakdownRow
             :label="statusLine(item)"
             :sublabel="ownName(item)"
             :amount="expectedAmount(item)"
           />
-          <p v-if="lastRecorded(item)" class="detail-note" data-testid="expectation-last">
-            {{ lastRecorded(item) }}
+          <p v-if="lastPaid(item)" class="detail-note" data-testid="expectation-last">
+            {{ lastPaid(item) }}
           </p>
           <p v-for="entry in item.candidates" :key="entry.expense_id" class="detail-note">
             Possible match: {{ formatDay(entry.date) }} · {{ formatMoney(entry.amount, entry.currency) }}
@@ -221,54 +215,54 @@ const previousLines = computed(() => {
               type="button"
               class="expectation-action"
               data-testid="expectation-action"
-              :aria-label="`${actionLabel(item)}: ${capitalize(item.label)}`"
+              :aria-label="`Make this a rule: ${capitalize(item.label)}`"
               @click="emit('open-rule', item)"
             >
-              {{ actionLabel(item) }}
+              Make this a rule
             </button>
             <button
-              v-if="canMarkPaid(item)"
               type="button"
-              class="expectation-action"
-              data-testid="expectation-settle"
-              :disabled="!canSettle"
-              :aria-label="`Mark as paid without an entry, stop reminding about this payment: ${capitalize(item.label)}, expected ${formatDay(item.due_date)}`"
-              @click="emit('settle', item)"
+              class="expectation-action expectation-action--muted"
+              data-testid="expectation-hide"
+              :disabled="!canHide"
+              :aria-label="`Never show: ${capitalize(item.label)}`"
+              @click="emit('hide', item)"
             >
-              Mark as paid
-            </button>
-            <button
-              v-if="canUndoPaid(item)"
-              type="button"
-              class="expectation-action"
-              data-testid="expectation-unsettle"
-              :disabled="!canSettle"
-              :aria-label="`Undo marked as paid, remind again: ${capitalize(item.label)}, expected ${formatDay(item.due_date)}`"
-              @click="emit('unsettle', item)"
-            >
-              Undo
+              Never show
             </button>
           </div>
         </div>
       </div>
 
       <div v-if="fullMatches.length" class="detail-block" data-testid="detail-matched">
-        <span class="detail-heading">Recorded</span>
-        <div v-for="item in fullMatches" :key="expectationKey(item)" class="expectation">
+        <span class="detail-heading">Paid</span>
+        <div v-for="item in fullMatches" :key="item.suggestion_id" class="expectation">
           <BreakdownRow
             :label="formatDay(item.entry.date)"
             :sublabel="ownName(item) ?? (item.entry.label && capitalize(item.entry.label))"
             :amount="formatMoney(item.entry.amount, item.entry.currency)"
           />
-          <button
-            type="button"
-            class="expectation-action"
-            data-testid="expectation-action"
-            :aria-label="`${actionLabel(item)}: ${capitalize(item.label)}`"
-            @click="emit('open-rule', item)"
-          >
-            {{ actionLabel(item) }}
-          </button>
+          <div class="expectation-actions">
+            <button
+              type="button"
+              class="expectation-action"
+              data-testid="expectation-action"
+              :aria-label="`Make this a rule: ${capitalize(item.label)}`"
+              @click="emit('open-rule', item)"
+            >
+              Make this a rule
+            </button>
+            <button
+              type="button"
+              class="expectation-action expectation-action--muted"
+              data-testid="expectation-hide"
+              :disabled="!canHide"
+              :aria-label="`Never show: ${capitalize(item.label)}`"
+              @click="emit('hide', item)"
+            >
+              Never show
+            </button>
+          </div>
         </div>
       </div>
 
@@ -404,6 +398,10 @@ const previousLines = computed(() => {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.expectation-action--muted {
+  color: var(--muted);
 }
 
 .expectation-action:disabled {

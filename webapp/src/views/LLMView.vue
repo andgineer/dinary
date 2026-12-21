@@ -84,13 +84,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.llm-view {
-  padding: 1rem 1.25rem;
-  max-width: 480px;
-  width: 100%;
-  margin: 0 auto;
-}
-
 .pool-header {
   display: flex;
   align-items: center;

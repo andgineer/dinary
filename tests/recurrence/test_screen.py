@@ -7,6 +7,7 @@ from _recurrence_builders import every, spend
 from dinary.background.recurrence.compute import Inputs, compute
 from dinary.db.recurrence_evidence import Purchase
 from dinary.recurrence.evidence import DescriptionKey, ProductHint, RecurrenceType
+from dinary.recurrence.hidden import HiddenProduct
 from dinary.recurrence.matching import MatchRange, month_index
 from dinary.recurrence.rules import Rule, RuleKind, Schedule
 
@@ -46,9 +47,26 @@ def interval_rule(entries, days=7, **fields):
     return Rule(**defaults | fields)
 
 
-def screen(*entries, rules=(), today=TODAY, hints=None):
+def hide(entries, **fields):
+    entry = entries[-1]
+    kind = "name" if entry.name else "category"
+    key = ":".join(filter(None, (kind, entry.category, entry.name)))
+    defaults = {
+        "id": 1,
+        "label": entry.name,
+        "source_name": entry.name,
+        "source_category": entry.category,
+        "group_key": key,
+        "expense_ids": (entry.expense_id,),
+    }
+    return HiddenProduct(**defaults | fields)
+
+
+def screen(*entries, rules=(), today=TODAY, hints=None, hidden=()):
     purchases = tuple(Purchase(entry, None) for entry in entries)
-    inputs = Inputs(purchases, hints or {}, tuple(rules), {rule.id: 1 for rule in rules})
+    inputs = Inputs(
+        purchases, hints or {}, tuple(rules), {rule.id: 1 for rule in rules}, tuple(hidden)
+    )
     return compute(inputs, today)["screen"]
 
 
@@ -125,12 +143,50 @@ def test_groups_of_one_category_share_a_row():
 def test_an_explicit_rule_replaces_the_suggestion():
     entries = monthly(8, range(8, 13))
     result = screen(*entries, rules=[internet_rule(entries)])
-    (row,) = result["payments"]
-    assert [(e["rule_id"], e["suggestion_id"]) for e in row["expectations"]] == [(1, None)]
-    assert row["title"] == "Fibre"
-    assert result["discover_more"] == []
+    assert suggestions(result) == []
     state = result["rule_states"]["1"]
-    assert (state["status"], state["next_date"]) == ("recorded", "2027-01-08")
+    assert (state["status"], state["cycle_date"]) == ("recorded", "2026-12-08")
+    assert (state["next_date"], state["last"]["date"]) == ("2027-01-08", "2026-12-08")
+
+
+def test_a_learned_payment_beside_a_rule_does_not_count_the_payment_of_the_rule():
+    ruled = monthly(8, range(8, 13))
+    other = monthly(2, range(8, 13), 900)
+    (row,) = screen(*ruled, *other, rules=[internet_rule(ruled)])["payments"]
+    assert [e["amount"] for e in row["expectations"]] == [900.0]
+    assert row["current"] == {"count": 1, "totals": [{"amount": 900.0, "currency": "RSD"}]}
+    assert row["previous_full"]["count"] == 1
+    assert row["last"]["date"] == "2026-12-02"
+    assert [entry["date"] for entry in row["entries"]] == ["2026-12-02"]
+
+
+def test_a_supply_bought_once_a_month_is_not_a_payment():
+    flour = monthly(16, range(8, 13), 54, category="groceries", name="flour")
+    supply = {DescriptionKey("flour", "groceries"): ProductHint("flour", RecurrenceType.SUPPLY)}
+    result = screen(*flour, hints=supply, today=date(2026, 12, 21))
+    assert result["payments"] == result["worth_checking"] == []
+    assert all(item["kind"] == "supply" for item in result["discover_more"])
+
+
+def test_a_hidden_product_is_never_suggested():
+    bags = every("2026-08-20", [3] * 38)
+    fibre = monthly(8, range(8, 13))
+    weak = monthly(8, (6, 8, 10, 12), category="software", name="game")
+    assert len(suggestions(screen(*bags, *fibre, *weak))) == 3
+    hidden = [hide(bags), hide(fibre, id=2), hide(weak, id=3)]
+    assert suggestions(screen(*bags, *fibre, *weak, hidden=hidden)) == []
+
+
+def test_a_hidden_product_stays_hidden_under_a_new_group():
+    bags = every("2026-08-20", [3] * 38)
+    hints = {DescriptionKey("milk", "groceries"): ProductHint("dairy", RecurrenceType.SUPPLY)}
+    assert suggestions(screen(*bags, hints=hints, hidden=[hide(bags)])) == []
+
+
+def test_hiding_a_product_keeps_the_rules_of_the_user():
+    entries = monthly(8, range(8, 13))
+    result = screen(*entries, rules=[internet_rule(entries)], hidden=[hide(entries)])
+    assert result["rule_states"]["1"]["status"] == "recorded"
 
 
 def test_a_paused_rule_silences_the_suggestion():
@@ -144,21 +200,22 @@ def test_a_paused_rule_silences_the_suggestion():
 def test_an_orphaned_rule_is_relinked_before_the_review():
     entries = monthly(8, range(8, 13))
     rule = internet_rule(entries, group_key="name:mobile:old name")
-    (item,) = suggestions(screen(*entries, rules=[rule]))
-    assert (item["rule_id"], item["status"]) == (1, "recorded")
+    result = screen(*entries, rules=[rule])
+    assert suggestions(result) == []
+    assert result["rule_states"]["1"]["status"] == "recorded"
 
 
 def test_a_rule_without_any_expense_left_still_reminds():
-    result = screen(rules=[internet_rule([])])
-    (row,) = result["worth_checking"]
-    assert (row["title"], row["last"], row["category"]) == ("Fibre", None, "internet")
+    state = screen(rules=[internet_rule([])])["rule_states"]["1"]
+    assert (state["status"], state["cycle_date"], state["last"]) == ("missing", "2026-12-08", None)
 
 
 def test_a_rule_survives_a_price_change_through_its_new_amount():
     entries = monthly(8, range(1, 5)) + monthly(8, range(5, 13), 150)
     rule = internet_rule(entries, match=MatchRange("RSD", Decimal(125), Decimal(180)))
-    (item,) = suggestions(screen(*entries, rules=[rule]))
-    assert (item["rule_id"], item["status"]) == (1, "recorded")
+    result = screen(*entries, rules=[rule])
+    assert suggestions(result) == []
+    assert result["rule_states"]["1"]["status"] == "recorded"
 
 
 @pytest.mark.parametrize(
@@ -194,6 +251,13 @@ def test_one_late_entry_satisfies_only_one_of_two_rules():
     assert sorted(state["status"] for state in states.values()) == ["recorded", "review"]
 
 
+def test_a_rule_to_review_names_the_possible_match():
+    entries = [*monthly(8, range(8, 12)), spend("2026-12-08", 150)]
+    state = screen(*entries, rules=[internet_rule(entries[:-1])])["rule_states"]["1"]
+    assert state["status"] == "review"
+    assert [entry["amount"] for entry in state["candidates"]] == [150.0]
+
+
 def test_quarterly_rule_waits_for_its_month():
     paid = spend("2026-10-08")
     rule = internet_rule(
@@ -208,11 +272,13 @@ def test_quarterly_rule_waits_for_its_month():
 def test_interval_rule_reminds_after_the_last_purchase():
     entries = every("2026-11-24", [7, 7])
     due = screen(*entries, rules=[interval_rule(entries)])
-    assert [(i["rule_id"], i["due_date"]) for i in due["next_shopping"]] == [(2, "2026-12-15")]
+    assert suggestions(due) == []
+    state = due["rule_states"]["2"]
+    assert (state["status"], state["next_date"]) == ("due", "2026-12-15")
     restocked = [*entries, spend("2026-12-15", category="groceries", name="milk")]
     cleared = screen(*restocked, rules=[interval_rule(entries)])
-    assert cleared["next_shopping"] == []
-    assert cleared["rule_states"]["2"]["next_date"] == "2026-12-22"
+    state = cleared["rule_states"]["2"]
+    assert (state["status"], state["next_date"]) == ("expected", "2026-12-22")
 
 
 def test_paused_interval_rule_silences_the_product():
@@ -260,16 +326,11 @@ def test_an_unrelated_timer_in_a_category_keeps_its_bills():
 
 
 def test_interval_rule_without_purchases_counts_from_its_start():
-    result = screen(rules=[interval_rule([])])
-    (item,) = result["next_shopping"]
-    assert (item["label"], item["last"], item["due_date"]) == (
-        "Milk for coffee",
-        None,
-        "2026-12-08",
-    )
+    state = screen(rules=[interval_rule([])])["rule_states"]["2"]
+    assert (state["status"], state["next_date"], state["last"]) == ("due", "2026-12-08", None)
 
 
-def test_user_reminders_come_first_and_every_product_appears_once():
+def test_rules_take_no_shopping_slots_and_every_product_appears_once():
     products = [
         entry
         for offset, name in enumerate("abcdefgh")
@@ -282,16 +343,11 @@ def test_user_reminders_come_first_and_every_product_appears_once():
     coffee = [spend("2026-12-01", category="groceries", name="coffee")]
     rules = [interval_rule(coffee, id=number) for number in (5, 6)]
     result = screen(*products, *coffee, rules=rules)
-    assert [item["rule_id"] for item in result["next_shopping"]] == [5, 6, None]
+    assert len(result["next_shopping"]) == 3
     assert len(result["also_consider"]) == 2
-    labels = [item["label"] for item in suggestions(result) if item["rule_id"] is None]
+    labels = [item["label"] for item in suggestions(result)]
+    assert "coffee" not in labels
     assert len(labels) == len(set(labels))
-
-
-def test_more_due_reminders_than_slots_all_stay_visible():
-    coffee = [spend("2026-12-01", category="groceries", name="coffee")]
-    rules = [interval_rule(coffee, id=number) for number in range(5, 10)]
-    assert len(screen(*coffee, rules=rules)["next_shopping"]) == 5
 
 
 def test_weaker_payments_wait_in_discovery():
@@ -326,11 +382,9 @@ def test_an_early_payment_satisfies_a_user_rule():
         amount=Decimal(3600),
     )
     result = screen(*entries, rules=[rule], today=date(2026, 12, 22))
-    (row,) = result["payments"]
-    ((expectation),) = row["expectations"]
-    assert (row["status"], expectation["status"]) == ("recorded", "recorded")
-    assert expectation["entry"]["date"] == "2026-12-10"
-    assert result["rule_states"]["1"]["next_date"] == "2027-01-20"
+    state = result["rule_states"]["1"]
+    assert (state["status"], state["last"]["date"]) == ("recorded", "2026-12-10")
+    assert state["next_date"] == "2027-01-20"
 
 
 def test_an_early_payment_satisfies_a_learned_payment():
@@ -353,16 +407,13 @@ def test_a_product_is_suggested_once_even_as_a_weak_payment():
     assert [item["kind"] for item in result["discover_more"]] == ["supply"]
 
 
-def test_a_settled_cycle_leaves_worth_checking_and_the_next_one_is_due_later():
+def test_a_settled_cycle_keeps_its_date_and_the_next_one_is_due_later():
     entries = monthly(8, range(8, 12))
     december = frozenset({month_index(date(2026, 12, 1))})
     result = screen(*entries, rules=[internet_rule(entries, settled_months=december)])
-    assert result["worth_checking"] == []
-    (row,) = result["payments"]
-    assert row["status"] == "settled"
-    assert row["expectations"][0]["due_date"] == "2026-12-08"
     state = result["rule_states"]["1"]
-    assert (state["status"], state["next_date"]) == ("settled", "2027-01-08")
+    assert (state["status"], state["cycle_date"]) == ("settled", "2026-12-08")
+    assert state["next_date"] == "2027-01-08"
 
 
 def test_a_settled_cycle_of_another_month_changes_nothing():

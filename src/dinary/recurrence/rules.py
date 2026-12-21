@@ -1,6 +1,5 @@
 """Reminders the user confirmed: how they match expenses, and what to propose for a new one."""
 
-from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -9,7 +8,7 @@ from enum import StrEnum
 from statistics import median
 
 from dinary.recurrence import payments
-from dinary.recurrence.evidence import Evidence, ProductGroup, RecurrenceType, current_group_key
+from dinary.recurrence.evidence import Evidence, ProductGroup, RecurrenceType
 from dinary.recurrence.matching import (
     MatchRange,
     MonthlyTarget,
@@ -117,17 +116,6 @@ def first_due(source_day: date, day: int) -> date:
     month = month_index(source_day)
     due = (day_in_month(candidate, day) for candidate in range(month - 1, month + 2))
     return min(due, key=lambda expected: abs((expected - source_day).days))
-
-
-def relinked_key(rule: Rule, groups: Sequence[ProductGroup]) -> str:
-    """Follow the rule's expenses to their group, or its product name once they are all gone."""
-    key = current_group_key(rule.group_key, rule.expense_ids, groups)
-    if not rule.source_name or any(group.key == key for group in groups):
-        return key
-    named = Counter(
-        group.key for group in groups for entry in group.evidence if entry.name == rule.source_name
-    )
-    return named.most_common(1)[0][0] if named else key
 
 
 def matching_expenses(rule: Rule, entries: Iterable[Evidence]) -> list[Evidence]:

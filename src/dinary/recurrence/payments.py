@@ -364,8 +364,8 @@ def _is_concentrated(
 ) -> bool:
     """Tell a payment from a frequent purchase that happens to recur near the same day.
 
-    A service of unknown type may have other charges beside its subscription. A supply or
-    another purchase must consist mostly of the payment itself.
+    A service of unknown type may have other charges beside its subscription. Any
+    other purchase must consist mostly of the payment itself.
     """
     if kind is RecurrenceType.CALENDAR:
         return True
@@ -411,7 +411,12 @@ def learn_patterns(
     kind: RecurrenceType = RecurrenceType.CALENDAR,
     settings: PaymentSettings = DEFAULT_SETTINGS,
 ) -> list[PaymentPattern]:
-    """Fit as many independent monthly payments as one product group supports, strongest first."""
+    """Fit as many independent monthly payments as one product group supports, strongest first.
+
+    A supply bought about once a month is still shopping, so it never has a payment.
+    """
+    if kind is RecurrenceType.SUPPLY:
+        return []
     first_month = month_index(today) - settings.lookback_months
     # One month ahead lets an early payment belong to the next cycle.
     months = first_month, month_index(today) + 1

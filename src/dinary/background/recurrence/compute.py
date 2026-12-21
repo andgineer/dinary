@@ -11,13 +11,14 @@ import logging
 import os
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from dinary.db.recurrence_evidence import HISTORY_DAYS, Purchase, load_purchases_since
+from dinary.db.recurrence_hidden import list_hidden
 from dinary.db.recurrence_labels import load_hints
 from dinary.db.recurrence_rules import list_rules
 from dinary.db.storage import connect
@@ -26,10 +27,12 @@ from dinary.recurrence.evidence import (
     ProductGroup,
     ProductHint,
     group_evidence,
+    relinked_key,
 )
+from dinary.recurrence.hidden import HiddenProduct, relink_hidden
 from dinary.recurrence.matching import MonthlyTarget
 from dinary.recurrence.overview import Overview, review_groups
-from dinary.recurrence.rules import Rule, RuleKind, linked_expenses, relinked_key
+from dinary.recurrence.rules import Rule, RuleKind, linked_expenses
 from dinary.recurrence.screen import build_screen
 from dinary.recurrence.supplies import interval_score, rank_supplies
 
@@ -44,6 +47,7 @@ class Inputs:
     hints: Mapping[DescriptionKey, ProductHint]
     rules: tuple[Rule, ...]
     revisions: Mapping[int, int]
+    hidden: tuple[HiddenProduct, ...] = ()
 
 
 def load_inputs(path: str, timezone: ZoneInfo, today: date) -> Inputs:
@@ -57,6 +61,7 @@ def load_inputs(path: str, timezone: ZoneInfo, today: date) -> Inputs:
             load_hints(con),
             tuple(item.rule for item in stored),
             {item.rule.id: item.revision for item in stored},
+            tuple(list_hidden(con)),
         )
 
 
@@ -69,22 +74,30 @@ def wanted_labels(inputs: Inputs) -> dict[DescriptionKey, int]:
     return {key: count for key, count in keys.items() if key not in inputs.hints}
 
 
-def _review(groups: Sequence[ProductGroup], rules: Sequence[Rule], today: date) -> Overview:
+def _review(
+    groups: Sequence[ProductGroup],
+    rules: Sequence[Rule],
+    hidden: Collection[str],
+    today: date,
+) -> Overview:
     payment_rules: dict[str, list[MonthlyTarget]] = defaultdict(list)
-    supply_rule_groups = set()
+    not_ranked = set(hidden)
     for rule in rules:
         if rule.schedule.kind is RuleKind.CALENDAR:
             payment_rules[rule.group_key].append(rule.monthly_target())
         else:
-            supply_rule_groups.add(rule.group_key)
-    return review_groups(groups, today, payment_rules, supply_rule_groups)
+            not_ranked.add(rule.group_key)
+    return review_groups(groups, today, payment_rules, not_ranked)
 
 
 def relink(rules: Iterable[Rule], groups: Sequence[ProductGroup]) -> list[Rule]:
     by_key = {group.key: group for group in groups}
     linked = []
     for rule in rules:
-        moved = replace(rule, group_key=relinked_key(rule, groups))
+        moved = replace(
+            rule,
+            group_key=relinked_key(rule.group_key, rule.expense_ids, rule.source_name, groups),
+        )
         group = by_key.get(moved.group_key)
         # Keep the old links while the product has no entries, in case they come back.
         ids = linked_expenses(moved, group.evidence) if group else rule.expense_ids
@@ -118,12 +131,15 @@ def _compute(inputs: Inputs, today: date) -> dict:
     evidence = [purchase.evidence for purchase in inputs.purchases]
     groups = group_evidence(evidence, inputs.hints)
     rules = relink(inputs.rules, groups)
-    overview = _review(groups, rules, today)
+    hidden = relink_hidden(inputs.hidden, groups)
+    hidden_keys = {item.group_key for item in hidden}
+    overview = _review(groups, rules, hidden_keys, today)
     screen = build_screen(
         overview,
         rank_supplies(overview.supplies, interval_score, today),
         groups,
         rules,
+        hidden_keys,
         today,
     )
     for rule_id, rule_state in screen["rule_states"].items():
@@ -134,6 +150,11 @@ def _compute(inputs: Inputs, today: date) -> dict:
             [rule.id, rule.group_key, rule.expense_ids]
             for before, rule in zip(inputs.rules, rules, strict=True)
             if before != rule
+        ],
+        "hidden_links": [
+            [item.id, item.group_key, item.expense_ids]
+            for before, item in zip(inputs.hidden, hidden, strict=True)
+            if before != item
         ],
         "wanted_labels": [
             [key.name, key.category, count] for key, count in wanted_labels(inputs).items()

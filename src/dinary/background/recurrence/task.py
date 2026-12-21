@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from dinary.background.recurrence.signal import refresh_signal
 from dinary.config import settings
 from dinary.db import storage
+from dinary.db.recurrence_hidden import relink_hidden_product
 from dinary.db.recurrence_labels import replace_wanted
 from dinary.db.recurrence_results import save_result
 from dinary.db.recurrence_rules import relink_rule
@@ -87,6 +88,8 @@ def publish(result: dict, today: date) -> None:
         save_result(con, result["screen"], today, datetime.now(UTC))
         for rule_id, group_key, expense_ids in result["links"]:
             relink_rule(con, rule_id, group_key, expense_ids)
+        for hidden_id, group_key, expense_ids in result["hidden_links"]:
+            relink_hidden_product(con, hidden_id, group_key, expense_ids)
         replace_wanted(
             con,
             {

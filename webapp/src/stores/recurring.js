@@ -6,44 +6,37 @@ import { useStaleCache } from "../composables/useStaleCache.js";
 import { useLastSavedStore } from "./lastSaved.js";
 
 const SAVE_FAILED = "Couldn't save the reminder. Try again.";
-const LISTS = ["payments", "worth_checking", "next_shopping", "also_consider", "discover_more", "rules"];
+const LISTS = [
+  "payments",
+  "worth_checking",
+  "next_shopping",
+  "also_consider",
+  "discover_more",
+  "rules",
+  "hidden",
+];
 
-// Most urgent first, as the server orders them.
-const URGENCY = ["missing", "due", "review", "expected", "recorded", "settled", "paused"];
-const NEEDS_ATTENTION = new Set(["missing", "due", "review"]);
+const SUGGESTIONS = LISTS.filter((list) => list !== "rules" && list !== "hidden");
 
-const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-// Expectations follow their due dates and rows their ids.
-const byUrgency = (a, b) =>
-  URGENCY.indexOf(a.status) - URGENCY.indexOf(b.status) ||
-  compareText(a.due_date ?? a.id, b.due_date ?? b.id);
-
-function isMissedRulePayment(expectation) {
-  return expectation.rule_id !== null && expectation.status === "missing";
+/** Give one cycle of a payment rule a new status, also when the server is still working it out. */
+function withCycleStatus(screen, { ruleId, dueDate, status, last }) {
+  const rules = screen.rules.map((rule) => {
+    if (rule.id !== ruleId || rule.paused) return rule;
+    if (rule.status === null) return { ...rule, status, cycle_date: dueDate, last };
+    return rule.cycle_date === dueDate ? { ...rule, status } : rule;
+  });
+  return { ...screen, rules };
 }
 
-/** Give one cycle of a reminder a new status and move its row where the server would put it. */
-function withCycleStatus(screen, ruleId, dueDate, status) {
-  const isCycle = (item) => item.rule_id === ruleId && item.due_date === dueDate;
-  const rows = [...screen.payments, ...screen.worth_checking].map((row) => {
-    if (!row.expectations.some(isCycle)) return row;
-    const expectations = row.expectations
-      .map((item) => (isCycle(item) ? { ...item, status } : item))
-      .sort(byUrgency);
-    const statuses = new Set(expectations.map((item) => item.status));
-    let { discrepancy } = row;
-    if (statuses.has("missing") || statuses.has("due")) discrepancy = "worth_checking";
-    else if (statuses.has("review")) discrepancy = "review";
-    else if (discrepancy === "worth_checking" || discrepancy === "review") discrepancy = "none";
-    return { ...row, expectations, status: expectations[0].status, discrepancy };
-  });
-  rows.sort(byUrgency);
-  const isWorthChecking = (row) => NEEDS_ATTENTION.has(row.status) && row.current.count === 0;
-  return {
-    ...screen,
-    payments: rows.filter((row) => !isWorthChecking(row)),
-    worth_checking: rows.filter(isWorthChecking),
-  };
+function withoutSuggestion(screen, suggestionId) {
+  const others = (items) => items.filter((item) => item.suggestion_id !== suggestionId);
+  const next = { ...screen };
+  for (const list of SUGGESTIONS) {
+    next[list] = screen[list]
+      .map((item) => (item.expectations ? { ...item, expectations: others(item.expectations) } : item))
+      .filter((item) => (item.expectations ? item.expectations.length > 0 : item.suggestion_id !== suggestionId));
+  }
+  return next;
 }
 
 // A cache written by another version of the app, or a foreign answer, is not shown.
@@ -71,11 +64,10 @@ export const useRecurringStore = defineStore("recurring", () => {
 
   const rules = computed(() => screen.value?.rules ?? []);
   const refreshPending = computed(() => screen.value?.refresh_pending ?? false);
-  // Only the user's own payment reminders are certain enough to flag the tab.
+  const hidden = computed(() => screen.value?.hidden ?? []);
+  // Only the user's own payment rules are certain enough to flag the tab.
   const hasMissedPayment = computed(() =>
-    [...(screen.value?.payments ?? []), ...(screen.value?.worth_checking ?? [])].some((row) =>
-      row.expectations.some(isMissedRulePayment),
-    ),
+    rules.value.some((rule) => rule.kind === "calendar" && rule.status === "missing"),
   );
 
   function markDirty() {
@@ -97,7 +89,7 @@ export const useRecurringStore = defineStore("recurring", () => {
       if (!isScreen(data)) throw new Error("Unexpected answer from the server");
       for (const [key, mark] of cycleMarks) {
         if (!data.refresh_pending && mark.generation <= marksSeen) cycleMarks.delete(key);
-        else data = withCycleStatus(data, mark.ruleId, mark.dueDate, mark.status);
+        else data = withCycleStatus(data, mark);
       }
       screen.value = data;
       cache.writeCache(data);
@@ -128,10 +120,13 @@ export const useRecurringStore = defineStore("recurring", () => {
     if (isStale()) await load();
   }
 
+  function setScreen(next) {
+    screen.value = next;
+    cache.writeCache(next);
+  }
+
   function setRules(next) {
-    if (!screen.value) return;
-    screen.value = { ...screen.value, rules: next };
-    cache.writeCache(screen.value);
+    if (screen.value) setScreen({ ...screen.value, rules: next });
   }
 
   function keepRule(rule) {
@@ -169,26 +164,44 @@ export const useRecurringStore = defineStore("recurring", () => {
   const pauseRule = (id) => changeRule(id, () => api.pauseRule(id));
   const resumeRule = (id) => changeRule(id, () => api.resumeRule(id));
 
-  function patchCycle(ruleId, dueDate, status) {
-    markGeneration += 1;
-    cycleMarks.set(`${ruleId}|${dueDate}`, { ruleId, dueDate, status, generation: markGeneration });
-    if (!screen.value) return;
-    screen.value = withCycleStatus(screen.value, ruleId, dueDate, status);
-    cache.writeCache(screen.value);
-  }
-
   async function changeCycle(ruleId, dueDate, request, status) {
-    return changeRule(ruleId, async () => {
-      const result = await request(ruleId, dueDate);
-      patchCycle(ruleId, dueDate, status);
-      return result;
-    });
+    const last = rules.value.find((rule) => rule.id === ruleId)?.last ?? null;
+    const changed = await changeRule(ruleId, () => request(ruleId, dueDate));
+    markGeneration += 1;
+    const mark = { ruleId, dueDate, status, last, generation: markGeneration };
+    cycleMarks.set(`${ruleId}|${dueDate}`, mark);
+    if (screen.value) setScreen(withCycleStatus(screen.value, mark));
+    return changed;
   }
 
   /** The user paid this cycle without a matching entry: stop reminding about it. */
   const settleCycle = (ruleId, dueDate) => changeCycle(ruleId, dueDate, api.settleCycle, "settled");
   const unsettleCycle = (ruleId, dueDate) =>
     changeCycle(ruleId, dueDate, api.unsettleCycle, "missing");
+
+  /** Never suggest the product again. It leaves the lists at once, before the server's refresh. */
+  async function hideProduct(suggestionId) {
+    const item = (await api.hideProduct(suggestionId)).hidden;
+    if (screen.value) {
+      const others = hidden.value.filter((known) => known.id !== item.id);
+      setScreen({ ...withoutSuggestion(screen.value, suggestionId), hidden: [...others, item] });
+    }
+    markDirty();
+    return item;
+  }
+
+  /** Let the product be suggested again. It returns with the next lists. */
+  async function showProduct(id) {
+    try {
+      await api.showProduct(id);
+    } catch (err) {
+      if (err?.status !== 404) throw err;
+    }
+    if (screen.value) {
+      setScreen({ ...screen.value, hidden: hidden.value.filter((item) => item.id !== id) });
+    }
+    markDirty();
+  }
 
   async function postNewRule(ids, body) {
     try {
@@ -242,6 +255,7 @@ export const useRecurringStore = defineStore("recurring", () => {
   return {
     screen,
     rules,
+    hidden,
     refreshPending,
     hasMissedPayment,
     loading,
@@ -259,5 +273,7 @@ export const useRecurringStore = defineStore("recurring", () => {
     deleteRule,
     settleCycle,
     unsettleCycle,
+    hideProduct,
+    showProduct,
   };
 });

@@ -35,7 +35,7 @@ const missing = (overrides) =>
 
 describe("PaymentRow: collapsed", () => {
   it("shows a recorded payment with its date and amount", () => {
-    expect(plainText(mountRow())).toBe("Internet Recorded Dec 8 · 3,600 RSD");
+    expect(plainText(mountRow())).toBe("Internet Paid Dec 8 · 3,600 RSD");
   });
 
   it("compares a group with the same part of last month", () => {
@@ -48,7 +48,7 @@ describe("PaymentRow: collapsed", () => {
       previous_to_date: { through: "2026-11-15", count: 3, totals: rsd(2500) },
     });
     expect(plainText(wrapper)).toBe(
-      "Mobile 1 payment · 900 RSD Last recorded Dec 6 By Nov 15 · 3 payments · 2,500 RSD",
+      "Mobile 1 payment · 900 RSD Last paid Dec 6 By Nov 15 · 3 payments · 2,500 RSD",
     );
   });
 
@@ -64,9 +64,9 @@ describe("PaymentRow: collapsed", () => {
     };
     const wrapper = mountRow(row, { expanded: true });
     expect(plainText(wrapper)).toContain(
-      "Electricity No entry this month Last recorded Nov 10 · 5,200 RSD",
+      "Electricity No entry this month Last paid Nov 10 · 5,200 RSD",
     );
-    expect(wrapper.text()).not.toMatch(/paid|overdue|late/i);
+    expect(wrapper.text()).not.toMatch(/unpaid|not paid|overdue|late/i);
   });
 
   it("names the month when the results are from an earlier one", () => {
@@ -74,7 +74,7 @@ describe("PaymentRow: collapsed", () => {
     expect(mountRow(row, { asOf: "2026-11-30" }).text()).toContain("No entry in November");
   });
 
-  it("shows when the user's own reminder is due", () => {
+  it("shows when a payment is due", () => {
     const row = {
       status: "due",
       current: { count: 0, totals: [] },
@@ -108,19 +108,21 @@ describe("PaymentRow: expanded", () => {
     const wrapper = mountRow({}, { expanded: true });
     const text = plainText(wrapper);
     expect(text.match(/Dec 8/g)).toHaveLength(1);
-    expect(text).toBe("Internet Recorded Dec 8 · 3,600 RSD Make this a rule November 1 payment · 3,600 RSD");
+    expect(text).toBe("Internet Paid Dec 8 · 3,600 RSD Make this a rule Never show November 1 payment · 3,600 RSD");
     expect(wrapper.find('[data-testid="detail-entries"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="detail-matched"]').exists()).toBe(false);
   });
 
-  it("names a reminder on a plain recorded payment only when the title does not", () => {
-    const own = makeExpectation({ suggestion_id: null, rule_id: 4, label: "home fiber" });
+  it("names a plain payment only when the title does not", () => {
+    const own = makeExpectation({ label: "home fiber" });
     const named = mountRow({ title: "Internet", expectations: [own] }, { expanded: true });
-    expect(plainText(named.find('[data-testid="detail-recorded-short"]'))).toBe("Home fiber Edit reminder");
+    expect(plainText(named.find('[data-testid="detail-recorded-short"]'))).toBe("Home fiber Make this a rule Never show");
     const same = mountRow({ expectations: [{ ...own, label: "internet" }] }, { expanded: true });
-    expect(plainText(same.find('[data-testid="detail-recorded-short"]'))).toBe("Edit reminder");
+    expect(plainText(same.find('[data-testid="detail-recorded-short"]'))).toBe(
+      "Make this a rule Never show",
+    );
     expect(same.find('[data-testid="expectation-action"]').attributes("aria-label")).toBe(
-      "Edit reminder: Internet",
+      "Make this a rule: Internet",
     );
   });
 
@@ -134,7 +136,7 @@ describe("PaymentRow: expanded", () => {
       { expanded: true },
     );
     expect(plainText(wrapper.find('[data-testid="detail-matched"]'))).toBe(
-      "Recorded Dec 8 3,600 RSD Make this a rule",
+      "Paid Dec 8 3,600 RSD Make this a rule Never show",
     );
     expect(plainText(wrapper.find('[data-testid="detail-entries"]'))).toBe(
       "Other entries this month Dec 12 Sim card 450 RSD",
@@ -217,8 +219,8 @@ describe("PaymentRow: expanded", () => {
     expect(wrapper.find('[data-testid="detail-matched"]').exists()).toBe(false);
   });
 
-  it("keeps a missing payment of the user's own reminder short, with its actions", () => {
-    const own = missing({ suggestion_id: null, rule_id: 4, label: "electricity" });
+  it("keeps a missing payment short, with its actions", () => {
+    const own = missing({ label: "electricity" });
     const wrapper = mountRow(
       {
         title: "Electricity",
@@ -232,13 +234,13 @@ describe("PaymentRow: expanded", () => {
       { expanded: true },
     );
     expect(plainText(wrapper)).toBe(
-      "Electricity No entry this month Last recorded Nov 2 · 700 RSD Expected Dec 2 700 RSD" +
-        " Edit reminder Mark as paid November 1 payment · 3,600 RSD",
+      "Electricity No entry this month Last paid Nov 2 · 700 RSD Expected Dec 2 700 RSD" +
+        " Make this a rule Never show November 1 payment · 3,600 RSD",
     );
   });
 
   it("does not repeat the due day the collapsed line already gives", () => {
-    const due = missing({ suggestion_id: null, rule_id: 5, status: "due", due_date: "2026-12-18" });
+    const due = missing({ status: "due", due_date: "2026-12-18" });
     const row = { status: "due", current: { count: 0, totals: [] }, entries: [], expectations: [due] };
     const wrapper = mountRow(row, { expanded: true });
     expect(plainText(wrapper.find(".payment-summary"))).toBe("Due Dec 18");
@@ -249,12 +251,24 @@ describe("PaymentRow: expanded", () => {
   });
 
   it("lets the user pick one pattern of a group", async () => {
-    const own = missing({ suggestion_id: null, rule_id: 4 });
-    const wrapper = mountRow({ expectations: [own, makeExpectation()] }, { expanded: true });
+    const wrapper = mountRow({ expectations: [missing(), makeExpectation()] }, { expanded: true });
     const actions = wrapper.findAll('[data-testid="expectation-action"]');
-    expect(actions.map((action) => action.text())).toEqual(["Make this a rule", "Edit reminder"]);
+    expect(actions.map((action) => action.attributes("aria-label"))).toEqual([
+      "Make this a rule: Internet",
+      "Make this a rule: Mobile",
+    ]);
     await actions[0].trigger("click");
     expect(wrapper.emitted("open-rule")).toEqual([[makeExpectation()]]);
+  });
+
+  it("offers never to show one pattern again", async () => {
+    const wrapper = mountRow({ expectations: [missing()] }, { expanded: true });
+    const hide = wrapper.find('[data-testid="expectation-hide"]');
+    expect(hide.attributes("aria-label")).toBe("Never show: Mobile");
+    await hide.trigger("click");
+    expect(wrapper.emitted("hide")).toEqual([[missing()]]);
+    await wrapper.setProps({ canHide: false });
+    expect(hide.attributes("disabled")).toBeDefined();
   });
 
   it("says there are no entries without claiming a last record", () => {
@@ -263,51 +277,7 @@ describe("PaymentRow: expanded", () => {
       { expanded: true },
     );
     const lines = wrapper.findAll('[data-testid="expectation-last"]').map((line) => plainText(line));
-    expect(lines).toEqual(["No entries", "Last recorded Nov 2 · 700 RSD"]);
-  });
-
-  it("names the expectation in each action for a screen reader", () => {
-    const own = missing({ suggestion_id: null, rule_id: 4, label: "internet" });
-    const wrapper = mountRow({ expectations: [own, missing()] }, { expanded: true });
-    const labels = wrapper
-      .findAll('[data-testid="expectation-action"]')
-      .map((action) => action.attributes("aria-label"));
-    expect(labels).toEqual(["Edit reminder: Internet", "Make this a rule: Mobile"]);
-  });
-
-  it("offers to mark only a missed payment of the user's own reminder as paid", async () => {
-    const own = missing({ suggestion_id: null, rule_id: 4, label: "internet" });
-    const due = missing({ suggestion_id: null, rule_id: 5, status: "due", due_date: "2026-12-16" });
-    const wrapper = mountRow({ expectations: [own, due, missing()] }, { expanded: true });
-    const settle = wrapper.findAll('[data-testid="expectation-settle"]');
-    expect(settle).toHaveLength(1);
-    expect(settle[0].text()).toBe("Mark as paid");
-    expect(settle[0].attributes("aria-label")).toBe(
-      "Mark as paid without an entry, stop reminding about this payment: Internet, expected Dec 2",
-    );
-    await settle[0].trigger("click");
-    expect(wrapper.emitted("settle")).toEqual([[own]]);
-  });
-
-  it("shows a cycle marked as paid with a way to undo it", async () => {
-    const settled = missing({ suggestion_id: null, rule_id: 4, label: "internet", status: "settled" });
-    const wrapper = mountRow(
-      { status: "settled", current: { count: 0, totals: [] }, expectations: [settled] },
-      { expanded: true },
-    );
-    expect(plainText(wrapper.find(".payment-summary"))).toBe("Marked as paid");
-    expect(plainText(wrapper.find('[data-testid="detail-unmatched"]'))).toContain("Dec 2 700 RSD");
-    expect(wrapper.find('[data-testid="expectation-settle"]').exists()).toBe(false);
-    const undo = wrapper.find('[data-testid="expectation-unsettle"]');
-    expect(undo.attributes("aria-label")).toBe("Undo marked as paid, remind again: Internet, expected Dec 2");
-    await undo.trigger("click");
-    expect(wrapper.emitted("unsettle")).toEqual([[settled]]);
-  });
-
-  it("disables marking as paid while it cannot be saved", () => {
-    const own = missing({ suggestion_id: null, rule_id: 4 });
-    const wrapper = mountRow({ expectations: [own] }, { expanded: true, canSettle: false });
-    expect(wrapper.find('[data-testid="expectation-settle"]').attributes("disabled")).toBeDefined();
+    expect(lines).toEqual(["No entries", "Last paid Nov 2 · 700 RSD"]);
   });
 
   it("toggles from its header", async () => {

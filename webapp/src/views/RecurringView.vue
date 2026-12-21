@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref } from "vue";
-import { ChevronDown, Eye, EyeOff, Repeat } from "@lucide/vue";
+import { ChevronDown, Repeat } from "@lucide/vue";
 import IconBtn from "../components/IconBtn.vue";
 import PaymentRow from "../components/PaymentRow.vue";
+import ReminderRow from "../components/ReminderRow.vue";
 import RuleSheet from "../components/RuleSheet.vue";
 import SupplyRow from "../components/SupplyRow.vue";
-import { formatAge, formatDay, localIsoDay } from "../composables/recurringFormat.js";
+import { capitalize, formatAge, formatDay, localIsoDay } from "../composables/recurringFormat.js";
 import { useNow } from "../composables/useNow.js";
 import { useRecurringRefresh } from "../composables/useRecurringRefresh.js";
 import { useQueueStore } from "../stores/queue.js";
@@ -21,28 +22,34 @@ const now = useNow();
 
 const expandedPayment = ref(null);
 const discoverOpen = ref(false);
-const rulesOpen = ref(false);
+const hiddenOpen = ref(false);
 const sheetOpen = ref(false);
 const sheetSource = ref(null);
-const settling = ref(false);
+const saving = ref(false);
 
 const screen = computed(() => store.screen);
 const paymentSections = computed(() => [
-  { id: "payments", title: "My payments", rows: screen.value.payments },
+  { id: "payments", title: "Suggested payments", rows: screen.value.payments },
   { id: "worth-checking", title: "Worth checking", rows: screen.value.worth_checking },
 ]);
 const supplySections = computed(() => [
   { id: "next-shopping", title: "Next shopping", rows: screen.value.next_shopping },
   { id: "also-consider", title: "Also consider", rows: screen.value.also_consider },
 ]);
-const ruleGroups = computed(() =>
-  [
-    { id: "active", icon: Eye, rules: store.rules.filter((rule) => !rule.paused) },
-    { id: "paused", icon: EyeOff, rules: store.rules.filter((rule) => rule.paused) },
-  ].filter((group) => group.rules.length > 0),
+// The most urgent first; a rule still being worked out keeps a place among the active ones.
+const RULE_ORDER = ["missing", "due", "review", null, "expected", "recorded", "settled", "paused"];
+const rulePosition = (rule) => RULE_ORDER.indexOf(rule.paused ? "paused" : rule.status);
+const ruleRows = computed(() =>
+  [...store.rules].sort(
+    (a, b) =>
+      rulePosition(a) - rulePosition(b) ||
+      (a.next_date ?? "").localeCompare(b.next_date ?? "") ||
+      a.id - b.id,
+  ),
 );
 const hasLists = computed(
   () =>
+    store.rules.length > 0 ||
     [...paymentSections.value, ...supplySections.value].some(({ rows }) => rows.length > 0) ||
     screen.value.discover_more.length > 0,
 );
@@ -60,8 +67,6 @@ const outdatedNote = computed(() => {
   return screen.value.stale ? "Couldn't update these results." : null;
 });
 
-const RULE_DUE_PREFIX = { missing: "Expected", due: "Due" };
-const ruleDuePrefix = (status) => RULE_DUE_PREFIX[status] ?? "Next";
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 const uncounted = computed(() => {
@@ -99,27 +104,31 @@ function togglePayment(id) {
   expandedPayment.value = expandedPayment.value === id ? null : id;
 }
 
-function openRule(item) {
-  const rule = store.rules.find((known) => known.id === item.rule_id);
-  if (item.rule_id !== null && !rule) return;
-  sheetSource.value = rule ? { rule } : { query: { suggestion_id: item.suggestion_id } };
+const canSave = computed(() => isOnline.value && !saving.value);
+const openSuggestion = (item) => openSheet({ query: { suggestion_id: item.suggestion_id } });
+
+function openSheet(source) {
+  sheetSource.value = source;
   sheetOpen.value = true;
 }
 
-async function changeCycle(item, settled) {
-  settling.value = true;
+async function save(change) {
+  saving.value = true;
   try {
-    if (settled) await store.settleCycle(item.rule_id, item.due_date);
-    else await store.unsettleCycle(item.rule_id, item.due_date);
+    return await change();
   } catch (err) {
     useToastStore().show(err?.message || "Couldn't save. Try again.", "error");
+    return null;
   } finally {
-    settling.value = false;
+    saving.value = false;
   }
 }
 
-function itemKey(item) {
-  return item.suggestion_id ?? `rule-${item.rule_id}`;
+async function hide(item) {
+  const hidden = await save(() => store.hideProduct(item.suggestion_id));
+  if (hidden) {
+    useToastStore().show(`${capitalize(hidden.label)} won't be suggested. Undo it under Hidden.`, "info");
+  }
 }
 </script>
 
@@ -151,6 +160,19 @@ function itemKey(item) {
     </div>
 
     <template v-if="screen">
+      <section v-if="ruleRows.length" class="recurring-section" data-testid="my-rules">
+        <h2 class="section-title">My rules</h2>
+        <ReminderRow
+          v-for="rule in ruleRows"
+          :key="rule.id"
+          :rule="rule"
+          :can-settle="canSave"
+          @open="openSheet({ rule })"
+          @settle="save(() => store.settleCycle(rule.id, rule.cycle_date))"
+          @unsettle="save(() => store.unsettleCycle(rule.id, rule.cycle_date))"
+        />
+      </section>
+
       <template v-for="section in paymentSections" :key="section.id">
         <section v-if="section.rows.length" class="recurring-section" :data-testid="section.id">
           <h2 class="section-title">{{ section.title }}</h2>
@@ -160,11 +182,10 @@ function itemKey(item) {
             :row="row"
             :as-of="screen.as_of"
             :expanded="expandedPayment === row.id"
-            :can-settle="isOnline && !settling"
+            :can-hide="canSave"
             @toggle="togglePayment(row.id)"
-            @open-rule="openRule"
-            @settle="changeCycle($event, true)"
-            @unsettle="changeCycle($event, false)"
+            @open-rule="openSuggestion"
+            @hide="hide"
           />
         </section>
       </template>
@@ -174,12 +195,12 @@ function itemKey(item) {
           <h2 class="section-title">{{ section.title }}</h2>
           <SupplyRow
             v-for="item in section.rows"
-            :key="itemKey(item)"
+            :key="item.suggestion_id"
             :label="item.label"
             :last="item.last"
-            :due-date="item.due_date"
-            :has-rule="item.rule_id !== null"
-            @open="openRule(item)"
+            :can-hide="canSave"
+            @open="openSuggestion(item)"
+            @hide="hide(item)"
           />
         </section>
       </template>
@@ -200,54 +221,43 @@ function itemKey(item) {
         <div v-if="discoverOpen" id="discover-more" class="section-rows" data-testid="discover-more">
           <SupplyRow
             v-for="item in screen.discover_more"
-            :key="itemKey(item)"
+            :key="item.suggestion_id"
             :label="item.label"
             :last="item.last"
-            :due-date="item.due_date"
-            :has-rule="item.rule_id !== null"
-            @open="openRule(item)"
+            :can-hide="canSave"
+            @open="openSuggestion(item)"
+            @hide="hide(item)"
           />
         </div>
       </section>
 
-      <section v-if="store.rules.length" class="recurring-section">
+      <section v-if="store.hidden.length" class="recurring-section">
         <button
           type="button"
           class="section-toggle"
-          :class="{ 'is-open': rulesOpen }"
-          :aria-expanded="rulesOpen ? 'true' : 'false'"
-          aria-controls="my-reminders"
-          data-testid="rules-toggle"
-          @click="rulesOpen = !rulesOpen"
+          :class="{ 'is-open': hiddenOpen }"
+          :aria-expanded="hiddenOpen ? 'true' : 'false'"
+          aria-controls="hidden-products"
+          data-testid="hidden-toggle"
+          @click="hiddenOpen = !hiddenOpen"
         >
-          My reminders ({{ store.rules.length }})
+          Hidden ({{ store.hidden.length }})
           <ChevronDown :size="16" aria-hidden="true" />
         </button>
-        <div v-if="rulesOpen" id="my-reminders" class="section-rows">
-          <template v-for="group in ruleGroups" :key="group.id">
-            <div
-              class="state-divider"
-              :class="`state-divider--${group.id}`"
-              role="separator"
-              :aria-label="group.id"
+        <div v-if="hiddenOpen" id="hidden-products" class="section-rows">
+          <div v-for="item in store.hidden" :key="item.id" class="hidden-row" data-testid="hidden-row">
+            <span class="hidden-name">{{ capitalize(item.label) }}</span>
+            <button
+              type="button"
+              class="hidden-show"
+              data-testid="hidden-show"
+              :disabled="!canSave"
+              :aria-label="`Show again: ${capitalize(item.label)}`"
+              @click="save(() => store.showProduct(item.id))"
             >
-              <component :is="group.icon" :size="12" aria-hidden="true" />
-              <div class="state-divider-line" />
-            </div>
-            <div :class="`rules-${group.id}`" class="section-rows" :data-testid="`rules-${group.id}`">
-              <SupplyRow
-                v-for="rule in group.rules"
-                :key="rule.id"
-                :label="rule.label"
-                :last="rule.last"
-                :updating="rule.status === null"
-                :due-date="rule.next_date"
-                :due-prefix="ruleDuePrefix(rule.status)"
-                has-rule
-                @open="openRule({ rule_id: rule.id })"
-              />
-            </div>
-          </template>
+              Show again
+            </button>
+          </div>
         </div>
       </section>
     </template>
@@ -339,32 +349,38 @@ function itemKey(item) {
   transform: rotate(180deg);
 }
 
-.state-divider {
+.hidden-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--muted-2);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 
-.state-divider--active {
-  color: var(--accent);
-}
-
-.state-divider-line {
-  flex: 1;
-  border-top: 1px dashed var(--border-strong);
-}
-
-.state-divider--active .state-divider-line {
-  height: 1px;
-  border: none;
-  background: linear-gradient(to right, var(--accent), transparent);
-  opacity: 0.4;
-}
-
-.rules-paused :deep(.supply-name) {
+.hidden-name {
+  min-width: 0;
+  font-size: 0.9rem;
   color: var(--muted);
-  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+
+.hidden-show {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--recurring);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hidden-show:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .empty-state {

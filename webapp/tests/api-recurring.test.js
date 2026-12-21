@@ -3,11 +3,13 @@ import {
   deleteRule,
   fetchPrefill,
   fetchRecurring,
+  hideProduct,
   pauseRule,
   postRule,
   putRule,
   resumeRule,
   settleCycle,
+  showProduct,
   unsettleCycle,
 } from "../src/api/recurring.js";
 
@@ -61,6 +63,14 @@ describe("recurring API", () => {
       "DELETE",
       undefined,
     ],
+    [
+      "hideProduct",
+      () => hideProduct("interval-5"),
+      "/api/recurring/hidden",
+      "POST",
+      { suggestion_id: "interval-5" },
+    ],
+    ["showProduct", () => showProduct(7), "/api/recurring/hidden/7", "DELETE", undefined],
   ])("%s sends the documented request", async (_name, call, path, method, body) => {
     expect(await call()).toEqual({ answer: 1 });
     const [url, init] = globalThis.fetch.mock.calls[0];

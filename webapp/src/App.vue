@@ -265,10 +265,15 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-/* Six tabs leave no room for the version, which the queue window also shows. */
+/* Six tabs leave no room beside the brand, so the version goes under it. */
 @media (max-width: 439px) {
+  .app-header h1 {
+    line-height: 1.1;
+  }
+
   .header-version {
-    display: none;
+    display: block;
+    margin-left: 0;
   }
 }
 

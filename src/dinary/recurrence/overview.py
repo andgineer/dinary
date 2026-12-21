@@ -31,25 +31,25 @@ def _may_be_supply(group: ProductGroup, review: PaymentReview) -> bool:
     if not group.name:
         # A category alone names nothing to buy.
         return False
-    best = _best_tier(review)
     if group.type is RecurrenceType.SUPPLY:
-        return best < Tier.MAIN
+        return True
     # Purchases that contradict or never settled the type still deserve the other detector.
     unsettled = group.type in (RecurrenceType.UNCERTAIN, RecurrenceType.CALENDAR)
-    return unsettled and best < Tier.DISCOVER
+    return unsettled and _best_tier(review) < Tier.DISCOVER
 
 
 def review_groups(
     groups: Iterable[ProductGroup],
     today: date,
     payment_rules: Mapping[str, Sequence[MonthlyTarget]] | None = None,
-    supply_rule_groups: Collection[str] = (),
+    not_ranked: Collection[str] = (),
     settings: PaymentSettings = payments.DEFAULT_SETTINGS,
 ) -> Overview:
     """Review payments in every group and select the histories left for supply ranking.
 
-    Both rule arguments refer to group keys. A group with any rule, paused or active, gets no
-    automatic supply suggestion. A rule whose group has no evidence is still reviewed.
+    Both collections refer to group keys. A group with a payment rule, paused or active, or
+    one named in `not_ranked` gets no automatic supply suggestion. A rule whose group has no
+    evidence is still reviewed.
     """
     rules = payment_rules or {}
     groups = list(groups)
@@ -66,7 +66,7 @@ def review_groups(
         review = review_payments(group.evidence, today, group.type, group_rules, settings)
         if review.expectations or _best_tier(review) >= Tier.DISCOVER:
             reviews.append(GroupReview(group, review))
-        ruled = bool(group_rules) or group.key in supply_rule_groups
+        ruled = bool(group_rules) or group.key in not_ranked
         if not ruled and _may_be_supply(group, review):
             entries = [entry for entry in group.evidence if oldest <= entry.day <= today]
             if entries:

@@ -160,7 +160,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .income-view {
-  padding: 1.25rem;
   padding-bottom: 2rem;
 }
 

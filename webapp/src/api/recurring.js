@@ -31,6 +31,15 @@ export function deleteRule(id) {
   return apiRequest(`${RULES}/${id}`, { method: "DELETE" });
 }
 
+/** Never suggest the product of a suggestion again. Repeating it changes nothing. */
+export function hideProduct(suggestionId) {
+  return apiRequest("/api/recurring/hidden", { method: "POST", body: { suggestion_id: suggestionId } });
+}
+
+export function showProduct(id) {
+  return apiRequest(`/api/recurring/hidden/${id}`, { method: "DELETE" });
+}
+
 /** Mark one past cycle of a payment reminder as paid without an entry. Repeating it changes nothing. */
 export function settleCycle(id, dueDate) {
   return apiRequest(`${RULES}/${id}/settled/${dueDate}`, { method: "PUT" });
