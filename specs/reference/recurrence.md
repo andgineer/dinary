@@ -122,6 +122,10 @@ payments without a matching entry and the previous full month.
 
 A payment made before its window opened, but after the previous cycle, counts for the
 cycle it was paid for, and in the month comparison it counts in the month it was due.
+When the previous cycle has no matching entry, the first payment between the two windows
+belongs to the due date it is closer to: rent due on the 15th and paid on the 26th is
+November's rent paid late, and December's is still to be paid. One payment never covers
+two cycles.
 Early payments are reconciled before anything is reported as missing.
 
 An expectation whose date has not passed is expected. Once its date and a grace

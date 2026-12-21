@@ -524,21 +524,33 @@ def _candidates(
     )
 
 
-def _paid_early(occurrence: Occurrence, unmatched: Iterable[Evidence]) -> Evidence | None:
+def _paid_early(
+    occurrence: Occurrence,
+    unmatched: Iterable[Evidence],
+    matched: Mapping[Occurrence, Evidence],
+) -> Evidence | None:
     """Find the latest entry that fits the payment before its window opened in this cycle."""
     target = occurrence.target
-    previous = day_in_month(occurrence.month - target.every_months, target.day)
-    after = previous + timedelta(days=target.tolerance_days)
-    early = [
-        entry
-        for entry in unmatched
-        if after < entry.day < window_opens(occurrence) and target.match.accepts(entry)
-    ]
-    return max(early, key=lambda entry: (entry.day, entry.expense_id), default=None)
+    previous = _shifted(occurrence, -1)
+    after = previous.expected + timedelta(days=target.tolerance_days)
+    between = sorted(
+        (
+            entry
+            for entry in unmatched
+            if after < entry.day < window_opens(occurrence) and target.match.accepts(entry)
+        ),
+        key=lambda entry: (entry.day, entry.expense_id),
+    )
+    if between and previous not in matched:
+        first = between[0].day
+        if first - previous.expected <= occurrence.expected - first:
+            # It paid the previous cycle late, so it cannot pay this one too.
+            between = between[1:]
+    return between[-1] if between else None
 
 
-def _following(occurrence: Occurrence) -> Occurrence:
-    month = occurrence.month + occurrence.target.every_months
+def _shifted(occurrence: Occurrence, cycles: int) -> Occurrence:
+    month = occurrence.month + cycles * occurrence.target.every_months
     return Occurrence(occurrence.target, month, day_in_month(month, occurrence.target.day))
 
 
@@ -549,7 +561,7 @@ def _match_recent(
 ) -> dict[Occurrence, Evidence]:
     month = month_index(today)
     longest = max((target.every_months for target in targets), default=1)
-    return assign_by_priority(targets, known, month - longest - 1, month + 1)
+    return assign_by_priority(targets, known, month - 2 * longest, month + 1)
 
 
 def _check(
@@ -567,14 +579,14 @@ def _check(
         occurrence = current_occurrence(target, today)
         entry = matched.get(occurrence)
         if entry is None and occurrence.expected < target.start:
-            occurrence = _following(occurrence)
+            occurrence = _shifted(occurrence, 1)
             entry = matched.get(occurrence)
         others = elsewhere.get(target.key, set())
         free = [candidate for candidate in unmatched if candidate.expense_id not in others]
         settled = entry is None and occurrence.month in target.settled
         candidates = () if entry or settled else _candidates(occurrence, free, today)
         if not entry and not candidates and not target.paused and not settled:
-            entry = _paid_early(occurrence, free)
+            entry = _paid_early(occurrence, free, matched)
             if entry:
                 unmatched.remove(entry)
         if entry:

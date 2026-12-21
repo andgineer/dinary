@@ -387,6 +387,64 @@ def test_an_early_payment_satisfies_a_user_rule():
     assert state["next_date"] == "2027-01-20"
 
 
+def rent_state(*days, today, **fields):
+    entries = [spend(day, 550) for day in days]
+    rule = internet_rule(
+        entries,
+        schedule=Schedule(RuleKind.CALENDAR, day=15),
+        start=date(2026, 11, 15),
+        match=MatchRange("RSD", Decimal(367), Decimal(825)),
+        amount=Decimal(550),
+        **fields,
+    )
+    state = screen(*entries, rules=[rule], today=date.fromisoformat(today))["rule_states"]["1"]
+    return state["status"], state["cycle_date"], state["last"]["date"]
+
+
+@pytest.mark.parametrize(
+    ("today", "status", "cycle"),
+    [
+        ("2026-12-07", "recorded", "2026-11-15"),
+        ("2026-12-08", "expected", "2026-12-15"),
+        ("2026-12-21", "missing", "2026-12-15"),
+        ("2027-01-10", "expected", "2027-01-15"),
+    ],
+)
+def test_a_late_payment_does_not_pay_the_next_cycle(today, status, cycle):
+    state = rent_state("2026-10-15", "2026-11-26", today=today)
+    assert state == (status, cycle, "2026-11-26")
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        # November was paid on time.
+        ("2026-11-15", "2026-11-26"),
+        # November was paid late, and a second payment followed.
+        ("2026-11-24", "2026-11-26"),
+        # November was never paid, and the payment is closer to December.
+        ("2026-10-15", "2026-12-03"),
+    ],
+)
+def test_a_payment_between_windows_can_still_be_early(days):
+    state = rent_state(*days, today="2026-12-21")
+    assert state == ("recorded", "2026-12-15", days[-1])
+
+
+def test_a_late_entry_for_a_settled_cycle_does_not_pay_the_next_one():
+    november = frozenset({month_index(date(2026, 11, 1))})
+    state = rent_state("2026-11-26", today="2026-12-21", settled_months=november)
+    assert state == ("missing", "2026-12-15", "2026-11-26")
+
+
+def test_a_quarterly_payment_made_on_time_leaves_the_next_one_to_be_early():
+    schedule = Schedule(RuleKind.CALENDAR, day=8, every_months=3)
+    entries = [spend("2026-06-08"), spend("2026-07-10")]
+    rule = internet_rule(entries, schedule=schedule, start=date(2026, 6, 8))
+    state = screen(*entries, rules=[rule], today=date(2026, 11, 30))["rule_states"]["1"]
+    assert (state["status"], state["cycle_date"]) == ("recorded", "2026-09-08")
+
+
 def test_an_early_payment_satisfies_a_learned_payment():
     entries = [
         *monthly(20, range(7, 12), 3600, category="internet"),

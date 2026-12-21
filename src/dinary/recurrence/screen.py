@@ -210,8 +210,12 @@ class _Screen:
         return [entry for entry in known if entry.expense_id not in paid]
 
     def _last_match(self, rule: Rule) -> Evidence | None:
-        matched = matching_expenses(rule, self._known(rule.group_key))
-        return matched[-1] if matched else None
+        """Return the latest payment, also one made too late or too early for its window."""
+        known = self._known(rule.group_key)
+        matched = {entry.expense_id for entry in matching_expenses(rule, known)}
+        others = self.paid.get(rule.group_key, set()) - matched
+        paid = [e for e in known if rule.match.accepts(e) and e.expense_id not in others]
+        return max(paid, key=lambda e: (e.day, e.expense_id), default=None)
 
     def _expectation(self, expectation: Expectation, payments: _Payments) -> dict:
         target = expectation.target
