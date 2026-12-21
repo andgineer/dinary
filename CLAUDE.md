@@ -145,3 +145,11 @@ Fix `inv pre` errors in the same change even when they look pre-existing or unre
 - The LLM classification prompt always asks for 2–3 alternative categories. When alternatives were requested only below confidence 4, the model inflated its confidence to skip the extra work.
 - For receipt personalization, use up to eight spelling-matched historical assignments in the existing free-pool request. Label each as user-reviewed or model-assigned. The issue 15 replay found that generating preference notes on corrections added no average gain over examples alone.
 - The switchable preset of category groups and categories is a "category template" in code and specs and «набор категорий» in the Russian UI. It is never called "catalog" or "category set". Its levels are group and category.
+- No category is hard-coded anywhere in the code. What a category means for a feature (for example its recurrence type) comes from cached LLM labels, which are asked once per name and category and reused.
+- Each LLM request does one job. The receipt-classification request classifies receipts; product grouping for recurrence is a separate background batch.
+
+## Validation and numeric code
+
+- Never postpone a check until new data accumulates. Validate on the history that exists, with rolling origins over as many sample periods as it allows: tune only on data before each origin, grade on the period after it, and declare the objective and decision rule before the first fold. Use every kind of history for what it can test, such as the imported monthly totals for month-level payment rules.
+- Never hand-write numeric algorithms (optimisers, regressions) that a reputable package provides. A periodic background task is the normal place for heavy work in dinary, not a cost to remove.
+- A simple statistical rule stays when it ties or beats a learned model on held-out folds; the model is kept in the analytics replay and re-graded there.
