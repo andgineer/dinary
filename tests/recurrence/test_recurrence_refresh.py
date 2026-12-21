@@ -184,6 +184,7 @@ def test_publishing_is_atomic(monkeypatch):
     assert published() == before
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX-only")
 def test_shutdown_stops_the_process_and_its_children(monkeypatch, tmp_path):
     pids = tmp_path / "pids"
     code = (
@@ -456,10 +457,10 @@ class _Running:
         self.killed = True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX-only")
 def test_a_stuck_refresh_is_killed_with_its_children(monkeypatch):
     groups = []
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(os, "killpg", lambda pid, sig: groups.append(pid), raising=False)
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: groups.append(pid))
     process = _Running()
     task._kill_group(process)
     assert groups == [4321]
