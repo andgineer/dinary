@@ -293,7 +293,6 @@ def test_disabled_labelling_sends_nothing(monkeypatch):
 @pytest.mark.parametrize(
     "group",
     [
-        "tea \ud83d",
         "tea\x00bag",
         "tea\u200bbag",
         "unknown",
@@ -307,6 +306,12 @@ def test_disabled_labelling_sends_nothing(monkeypatch):
     ],
 )
 def test_unusable_group_names_are_rejected(group):
+    assert parse_answers(json.dumps([answer(1, group)]), [MILK]) == {}
+
+
+def test_group_name_with_a_lone_surrogate_is_rejected():
+    # Built here, not parametrized: the test report cannot encode a lone surrogate.
+    group = "tea " + chr(0xD83D)
     assert parse_answers(json.dumps([answer(1, group)]), [MILK]) == {}
 
 

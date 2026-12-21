@@ -148,7 +148,8 @@ def main() -> None:
     parser.add_argument("--today", required=True, type=date.fromisoformat)
     args = parser.parse_args()
     # API requests come first on the single production CPU.
-    os.nice(_NICENESS)
+    if sys.platform != "win32":
+        os.nice(_NICENESS)
     inputs = load_inputs(args.database, args.timezone, args.today)
     json.dump(compute(inputs, args.today), sys.stdout)
 

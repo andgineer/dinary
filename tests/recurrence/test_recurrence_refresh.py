@@ -422,7 +422,8 @@ def test_a_rule_that_cannot_be_evaluated_is_left_out(caplog):
 
 def test_the_process_gives_way_to_requests(monkeypatch, capsys):
     calls = []
-    monkeypatch.setattr(os, "nice", lambda step: calls.append(("nice", step)))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(os, "nice", lambda step: calls.append(("nice", step)), raising=False)
     monkeypatch.setattr(compute, "load_inputs", lambda *args: calls.append("load"))
     monkeypatch.setattr(compute, "compute", lambda *args, **kwargs: {"ok": 1})
     arguments = ["compute", "--database", "x", "--timezone", "UTC", "--today", "2026-12-15"]
@@ -430,6 +431,49 @@ def test_the_process_gives_way_to_requests(monkeypatch, capsys):
     compute.main()
     assert calls == [("nice", 10), "load"]
     assert json.loads(capsys.readouterr().out) == {"ok": 1}
+
+
+def test_the_process_runs_without_niceness_on_windows(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "nice", lambda step: calls.append(("nice", step)), raising=False)
+    monkeypatch.setattr(compute, "load_inputs", lambda *args: calls.append("load"))
+    monkeypatch.setattr(compute, "compute", lambda *args, **kwargs: {"ok": 1})
+    arguments = ["compute", "--database", "x", "--timezone", "UTC", "--today", "2026-12-15"]
+    monkeypatch.setattr(sys, "argv", arguments)
+    compute.main()
+    assert calls == ["load"]
+
+
+class _Running:
+    pid = 4321
+    returncode = None
+
+    def __init__(self):
+        self.killed = False
+
+    def kill(self):
+        self.killed = True
+
+
+def test_a_stuck_refresh_is_killed_with_its_children(monkeypatch):
+    groups = []
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: groups.append(pid), raising=False)
+    process = _Running()
+    task._kill_group(process)
+    assert groups == [4321]
+    assert not process.killed
+
+
+def test_a_stuck_refresh_is_killed_on_windows(monkeypatch):
+    groups = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: groups.append(pid), raising=False)
+    process = _Running()
+    task._kill_group(process)
+    assert groups == []
+    assert process.killed
 
 
 def test_links_stay_while_no_entry_of_the_group_matches():
