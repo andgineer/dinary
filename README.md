@@ -30,7 +30,7 @@
 | src/dinary/api/controllers/income.py                           |       57 |        2 |     96% |   134-135 |
 | src/dinary/api/controllers/llm.py                              |       56 |        1 |     98% |        32 |
 | src/dinary/api/controllers/receipt\_queue.py                   |       68 |        3 |     96% |99, 122, 197 |
-| src/dinary/api/controllers/recurring.py                        |      229 |        4 |     98% |95, 128-129, 267 |
+| src/dinary/api/controllers/recurring.py                        |      270 |        6 |     98% |97, 130-131, 222-223, 311 |
 | src/dinary/api/controllers/rules.py                            |       77 |        2 |     97% |     58-59 |
 | src/dinary/api/currencies.py                                   |       33 |        0 |    100% |           |
 | src/dinary/api/expense\_corrections.py                         |       15 |        0 |    100% |           |
@@ -39,7 +39,7 @@
 | src/dinary/api/income.py                                       |       26 |        2 |     92% |    40, 52 |
 | src/dinary/api/llm.py                                          |       19 |        0 |    100% |           |
 | src/dinary/api/receipts.py                                     |       61 |        5 |     92% |   111-116 |
-| src/dinary/api/recurring.py                                    |       49 |        0 |    100% |           |
+| src/dinary/api/recurring.py                                    |       59 |        0 |    100% |           |
 | src/dinary/api/rules.py                                        |       25 |        0 |    100% |           |
 | src/dinary/background/classification/examples.py               |       65 |        0 |    100% |           |
 | src/dinary/background/classification/item\_normalizer.py       |       13 |        0 |    100% |           |
@@ -48,10 +48,10 @@
 | src/dinary/background/classification/store\_resolver.py        |       31 |        1 |     97% |        69 |
 | src/dinary/background/classification/task.py                   |      303 |       21 |     93% |89, 148-149, 155-162, 230-244, 404, 520-521, 564, 597 |
 | src/dinary/background/rate\_prefetch/task.py                   |       51 |        2 |     96% |    59, 87 |
-| src/dinary/background/recurrence/compute.py                    |       89 |        2 |     98% |  102, 158 |
+| src/dinary/background/recurrence/compute.py                    |       94 |        2 |     98% |  115, 179 |
 | src/dinary/background/recurrence/labels.py                     |      127 |        1 |     99% |       175 |
 | src/dinary/background/recurrence/signal.py                     |       67 |        1 |     99% |        63 |
-| src/dinary/background/recurrence/task.py                       |       85 |        1 |     99% |        49 |
+| src/dinary/background/recurrence/task.py                       |       88 |        1 |     99% |        50 |
 | src/dinary/background/sheet\_logging/income\_sheet\_logging.py |      177 |       44 |     75% |59-64, 90-91, 98-99, 107-109, 120, 153, 166-169, 177-180, 205-206, 218, 235, 241-243, 271-278, 290, 294, 318-326 |
 | src/dinary/background/sheet\_logging/logging\_jobs.py          |       63 |        9 |     86% |78-79, 95-101 |
 | src/dinary/background/sheet\_logging/sheet\_logging.py         |      258 |       37 |     86% |94-98, 118-119, 127, 129, 151, 229-230, 240, 245-247, 290-292, 315-316, 320-330, 439-440, 451, 455, 487-496, 517-518 |
@@ -70,18 +70,20 @@
 | src/dinary/db/income.py                                        |       55 |        5 |     91% |103, 117-124 |
 | src/dinary/db/receipts.py                                      |       96 |        3 |     97% |   121-123 |
 | src/dinary/db/recurrence\_evidence.py                          |       57 |        0 |    100% |           |
+| src/dinary/db/recurrence\_hidden.py                            |       15 |        0 |    100% |           |
 | src/dinary/db/recurrence\_labels.py                            |       29 |        0 |    100% |           |
 | src/dinary/db/recurrence\_results.py                           |       14 |        0 |    100% |           |
 | src/dinary/db/recurrence\_rules.py                             |       60 |        1 |     98% |       175 |
 | src/dinary/db/sql\_loader.py                                   |       31 |        0 |    100% |           |
 | src/dinary/db/storage.py                                       |      129 |        7 |     95% |63, 234-237, 245-251 |
 | src/dinary/main.py                                             |      126 |        8 |     94% |52-54, 185, 191, 197, 207, 217 |
-| src/dinary/recurrence/evidence.py                              |       84 |        0 |    100% |           |
+| src/dinary/recurrence/evidence.py                              |       90 |        0 |    100% |           |
+| src/dinary/recurrence/hidden.py                                |       17 |        0 |    100% |           |
 | src/dinary/recurrence/matching.py                              |      103 |        0 |    100% |           |
-| src/dinary/recurrence/overview.py                              |       40 |        0 |    100% |           |
-| src/dinary/recurrence/payments.py                              |      366 |        2 |     99% |  226, 475 |
-| src/dinary/recurrence/rules.py                                 |      123 |        0 |    100% |           |
-| src/dinary/recurrence/screen.py                                |      184 |        0 |    100% |           |
+| src/dinary/recurrence/overview.py                              |       39 |        0 |    100% |           |
+| src/dinary/recurrence/payments.py                              |      368 |        2 |     99% |  226, 480 |
+| src/dinary/recurrence/rules.py                                 |      116 |        0 |    100% |           |
+| src/dinary/recurrence/screen.py                                |      169 |        0 |    100% |           |
 | src/dinary/recurrence/supplies.py                              |      144 |        0 |    100% |           |
 | src/dinary/sheets/sheet\_mapping.py                            |      224 |       47 |     79% |224, 289-291, 308-309, 316-322, 369, 372-377, 391-392, 402-420, 434-462, 478, 489-494, 499-500 |
 | src/dinary/sheets/sheets.py                                    |      104 |        6 |     94% |51-52, 71, 100, 118, 201 |
@@ -106,7 +108,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9342** |  **770** | **92%** |           |
+| **TOTAL**                                                      | **9418** |  **772** | **92%** |           |
 
 
 ## Setup coverage badge
