@@ -30,7 +30,7 @@
 | src/dinary/api/controllers/income.py                           |       57 |        2 |     96% |   134-135 |
 | src/dinary/api/controllers/llm.py                              |       56 |        1 |     98% |        32 |
 | src/dinary/api/controllers/receipt\_queue.py                   |       68 |        3 |     96% |99, 122, 197 |
-| src/dinary/api/controllers/recurring.py                        |      270 |        6 |     98% |97, 130-131, 222-223, 311 |
+| src/dinary/api/controllers/recurring.py                        |      292 |        6 |     98% |101, 134-135, 230-231, 319 |
 | src/dinary/api/controllers/rules.py                            |       77 |        2 |     97% |     58-59 |
 | src/dinary/api/currencies.py                                   |       33 |        0 |    100% |           |
 | src/dinary/api/expense\_corrections.py                         |       15 |        0 |    100% |           |
@@ -82,7 +82,7 @@
 | src/dinary/recurrence/matching.py                              |      103 |        0 |    100% |           |
 | src/dinary/recurrence/overview.py                              |       39 |        0 |    100% |           |
 | src/dinary/recurrence/payments.py                              |      368 |        2 |     99% |  226, 480 |
-| src/dinary/recurrence/rules.py                                 |      116 |        0 |    100% |           |
+| src/dinary/recurrence/rules.py                                 |      143 |        0 |    100% |           |
 | src/dinary/recurrence/screen.py                                |      169 |        0 |    100% |           |
 | src/dinary/recurrence/supplies.py                              |      144 |        0 |    100% |           |
 | src/dinary/sheets/sheet\_mapping.py                            |      224 |       47 |     79% |224, 289-291, 308-309, 316-322, 369, 372-377, 391-392, 402-420, 434-462, 478, 489-494, 499-500 |
@@ -108,7 +108,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9418** |  **772** | **92%** |           |
+| **TOTAL**                                                      | **9467** |  **772** | **92%** |           |
 
 
 ## Setup coverage badge
