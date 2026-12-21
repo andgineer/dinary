@@ -26,7 +26,8 @@ Google Sheets export and AI-assisted analysis.
   or ask questions in the local analytics dashboard.
 * **Keep track of what repeats.** See which regular payments are recorded this
   month, which one would usually be recorded by now, and what you may need on the
-  next shopping trip. Turn any expense into a reminder with one tap.
+  next shopping trip. Tap an item to see its payment history, and turn any expense
+  into a reminder.
 
 [Install it](https://andgineer.github.io/dinary/#quick-start) by hand, or let Claude or ChatGPT do it for you.
 

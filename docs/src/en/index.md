@@ -17,9 +17,11 @@ Montenegro), analyze spending with AI.
   phone, even offline.
 - **Explore spending your way**: categories, trips, tags and currencies, with an AI
   analyst on your computer.
-- **Keep track of what repeats**: the **Recurring** screen (the ↻ tab) shows which regular payments
-  are recorded this month, which one would usually be recorded by now, and what you
-  may need on your next shopping trip. Turn any expense into a reminder with one tap.
+- **Keep track of what repeats**: the **Recurring** screen (the calendar tab) shows which regular
+  payments are recorded this month, which one would usually be recorded by now, and what
+  you may need on your next shopping trip. Tap an item to see its latest payments; the
+  pencil beside it edits your rule or creates one from a suggestion. Any expense can
+  become a reminder too.
 
 [Everything it does](#what-it-does)
 
