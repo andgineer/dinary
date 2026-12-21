@@ -186,6 +186,7 @@ def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
             "cycle_date": None,
             "next_date": None,
             "last": None,
+            "history": None,
             "candidates": [],
         }
     return {
@@ -208,6 +209,7 @@ def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
         "cycle_date": state["cycle_date"],
         "next_date": state["next_date"],
         "last": state["last"],
+        "history": state["history"],
         "candidates": state["candidates"],
     }
 

@@ -20,7 +20,8 @@ const receiptQueue = useReceiptQueueStore();
 const { isOnline, failed, refresh } = useRecurringRefresh();
 const now = useNow();
 
-const expandedPayment = ref(null);
+// One row at a time across all sections.
+const expandedRow = ref(null);
 const discoverOpen = ref(false);
 const hiddenOpen = ref(false);
 const sheetOpen = ref(false);
@@ -100,8 +101,8 @@ const emptyState = computed(() => {
   };
 });
 
-function togglePayment(id) {
-  expandedPayment.value = expandedPayment.value === id ? null : id;
+function toggleRow(key) {
+  expandedRow.value = expandedRow.value === key ? null : key;
 }
 
 const canSave = computed(() => isOnline.value && !saving.value);
@@ -166,8 +167,10 @@ async function hide(item) {
           v-for="rule in ruleRows"
           :key="rule.id"
           :rule="rule"
+          :expanded="expandedRow === `rule-${rule.id}`"
           :can-settle="canSave"
-          @open="openSheet({ rule })"
+          @toggle="toggleRow(`rule-${rule.id}`)"
+          @open-rule="openSheet({ rule })"
           @settle="save(() => store.settleCycle(rule.id, rule.cycle_date))"
           @unsettle="save(() => store.unsettleCycle(rule.id, rule.cycle_date))"
         />
@@ -181,9 +184,9 @@ async function hide(item) {
             :key="row.id"
             :row="row"
             :as-of="screen.as_of"
-            :expanded="expandedPayment === row.id"
+            :expanded="expandedRow === `payment-${row.id}`"
             :can-hide="canSave"
-            @toggle="togglePayment(row.id)"
+            @toggle="toggleRow(`payment-${row.id}`)"
             @open-rule="openSuggestion"
             @hide="hide"
           />
@@ -196,10 +199,11 @@ async function hide(item) {
           <SupplyRow
             v-for="item in section.rows"
             :key="item.suggestion_id"
-            :label="item.label"
-            :last="item.last"
+            :item="item"
+            :expanded="expandedRow === item.suggestion_id"
             :can-hide="canSave"
-            @open="openSuggestion(item)"
+            @toggle="toggleRow(item.suggestion_id)"
+            @open-rule="openSuggestion(item)"
             @hide="hide(item)"
           />
         </section>
@@ -222,10 +226,11 @@ async function hide(item) {
           <SupplyRow
             v-for="item in screen.discover_more"
             :key="item.suggestion_id"
-            :label="item.label"
-            :last="item.last"
+            :item="item"
+            :expanded="expandedRow === item.suggestion_id"
             :can-hide="canSave"
-            @open="openSuggestion(item)"
+            @toggle="toggleRow(item.suggestion_id)"
+            @open-rule="openSuggestion(item)"
             @hide="hide(item)"
           />
         </div>

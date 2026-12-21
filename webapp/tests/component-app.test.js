@@ -169,7 +169,7 @@ describe("App — recurring badge", () => {
   });
 
   function cacheScreen(screen, fetchedAt = Date.now()) {
-    localStorage.setItem("dinary:recurring:v1", JSON.stringify(screen));
+    localStorage.setItem("dinary:recurring:v2", JSON.stringify(screen));
     localStorage.setItem("dinary:recurring:fetchedAt", String(fetchedAt));
   }
 

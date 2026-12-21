@@ -193,14 +193,17 @@ background; behaviour, thresholds and privacy are in
 │  processing.                         │
 │                                      │
 │  My rules                            │
-│  Rent                      Not paid  │ ReminderRow, tap to edit
+│  Rent                Not paid  ⌃ │ ✎ │ ReminderRow, unfolded; ✎ opens the rule
 │  Last paid Nov 15    Was due Dec 15  │
-│  Mark as paid                        │ only for a missed payment
-│  Internet                      Paid  │
+│  HISTORY                             │
+│  Nov 15                     550 EUR  │ up to twelve, newest first
+│  Oct 15                     550 EUR  │
+│  Edit rule   Mark as paid            │ Mark as paid only for a missed payment
+│  Internet                Paid  ⌄ │ ✎ │ folded
 │  Dec 8 · 3,600 RSD       Next Jan 8  │
 │                                      │
 │  Suggested payments                  │
-│  Mobile        1 payment · 900 RSD   │ PaymentRow, tap to expand
+│  Mobile  1 payment · 900 RSD  ⌄ │ ✎  │ PaymentRow; ✎ creates a rule
 │  Last paid Dec 6                     │
 │  By Nov 15 · 2 payments · 1,600 RSD  │ comparison line, only on a difference
 │                                      │
@@ -209,10 +212,10 @@ background; behaviour, thresholds and privacy are in
 │  Last paid Nov 10 · 5,200 RSD        │
 │                                      │
 │  Next shopping                       │
-│  Milk       Dec 14 · 180 RSD   ↻  👁⃠ │ SupplyRow: make a rule, never show
+│  Milk       Dec 14 · 180 RSD  ⌄ │ ✎  │ SupplyRow; ✎ creates a rule
 │                                      │
 │  Also consider                       │
-│  Mushrooms  Dec 13 · 180 RSD   ↻  👁⃠ │
+│  Mushrooms  Dec 13 · 180 RSD  ⌄ │ ✎  │
 │                                      │
 │  Discover more                    ⌄  │ expands inline
 │  Hidden (1)                       ⌄  │ expands inline, only when not empty
@@ -234,29 +237,34 @@ Owned by `views/RecurringView.vue`, with rows from `ReminderRow`, `PaymentRow` a
 
 ### Sections
 
+- **One pattern for every row.** Tapping a rule or a suggestion unfolds it in place and
+  tapping again folds it; one row is unfolded at a time across the whole screen. The
+  unfolded row shows its **History** and labelled buttons: **Edit rule** for a rule,
+  **Create rule** and **Never show** for a suggestion. The pencil at the right edge is a
+  separate 44 px target that opens the rule sheet directly, for the rule or for a new one
+  prefilled from the suggestion. A category with several suggested payments has no pencil:
+  each payment has its own history and buttons inside.
 - **My rules** is the first section and the only place for rules. It holds every rule, one
   `ReminderRow` each, the most urgent first and paused ones last. A payment reads `Paid`,
   `Marked as paid` or `Not paid`, with its last payment and its due or next date; a supply
   reads `Time to buy` or `Not needed yet`. A payment that is due or missed, and a supply
   to buy, is marked. `updating…` stands in until the server has taken a change into
-  account. Tapping a row opens the rule sheet.
+  account.
 - **Suggested payments** and **Worth checking** hold one `PaymentRow` per category, for
   learned payments only. A row shows its title, this month's state (`Paid`, a count with totals, `Due <day>`,
   `No entry this month` or `No entry yet`), the last entry, and the same
-  part of last month when the two differ. A row that needs a look is marked. Tapping
-  the row expands it in place, one at a time.
+  part of last month when the two differ. A row that needs a look is marked.
 - **Each fact once.** The collapsed line and the expanded panel are read together,
-  so the panel never repeats what the collapsed line already says, and no entry
-  appears twice in the panel. The panel holds, in this order:
+  so the panel never repeats what the collapsed line already says. The history is the
+  exception: it is always complete, so it may hold an entry shown elsewhere in the row. The panel holds, in this order:
   - For a plain recorded payment, whose date and amount are already on the collapsed
     line, only what is new: the suggestion's name when it differs from the row title,
-    and its actions, **Make this a rule** and **Never show**.
+    its history and its actions, **Create rule** and **Never show**.
   - **Expected**: the payments without a matching entry, each with its expected day
     (with `No entry` or `Due` only when the collapsed line does not already say so), its name when it differs from the row title, its expected
-    amount, the last recorded entry unless the collapsed line already gives that
-    same entry, any entries that might be it, and its actions.
+    amount, any entries that might be it, its history and its actions.
   - **Paid**, when the collapsed line does not show the entry: each matched
-    entry under the payment it matches, with its actions.
+    entry under the payment it matches, with its history and actions.
   - **Other entries this month**: only the entries that match no payment and are no
     possible match of one, such as an extra charge in the category. The block is
     absent when there are none.
@@ -270,9 +278,7 @@ Owned by `views/RecurringView.vue`, with rows from `ReminderRow`, `PaymentRow` a
   its due day. The row's state then reads `Marked as paid` at once, with **Undo**. Both
   actions need the server and are disabled offline.
 - **Next shopping** (up to three) and **Also consider** (up to two) hold `SupplyRow`s:
-  the name and the last purchase date with its total. Tapping a row opens the rule sheet
-  with a new rule prefilled from the suggestion; the crossed-out eye beside it is
-  **Never show**.
+  the name and the last purchase date with its total.
 - **Discover more** expands inline into weaker payment patterns and further
   supplies, in the same row style.
 - **Never show** takes the product off every list at once and names it in a toast.

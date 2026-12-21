@@ -13,6 +13,8 @@ import {
 } from "../composables/recurringFormat.js";
 import BreakdownPanel from "./BreakdownPanel.vue";
 import BreakdownRow from "./BreakdownRow.vue";
+import RuleButton from "./RuleButton.vue";
+import SuggestionDetails from "./SuggestionDetails.vue";
 
 const props = defineProps({
   row: { type: Object, required: true },
@@ -23,6 +25,9 @@ const props = defineProps({
 });
 // `open-rule` and `hide` carry an expectation.
 const emit = defineEmits(["toggle", "open-rule", "hide"]);
+
+// With several payments in the row, each has its own Create rule inside.
+const only = computed(() => (props.row.expectations.length === 1 ? props.row.expectations[0] : null));
 
 const isPlainRecorded = computed(
   () =>
@@ -113,17 +118,6 @@ function statusLine(expectation) {
   return day;
 }
 
-function sameLast(a, b) {
-  if (!a || !b) return !a && !b;
-  return a.date === b.date && formatTotals(a.totals) === formatTotals(b.totals);
-}
-
-// With nothing this month the collapsed line already gives the last entry with its amount.
-function lastPaid(expectation) {
-  if (props.row.current.count === 0 && sameLast(expectation.last, props.row.last)) return null;
-  return expectation.last ? `Last paid ${formatLast(expectation.last)}` : "No entries";
-}
-
 const samePeriod = (a, b) => a.count === b.count && formatTotals(a.totals) === formatTotals(b.totals);
 
 const previousLines = computed(() => {
@@ -147,23 +141,30 @@ const previousLines = computed(() => {
     }"
     :data-testid="`payment-${row.id}`"
   >
-    <button
-      type="button"
-      class="payment-toggle"
-      :aria-expanded="expanded ? 'true' : 'false'"
-      :aria-controls="`payment-detail-${row.id}`"
-      @click="emit('toggle')"
-    >
-      <span class="payment-main">
-        <span class="payment-head">
-          <span class="payment-name">{{ capitalize(row.title) }}</span>
-          <span class="payment-summary" :class="{ 'is-num': summaryIsFigure }">{{ summary }}</span>
+    <div class="payment-top">
+      <button
+        type="button"
+        class="payment-toggle"
+        :aria-expanded="expanded ? 'true' : 'false'"
+        :aria-controls="`payment-detail-${row.id}`"
+        @click="emit('toggle')"
+      >
+        <span class="payment-main">
+          <span class="payment-head">
+            <span class="payment-name">{{ capitalize(row.title) }}</span>
+            <span class="payment-summary" :class="{ 'is-num': summaryIsFigure }">{{ summary }}</span>
+          </span>
+          <span class="payment-line" :class="{ 'is-num': lastLineIsFigure }">{{ lastLine }}</span>
+          <span v-if="comparison" class="payment-line" data-testid="payment-comparison">{{ comparison }}</span>
         </span>
-        <span class="payment-line" :class="{ 'is-num': lastLineIsFigure }">{{ lastLine }}</span>
-        <span v-if="comparison" class="payment-line" data-testid="payment-comparison">{{ comparison }}</span>
-      </span>
-      <ChevronDown class="payment-chevron" :size="16" aria-hidden="true" />
-    </button>
+        <ChevronDown class="payment-chevron" :size="16" aria-hidden="true" />
+      </button>
+      <RuleButton
+        v-if="only"
+        :label="`Create rule: ${capitalize(only.label)}`"
+        @open="emit('open-rule', only)"
+      />
+    </div>
 
     <BreakdownPanel v-if="expanded" :id="`payment-detail-${row.id}`" state="ready">
       <div
@@ -173,27 +174,13 @@ const previousLines = computed(() => {
         data-testid="detail-recorded-short"
       >
         <span v-if="ownName(item)" class="detail-name">{{ ownName(item) }}</span>
-        <div class="expectation-actions">
-          <button
-            type="button"
-            class="expectation-action"
-            data-testid="expectation-action"
-            :aria-label="`Make this a rule: ${capitalize(item.label)}`"
-            @click="emit('open-rule', item)"
-          >
-            Make this a rule
-          </button>
-          <button
-            type="button"
-            class="expectation-action expectation-action--muted"
-            data-testid="expectation-hide"
-            :disabled="!canHide"
-            :aria-label="`Never show: ${capitalize(item.label)}`"
-            @click="emit('hide', item)"
-          >
-            Never show
-          </button>
-        </div>
+        <SuggestionDetails
+          :label="item.label"
+          :history="item.history"
+          :can-hide="canHide"
+          @create="emit('open-rule', item)"
+          @hide="emit('hide', item)"
+        />
       </div>
 
       <div v-if="unmatched.length" class="detail-block" data-testid="detail-unmatched">
@@ -204,33 +191,16 @@ const previousLines = computed(() => {
             :sublabel="ownName(item)"
             :amount="expectedAmount(item)"
           />
-          <p v-if="lastPaid(item)" class="detail-note" data-testid="expectation-last">
-            {{ lastPaid(item) }}
-          </p>
           <p v-for="entry in item.candidates" :key="entry.expense_id" class="detail-note">
             Possible match: {{ formatDay(entry.date) }} · {{ formatMoney(entry.amount, entry.currency) }}
           </p>
-          <div class="expectation-actions">
-            <button
-              type="button"
-              class="expectation-action"
-              data-testid="expectation-action"
-              :aria-label="`Make this a rule: ${capitalize(item.label)}`"
-              @click="emit('open-rule', item)"
-            >
-              Make this a rule
-            </button>
-            <button
-              type="button"
-              class="expectation-action expectation-action--muted"
-              data-testid="expectation-hide"
-              :disabled="!canHide"
-              :aria-label="`Never show: ${capitalize(item.label)}`"
-              @click="emit('hide', item)"
-            >
-              Never show
-            </button>
-          </div>
+          <SuggestionDetails
+            :label="item.label"
+            :history="item.history"
+            :can-hide="canHide"
+            @create="emit('open-rule', item)"
+            @hide="emit('hide', item)"
+          />
         </div>
       </div>
 
@@ -242,27 +212,13 @@ const previousLines = computed(() => {
             :sublabel="ownName(item) ?? (item.entry.label && capitalize(item.entry.label))"
             :amount="formatMoney(item.entry.amount, item.entry.currency)"
           />
-          <div class="expectation-actions">
-            <button
-              type="button"
-              class="expectation-action"
-              data-testid="expectation-action"
-              :aria-label="`Make this a rule: ${capitalize(item.label)}`"
-              @click="emit('open-rule', item)"
-            >
-              Make this a rule
-            </button>
-            <button
-              type="button"
-              class="expectation-action expectation-action--muted"
-              data-testid="expectation-hide"
-              :disabled="!canHide"
-              :aria-label="`Never show: ${capitalize(item.label)}`"
-              @click="emit('hide', item)"
-            >
-              Never show
-            </button>
-          </div>
+          <SuggestionDetails
+            :label="item.label"
+            :history="item.history"
+            :can-hide="canHide"
+            @create="emit('open-rule', item)"
+            @hide="emit('hide', item)"
+          />
         </div>
       </div>
 
@@ -301,11 +257,17 @@ const previousLines = computed(() => {
   border-left-color: var(--warning);
 }
 
+.payment-top {
+  display: flex;
+  align-items: stretch;
+}
+
 .payment-toggle {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 12px;
-  width: 100%;
   min-height: 44px;
   padding: 0.7rem 0.85rem;
   background: none;
@@ -364,6 +326,12 @@ const previousLines = computed(() => {
   gap: 6px;
 }
 
+.expectation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .detail-heading {
   font-size: 0.625rem;
   font-weight: 700;
@@ -381,31 +349,5 @@ const previousLines = computed(() => {
   font-variant-numeric: tabular-nums;
   font-size: 0.72rem;
   color: var(--muted);
-}
-
-.expectation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-}
-
-.expectation-action {
-  min-height: 44px;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--recurring);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.expectation-action--muted {
-  color: var(--muted);
-}
-
-.expectation-action:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 </style>

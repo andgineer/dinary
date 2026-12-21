@@ -1,15 +1,19 @@
 <script setup>
 import { computed } from "vue";
-import { Pencil } from "@lucide/vue";
+import { ChevronDown } from "@lucide/vue";
 import { capitalize, formatDay, formatLast, formatMoney } from "../composables/recurringFormat.js";
+import BreakdownPanel from "./BreakdownPanel.vue";
+import PaymentHistory from "./PaymentHistory.vue";
+import RuleButton from "./RuleButton.vue";
 
 const props = defineProps({
   rule: { type: Object, required: true },
+  expanded: { type: Boolean, default: false },
   // Marking a cycle as paid needs the server.
   canSettle: { type: Boolean, default: true },
 });
 // `settle` and `unsettle` are about the rule's current cycle.
-const emit = defineEmits(["open", "settle", "unsettle"]);
+const emit = defineEmits(["toggle", "open-rule", "settle", "unsettle"]);
 
 const isPayment = computed(() => props.rule.kind === "calendar");
 
@@ -55,48 +59,72 @@ const canUndo = computed(() => isPayment.value && props.rule.status === "settled
 <template>
   <div
     class="reminder-row"
-    :class="{ 'needs-look': tone === 'warning', 'is-paused': rule.paused }"
+    :class="{ 'needs-look': tone === 'warning', 'is-paused': rule.paused, 'is-expanded': expanded }"
     :data-testid="`rule-${rule.id}`"
   >
-    <button type="button" class="reminder-open" data-testid="rule-open" @click="emit('open')">
-      <span class="reminder-main">
-        <span class="reminder-line">
-          <span class="reminder-name">{{ name }}</span>
-          <span class="reminder-state" :class="`is-${tone}`" data-testid="rule-state">{{ state }}</span>
+    <div class="reminder-top">
+      <button
+        type="button"
+        class="reminder-toggle"
+        data-testid="rule-toggle"
+        :aria-expanded="expanded ? 'true' : 'false'"
+        :aria-controls="`rule-detail-${rule.id}`"
+        @click="emit('toggle')"
+      >
+        <span class="reminder-main">
+          <span class="reminder-line">
+            <span class="reminder-name">{{ name }}</span>
+            <span class="reminder-state" :class="`is-${tone}`" data-testid="rule-state">{{ state }}</span>
+          </span>
+          <span v-if="lastLine || day" class="reminder-line reminder-line--details">
+            <span>{{ lastLine }}</span>
+            <span v-if="day" data-testid="rule-day">{{ day }}</span>
+          </span>
+          <span v-for="entry in rule.candidates" :key="entry.expense_id" class="reminder-match">
+            Possible match: {{ formatDay(entry.date) }} · {{ formatMoney(entry.amount, entry.currency) }}
+          </span>
         </span>
-        <span v-if="lastLine || day" class="reminder-line reminder-line--details">
-          <span>{{ lastLine }}</span>
-          <span v-if="day" data-testid="rule-day">{{ day }}</span>
-        </span>
-        <span v-for="entry in rule.candidates" :key="entry.expense_id" class="reminder-match">
-          Possible match: {{ formatDay(entry.date) }} · {{ formatMoney(entry.amount, entry.currency) }}
-        </span>
-      </span>
-      <Pencil class="reminder-icon" :size="15" aria-hidden="true" />
-      <span class="visually-hidden">Edit rule</span>
-    </button>
-    <button
-      v-if="canMarkPaid"
-      type="button"
-      class="reminder-action"
-      data-testid="rule-settle"
-      :disabled="!canSettle"
-      :aria-label="`Mark as paid without an entry: ${name}, due ${formatDay(rule.cycle_date)}`"
-      @click="emit('settle')"
-    >
-      Mark as paid
-    </button>
-    <button
-      v-if="canUndo"
-      type="button"
-      class="reminder-action"
-      data-testid="rule-unsettle"
-      :disabled="!canSettle"
-      :aria-label="`Undo marked as paid: ${name}, due ${formatDay(rule.cycle_date)}`"
-      @click="emit('unsettle')"
-    >
-      Undo
-    </button>
+        <ChevronDown class="reminder-chevron" :size="16" aria-hidden="true" />
+      </button>
+      <RuleButton :label="`Edit rule: ${name}`" @open="emit('open-rule')" />
+    </div>
+    <BreakdownPanel v-if="expanded" :id="`rule-detail-${rule.id}`" class="reminder-panel" state="ready">
+      <PaymentHistory :items="rule.history" />
+    </BreakdownPanel>
+    <div v-if="expanded || canMarkPaid || canUndo" class="reminder-actions">
+      <button
+        v-if="expanded"
+        type="button"
+        class="reminder-action"
+        data-testid="rule-edit"
+        :aria-label="`Edit rule: ${name}`"
+        @click="emit('open-rule')"
+      >
+        Edit rule
+      </button>
+      <button
+        v-if="canMarkPaid"
+        type="button"
+        class="reminder-action"
+        data-testid="rule-settle"
+        :disabled="!canSettle"
+        :aria-label="`Mark as paid without an entry: ${name}, due ${formatDay(rule.cycle_date)}`"
+        @click="emit('settle')"
+      >
+        Mark as paid
+      </button>
+      <button
+        v-if="canUndo"
+        type="button"
+        class="reminder-action"
+        data-testid="rule-unsettle"
+        :disabled="!canSettle"
+        :aria-label="`Undo marked as paid: ${name}, due ${formatDay(rule.cycle_date)}`"
+        @click="emit('unsettle')"
+      >
+        Undo
+      </button>
+    </div>
   </div>
 </template>
 
@@ -112,11 +140,17 @@ const canUndo = computed(() => isPayment.value && props.rule.status === "settled
   border-left-color: var(--warning);
 }
 
-.reminder-open {
+.reminder-top {
   display: flex;
+  align-items: stretch;
+}
+
+.reminder-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 12px;
-  width: 100%;
   min-height: 44px;
   padding: 0.6rem 0.85rem;
   background: none;
@@ -177,14 +211,30 @@ const canUndo = computed(() => isPayment.value && props.rule.status === "settled
   color: var(--muted);
 }
 
-.reminder-icon {
+.reminder-chevron {
   flex-shrink: 0;
-  color: var(--recurring);
+  color: var(--muted-2);
+  transition: transform 0.15s ease;
+}
+
+.is-expanded .reminder-chevron {
+  transform: rotate(180deg);
+}
+
+.reminder-panel {
+  padding-bottom: 0.25rem;
+}
+
+.reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  padding: 0 0.85rem;
 }
 
 .reminder-action {
   min-height: 44px;
-  padding: 0 0.85rem;
+  padding: 0;
   background: none;
   border: none;
   color: var(--recurring);
@@ -196,14 +246,5 @@ const canUndo = computed(() => isPayment.value && props.rule.status === "settled
 .reminder-action:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 </style>

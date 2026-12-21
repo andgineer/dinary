@@ -372,7 +372,7 @@ describe("recurring store: hidden products", () => {
 
 describe("recurring store: unusable data", () => {
   it("ignores a cache it cannot show and fetches again", async () => {
-    localStorage.setItem("dinary:recurring:v1", JSON.stringify({ version: "old" }));
+    localStorage.setItem("dinary:recurring:v2", JSON.stringify({ version: "old" }));
     localStorage.setItem("dinary:recurring:fetchedAt", String(Date.now()));
     const fetch = mockScreen();
     const store = useRecurringStore();

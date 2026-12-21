@@ -209,7 +209,8 @@ describe("RecurringView: a missed payment marked as paid", () => {
     window.dispatchEvent(new Event("offline"));
     await flushPromises();
     expect(find("rule-settle").attributes("disabled")).toBeDefined();
-    expect(find("supply-hide").attributes("disabled")).toBeDefined();
+    await find("supply-toggle").trigger("click");
+    expect(find("suggestion-hide").attributes("disabled")).toBeDefined();
   });
 });
 
@@ -221,7 +222,8 @@ describe("RecurringView: hidden products", () => {
     const show = vi.spyOn(api, "showProduct").mockResolvedValue(null);
     await openView({ next_shopping: [makeSupply({ label: "bag" })] });
     api.fetchRecurring.mockResolvedValue(makeScreen({ hidden: [bag] }));
-    await find("supply-hide").trigger("click");
+    await find("supply-toggle").trigger("click");
+    await find("suggestion-hide").trigger("click");
     await flushPromises();
     expect(hide).toHaveBeenCalledWith("interval-52");
     expect(find("next-shopping").exists()).toBe(false);
@@ -240,7 +242,7 @@ describe("RecurringView: hidden products", () => {
     await openView({ payments: [makePayment()] });
     api.fetchRecurring.mockResolvedValue(makeScreen({ hidden: [bag] }));
     await wrapper.find(".payment-toggle").trigger("click");
-    await find("expectation-hide").trigger("click");
+    await find("suggestion-hide").trigger("click");
     await flushPromises();
     expect(hide).toHaveBeenCalledWith("calendar-5");
     expect(find("payments").exists()).toBe(false);
@@ -249,7 +251,8 @@ describe("RecurringView: hidden products", () => {
   it("keeps the product when hiding fails", async () => {
     vi.spyOn(api, "hideProduct").mockRejectedValue(httpError(500));
     await openView({ next_shopping: [makeSupply()] });
-    await find("supply-hide").trigger("click");
+    await find("supply-toggle").trigger("click");
+    await find("suggestion-hide").trigger("click");
     await flushPromises();
     expect(find("supply-row").exists()).toBe(true);
   });
@@ -261,7 +264,7 @@ describe("RecurringView: rules", () => {
     const second = makeExpectation({ suggestion_id: "calendar-9", label: "second" });
     await openView({ payments: [makePayment({ expectations: [makeExpectation(), second] })] });
     await wrapper.find(".payment-toggle").trigger("click");
-    await wrapper.findAll('[data-testid="expectation-action"]')[1].trigger("click");
+    await wrapper.findAll('[data-testid="suggestion-create"]')[1].trigger("click");
     await flushPromises();
     expect(prefill).toHaveBeenCalledWith({ suggestion_id: "calendar-9" });
     expect(find("rule-sheet").text()).toContain("NEW REMINDER");
@@ -270,10 +273,27 @@ describe("RecurringView: rules", () => {
   it("opens the user's own rule for editing", async () => {
     const prefill = vi.spyOn(api, "fetchPrefill");
     await openView({ rules: [makeRule()] });
-    await find("rule-open").trigger("click");
+    await find("rule-pencil").trigger("click");
     await flushPromises();
     expect(find("rule-sheet").text()).toContain("EDIT REMINDER");
     expect(prefill).not.toHaveBeenCalled();
+  });
+
+  it("unfolds one item at a time across sections, and the pencil unfolds nothing", async () => {
+    vi.spyOn(api, "fetchPrefill").mockResolvedValue(makePrefill());
+    await openView({ rules: [makePaymentRule()], next_shopping: [makeSupply()] });
+    await find("rule-toggle").trigger("click");
+    expect(find("my-rules").find('[data-testid="history"]').exists()).toBe(true);
+    expect(find("rule-sheet").exists()).toBe(false);
+    await find("supply-toggle").trigger("click");
+    expect(find("my-rules").find('[data-testid="history"]').exists()).toBe(false);
+    expect(find("next-shopping").find('[data-testid="history"]').exists()).toBe(true);
+    await find("supply-toggle").trigger("click");
+    await find("next-shopping").find('[data-testid="rule-pencil"]').trigger("click");
+    await flushPromises();
+    expect(find("history").exists()).toBe(false);
+    expect(api.fetchPrefill).toHaveBeenCalledWith({ suggestion_id: "interval-52" });
+    expect(find("rule-sheet").text()).toContain("NEW REMINDER");
   });
 
   it("lists every rule at the top, the most urgent first and paused ones last", async () => {
@@ -300,7 +320,7 @@ describe("RecurringView: rules", () => {
 
   it("resumes a paused rule from its sheet", async () => {
     await openView({ rules: [makeRule({ paused: true, status: "paused" })] });
-    await find("rule-open").trigger("click");
+    await find("rule-pencil").trigger("click");
     await flushPromises();
     expect(find("rule-pause").text()).toBe("Resume reminder");
     expect(find("rule-delete").exists()).toBe(true);

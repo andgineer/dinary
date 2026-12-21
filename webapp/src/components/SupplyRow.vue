@@ -1,57 +1,70 @@
 <script setup>
-import { EyeOff, Repeat } from "@lucide/vue";
+import { ChevronDown } from "@lucide/vue";
 import { capitalize, formatLast } from "../composables/recurringFormat.js";
+import BreakdownPanel from "./BreakdownPanel.vue";
+import RuleButton from "./RuleButton.vue";
+import SuggestionDetails from "./SuggestionDetails.vue";
 
 defineProps({
-  label: { type: String, required: true },
-  last: { type: Object, default: null },
+  item: { type: Object, required: true },
+  expanded: { type: Boolean, default: false },
   // Hiding needs the server.
   canHide: { type: Boolean, default: true },
 });
-const emit = defineEmits(["open", "hide"]);
+const emit = defineEmits(["toggle", "open-rule", "hide"]);
 </script>
 
 <template>
-  <div class="supply-row" data-testid="supply-row">
-    <button type="button" class="supply-open" data-testid="supply-open" @click="emit('open')">
-      <span class="supply-main">
-        <span class="supply-name">{{ capitalize(label) }}</span>
-        <span class="supply-last" :class="{ 'is-num': last }">{{ formatLast(last) }}</span>
-      </span>
-      <Repeat class="supply-icon" :size="15" aria-hidden="true" />
-      <span class="visually-hidden">Make this a rule</span>
-    </button>
-    <button
-      type="button"
-      class="supply-hide"
-      data-testid="supply-hide"
-      title="Never show"
-      :aria-label="`Never show: ${capitalize(label)}`"
-      :disabled="!canHide"
-      @click="emit('hide')"
-    >
-      <EyeOff :size="15" aria-hidden="true" />
-    </button>
+  <div class="supply-row" :class="{ 'is-expanded': expanded }" data-testid="supply-row">
+    <div class="supply-top">
+      <button
+        type="button"
+        class="supply-toggle"
+        data-testid="supply-toggle"
+        :aria-expanded="expanded ? 'true' : 'false'"
+        :aria-controls="`supply-detail-${item.suggestion_id}`"
+        @click="emit('toggle')"
+      >
+        <span class="supply-main">
+          <span class="supply-name">{{ capitalize(item.label) }}</span>
+          <span class="supply-last" :class="{ 'is-num': item.last }">{{ formatLast(item.last) }}</span>
+        </span>
+        <ChevronDown class="supply-chevron" :size="16" aria-hidden="true" />
+      </button>
+      <RuleButton :label="`Create rule: ${capitalize(item.label)}`" @open="emit('open-rule')" />
+    </div>
+    <BreakdownPanel v-if="expanded" :id="`supply-detail-${item.suggestion_id}`" state="ready">
+      <SuggestionDetails
+        :label="item.label"
+        :history="item.history"
+        :can-hide="canHide"
+        @create="emit('open-rule')"
+        @hide="emit('hide')"
+      />
+    </BreakdownPanel>
   </div>
 </template>
 
 <style scoped>
 .supply-row {
-  display: flex;
-  align-items: stretch;
   background: var(--field);
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-.supply-open {
+.supply-top {
+  display: flex;
+  align-items: stretch;
+}
+
+.supply-toggle {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 12px;
   min-width: 0;
   min-height: 44px;
-  padding: 0.55rem 0 0.55rem 0.85rem;
+  padding: 0.55rem 0.85rem;
   background: none;
   border: none;
   color: inherit;
@@ -86,35 +99,13 @@ const emit = defineEmits(["open", "hide"]);
   font-family: var(--font-num);
 }
 
-.supply-icon {
+.supply-chevron {
   flex-shrink: 0;
-  color: var(--recurring);
+  color: var(--muted-2);
+  transition: transform 0.15s ease;
 }
 
-.supply-hide {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.supply-hide:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.is-expanded .supply-chevron {
+  transform: rotate(180deg);
 }
 </style>

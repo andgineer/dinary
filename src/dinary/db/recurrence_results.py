@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 #: Raise when the prepared payload changes shape, so an older one is rebuilt instead of served.
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 @dataclass(frozen=True)

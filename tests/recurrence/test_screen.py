@@ -445,6 +445,55 @@ def test_a_quarterly_payment_made_on_time_leaves_the_next_one_to_be_early():
     assert (state["status"], state["cycle_date"]) == ("recorded", "2026-09-08")
 
 
+def history_days(item):
+    return [entry["date"] for entry in item["history"]]
+
+
+def test_a_rule_shows_its_payments_newest_first_with_the_late_ones():
+    days = ("2026-10-08", "2026-11-19", "2026-12-08")
+    entries = [*(spend(day) for day in days), spend("2026-12-09", 900)]
+    state = screen(*entries, rules=[internet_rule(entries[:1])])["rule_states"]["1"]
+    assert history_days(state) == list(reversed(days))
+    assert state["history"][0]["totals"] == [{"amount": 100.0, "currency": "RSD"}]
+
+
+def test_a_pattern_too_weak_to_show_takes_nothing_from_the_history_of_a_rule():
+    # The payments of October 1 and November 26 also look like one made around the 28th.
+    days = ("2026-05-21", "2026-08-15", "2026-10-01", "2026-10-15", "2026-11-26")
+    amounts = (550, 400, 550, 550, 550)
+    entries = [spend(day, amount) for day, amount in zip(days, amounts, strict=True)]
+    entries.append(spend("2026-06-28", 800))
+    rule = internet_rule(
+        entries,
+        schedule=Schedule(RuleKind.CALENDAR, day=15),
+        start=date(2026, 11, 15),
+        match=MatchRange("RSD", Decimal(367), Decimal(825)),
+        amount=Decimal(550),
+    )
+    state = screen(*entries, rules=[rule], today=date(2026, 12, 21))["rule_states"]["1"]
+    assert (state["status"], state["last"]["date"]) == ("missing", "2026-11-26")
+    assert history_days(state) == sorted([*days, "2026-06-28"], reverse=True)
+
+
+def test_a_history_holds_the_latest_twelve():
+    entries = every("2026-11-01", [3] * 14)
+    state = screen(*entries, rules=[interval_rule(entries)])["rule_states"]["2"]
+    assert history_days(state) == [entry.day.isoformat() for entry in reversed(entries[-12:])]
+
+
+def test_every_suggestion_shows_its_own_history():
+    fibre, phone = monthly(8, range(7, 13)), monthly(3, range(7, 13), 900)
+    milk = every("2026-11-01", [3] * 14)
+    result = screen(*fibre, *phone, *milk, hints=None)
+    (row,) = result["payments"]
+    for expectation in row["expectations"]:
+        paid = {item["totals"][0]["amount"] for item in expectation["history"]}
+        assert (len(expectation["history"]), paid) == (6, {expectation["amount"]})
+    supplies = result["next_shopping"] + result["also_consider"] + result["discover_more"]
+    assert supplies
+    assert all(item["history"][0] == item["last"] for item in supplies)
+
+
 def test_an_early_payment_satisfies_a_learned_payment():
     entries = [
         *monthly(20, range(7, 12), 3600, category="internet"),

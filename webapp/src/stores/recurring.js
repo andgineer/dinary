@@ -19,10 +19,10 @@ const LISTS = [
 const SUGGESTIONS = LISTS.filter((list) => list !== "rules" && list !== "hidden");
 
 /** Give one cycle of a payment rule a new status, also when the server is still working it out. */
-function withCycleStatus(screen, { ruleId, dueDate, status, last }) {
+function withCycleStatus(screen, { ruleId, dueDate, status, last, history }) {
   const rules = screen.rules.map((rule) => {
     if (rule.id !== ruleId || rule.paused) return rule;
-    if (rule.status === null) return { ...rule, status, cycle_date: dueDate, last };
+    if (rule.status === null) return { ...rule, status, cycle_date: dueDate, last, history };
     return rule.cycle_date === dueDate ? { ...rule, status } : rule;
   });
   return { ...screen, rules };
@@ -48,7 +48,7 @@ export const useRecurringStore = defineStore("recurring", () => {
   const cache = useStaleCache({
     dirtyKey: "dinary:recurring:dirty",
     fetchedKey: "dinary:recurring:fetchedAt",
-    dataKey: "dinary:recurring:v1",
+    dataKey: "dinary:recurring:v2",
   });
   const { dirtyFlag, lastFetchedAt } = cache;
   const cached = cache.readCache();
@@ -165,10 +165,10 @@ export const useRecurringStore = defineStore("recurring", () => {
   const resumeRule = (id) => changeRule(id, () => api.resumeRule(id));
 
   async function changeCycle(ruleId, dueDate, request, status) {
-    const last = rules.value.find((rule) => rule.id === ruleId)?.last ?? null;
+    const { last = null, history = null } = rules.value.find((rule) => rule.id === ruleId) ?? {};
     const changed = await changeRule(ruleId, () => request(ruleId, dueDate));
     markGeneration += 1;
-    const mark = { ruleId, dueDate, status, last, generation: markGeneration };
+    const mark = { ruleId, dueDate, status, last, history, generation: markGeneration };
     cycleMarks.set(`${ruleId}|${dueDate}`, mark);
     if (screen.value) setScreen(withCycleStatus(screen.value, mark));
     return changed;

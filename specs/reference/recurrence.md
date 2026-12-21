@@ -167,6 +167,14 @@ flag outside the screen: a learned payment, a due supply, a payment that is only
 and one that needs a review do not raise it. The flag clears when the matching entry is recorded, when the
 cycle is marked as paid, or when the reminder is paused or deleted.
 
+## History
+
+Every rule and every suggestion carries its own history: the latest **twelve** payments, or
+purchase days for a supply, newest first. A payment's history also holds entries that fit
+its amounts but were made outside the date window, such as rent paid late, and leaves out
+the entries of other payments for the same product. The history is part of the prepared
+result, so it is available offline.
+
 ## Hidden products
 
 The user can hide any suggestion. Its product is then never suggested again, as a payment

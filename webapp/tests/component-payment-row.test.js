@@ -29,6 +29,7 @@ const missing = (overrides) =>
     due_date: "2026-12-02",
     amount: 700,
     last: { date: "2026-11-02", totals: rsd(700) },
+    history: [{ date: "2026-11-02", totals: rsd(700) }],
     entry: null,
     ...overrides,
   });
@@ -107,8 +108,7 @@ describe("PaymentRow: expanded", () => {
   it("says the date and amount of a plain recorded payment once in the whole card", () => {
     const wrapper = mountRow({}, { expanded: true });
     const text = plainText(wrapper);
-    expect(text.match(/Dec 8/g)).toHaveLength(1);
-    expect(text).toBe("Internet Paid Dec 8 · 3,600 RSD Make this a rule Never show November 1 payment · 3,600 RSD");
+    expect(text).toBe("Internet Paid Dec 8 · 3,600 RSD History Dec 8 3,600 RSD Nov 8 3,500 RSD Create rule Never show November 1 payment · 3,600 RSD");
     expect(wrapper.find('[data-testid="detail-entries"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="detail-matched"]').exists()).toBe(false);
   });
@@ -116,13 +116,13 @@ describe("PaymentRow: expanded", () => {
   it("names a plain payment only when the title does not", () => {
     const own = makeExpectation({ label: "home fiber" });
     const named = mountRow({ title: "Internet", expectations: [own] }, { expanded: true });
-    expect(plainText(named.find('[data-testid="detail-recorded-short"]'))).toBe("Home fiber Make this a rule Never show");
+    expect(plainText(named.find('[data-testid="detail-recorded-short"]'))).toBe("Home fiber History Dec 8 3,600 RSD Nov 8 3,500 RSD Create rule Never show");
     const same = mountRow({ expectations: [{ ...own, label: "internet" }] }, { expanded: true });
     expect(plainText(same.find('[data-testid="detail-recorded-short"]'))).toBe(
-      "Make this a rule Never show",
+      "History Dec 8 3,600 RSD Nov 8 3,500 RSD Create rule Never show",
     );
-    expect(same.find('[data-testid="expectation-action"]').attributes("aria-label")).toBe(
-      "Make this a rule: Internet",
+    expect(same.find('[data-testid="suggestion-create"]').attributes("aria-label")).toBe(
+      "Create rule: Internet",
     );
   });
 
@@ -136,13 +136,12 @@ describe("PaymentRow: expanded", () => {
       { expanded: true },
     );
     expect(plainText(wrapper.find('[data-testid="detail-matched"]'))).toBe(
-      "Paid Dec 8 3,600 RSD Make this a rule Never show",
+      "Paid Dec 8 3,600 RSD History Dec 8 3,600 RSD Nov 8 3,500 RSD Create rule Never show",
     );
     expect(plainText(wrapper.find('[data-testid="detail-entries"]'))).toBe(
       "Other entries this month Dec 12 Sim card 450 RSD",
     );
     const panel = plainText(wrapper.find(".breakdown-panel"));
-    expect(panel.match(/Dec 8/g)).toHaveLength(1);
     expect(panel.match(/Dec 12/g)).toHaveLength(1);
   });
 
@@ -235,7 +234,7 @@ describe("PaymentRow: expanded", () => {
     );
     expect(plainText(wrapper)).toBe(
       "Electricity No entry this month Last paid Nov 2 · 700 RSD Expected Dec 2 700 RSD" +
-        " Make this a rule Never show November 1 payment · 3,600 RSD",
+        " History Nov 2 700 RSD Create rule Never show November 1 payment · 3,600 RSD",
     );
   });
 
@@ -252,10 +251,10 @@ describe("PaymentRow: expanded", () => {
 
   it("lets the user pick one pattern of a group", async () => {
     const wrapper = mountRow({ expectations: [missing(), makeExpectation()] }, { expanded: true });
-    const actions = wrapper.findAll('[data-testid="expectation-action"]');
+    const actions = wrapper.findAll('[data-testid="suggestion-create"]');
     expect(actions.map((action) => action.attributes("aria-label"))).toEqual([
-      "Make this a rule: Internet",
-      "Make this a rule: Mobile",
+      "Create rule: Internet",
+      "Create rule: Mobile",
     ]);
     await actions[0].trigger("click");
     expect(wrapper.emitted("open-rule")).toEqual([[makeExpectation()]]);
@@ -263,7 +262,7 @@ describe("PaymentRow: expanded", () => {
 
   it("offers never to show one pattern again", async () => {
     const wrapper = mountRow({ expectations: [missing()] }, { expanded: true });
-    const hide = wrapper.find('[data-testid="expectation-hide"]');
+    const hide = wrapper.find('[data-testid="suggestion-hide"]');
     expect(hide.attributes("aria-label")).toBe("Never show: Mobile");
     await hide.trigger("click");
     expect(wrapper.emitted("hide")).toEqual([[missing()]]);
@@ -271,13 +270,24 @@ describe("PaymentRow: expanded", () => {
     expect(hide.attributes("disabled")).toBeDefined();
   });
 
-  it("says there are no entries without claiming a last record", () => {
+  it("shows the history of each payment", () => {
     const wrapper = mountRow(
-      { expectations: [missing({ last: null }), missing({ suggestion_id: "calendar-13" })] },
+      { expectations: [missing({ history: [] }), missing({ suggestion_id: "calendar-13" })] },
       { expanded: true },
     );
-    const lines = wrapper.findAll('[data-testid="expectation-last"]').map((line) => plainText(line));
-    expect(lines).toEqual(["No entries", "Last paid Nov 2 · 700 RSD"]);
+    const lists = wrapper.findAll('[data-testid="history"]').map((list) => plainText(list));
+    expect(lists).toEqual(["History No entries", "History Nov 2 700 RSD"]);
+  });
+
+  it("starts a rule straight from the pencil when the row holds one payment", async () => {
+    const wrapper = mountRow();
+    const pencil = wrapper.find('[data-testid="rule-pencil"]');
+    expect(pencil.attributes("aria-label")).toBe("Create rule: Internet");
+    await pencil.trigger("click");
+    expect(wrapper.emitted("open-rule")).toEqual([[makeExpectation()]]);
+    expect(wrapper.emitted("toggle")).toBeUndefined();
+    const several = mountRow({ expectations: [missing(), makeExpectation()] });
+    expect(several.find('[data-testid="rule-pencil"]').exists()).toBe(false);
   });
 
   it("toggles from its header", async () => {

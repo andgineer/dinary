@@ -43,6 +43,7 @@ export function makeRule(overrides = {}) {
     cycle_date: null,
     next_date: "2026-12-15",
     last: { date: "2026-12-05", totals: rsd(900) },
+    history: [{ date: "2026-12-05", totals: rsd(900) }],
     candidates: [],
     ...overrides,
   };
@@ -61,6 +62,10 @@ export function makePaymentRule(overrides = {}) {
     cycle_date: "2026-12-08",
     next_date: "2026-12-08",
     last: { date: "2026-11-08", totals: rsd(3600) },
+    history: [
+      { date: "2026-11-08", totals: rsd(3600) },
+      { date: "2026-10-09", totals: rsd(3500) },
+    ],
     ...overrides,
   });
 }
@@ -74,6 +79,10 @@ export function makeExpectation(overrides = {}) {
     amount: 3600,
     currency: "RSD",
     last: { date: "2026-12-08", totals: rsd(3600) },
+    history: [
+      { date: "2026-12-08", totals: rsd(3600) },
+      { date: "2026-11-08", totals: rsd(3500) },
+    ],
     entry: { expense_id: 5, date: "2026-12-08", label: null, amount: 3600, currency: "RSD" },
     candidates: [],
     ...overrides,
@@ -104,6 +113,7 @@ export function makeSupply(overrides = {}) {
     kind: "supply",
     label: "milk",
     last: { date: "2026-12-14", totals: rsd(180) },
+    history: [{ date: "2026-12-14", totals: rsd(180) }],
     category_id: 1,
     category_name: "Groceries",
     ...overrides,
