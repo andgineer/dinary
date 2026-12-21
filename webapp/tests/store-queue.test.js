@@ -178,3 +178,11 @@ describe("queue store: isDisconnectError", () => {
     expect(isDisconnectError(err)).toBe(false);
   });
 });
+
+describe("queue store: enqueue result", () => {
+  it("returns the client_expense_id it stored", async () => {
+    const store = useQueueStore();
+    const id = await store.enqueue({ amount: 1, currency: "RSD", date: "2026-01-01" });
+    expect(store.items[0].client_expense_id).toBe(id);
+  });
+});

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import allure
 
+from dinary.background.recurrence.signal import refresh_signal
 from dinary.db import storage
 
 from _api_helpers import _mock_get_rate, db  # noqa: F401  (autouse + helper)
@@ -202,12 +203,15 @@ class TestReceiptQueue:
 @allure.story("Manual receipt resolution")
 class TestResolveReceipt:
     @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
-    def test_resolve_creates_expense(self, _mock_rate, client, db):  # noqa: ARG002
+    def test_resolve_creates_expense(self, _mock_rate, client, db, monkeypatch):  # noqa: ARG002
+        refreshes = []
+        monkeypatch.setattr(refresh_signal, "request", lambda: refreshes.append(1))
         rid = _insert_receipt()
         _insert_job(rid, status="poisoned", retry_count=4, last_error="boom")
 
         resp = client.post(f"/api/receipts/{rid}/resolve", json={"category_id": 1})
         assert resp.status_code == 204, resp.text
+        assert refreshes == [1]
 
         con = storage.get_connection()
         try:

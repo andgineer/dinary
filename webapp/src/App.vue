@@ -7,6 +7,7 @@ import HeaderSegmented from "./components/HeaderSegmented.vue";
 import AddView from "./views/AddView.vue";
 import IncomeView from "./views/IncomeView.vue";
 import ReviewView from "./views/ReviewView.vue";
+import RecurringView from "./views/RecurringView.vue";
 import AnalyticsView from "./views/AnalyticsView.vue";
 import LLMView from "./views/LLMView.vue";
 import OnboardingTemplate from "./views/OnboardingTemplate.vue";
@@ -14,12 +15,14 @@ import { useQueueStore } from "./stores/queue.js";
 import { useReceiptQueueStore } from "./stores/receiptQueue.js";
 import { useToastStore } from "./stores/toast.js";
 import { useReviewStore } from "./stores/review.js";
+import { useRecurringStore } from "./stores/recurring.js";
 import { useCatalogStore } from "./stores/catalog.js";
 import { flushQueue } from "./composables/flushQueue.js";
 import { flushReceiptQueue } from "./composables/flushReceiptQueue.js";
 import { useOnline } from "./composables/useOnline.js";
 import { useKeyboardVisible } from "./composables/useKeyboardVisible.js";
 import { RECONNECT_DELAY_MS } from "./composables/reconnect.js";
+import { useRecurringRefresh } from "./composables/useRecurringRefresh.js";
 
 const APP_VERSION =
   typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev";
@@ -30,11 +33,14 @@ const queue = useQueueStore();
 const receiptQueue = useReceiptQueueStore();
 const toast = useToastStore();
 const reviewStore = useReviewStore();
+const recurringStore = useRecurringStore();
+// Keeps the Recurring tab's badge right without opening the screen.
+useRecurringRefresh();
 const catalogStore = useCatalogStore();
 
 const { isOnline } = useOnline();
 const { keyboardBottom } = useKeyboardVisible();
-const tab = ref("add"); // 'add' | 'review' | 'analytics' | 'income' | 'llm'
+const tab = ref("add"); // 'add' | 'review' | 'recurring' | 'analytics' | 'income' | 'llm'
 
 const offlineMessage = computed(() => {
   if (tab.value === "add") return "Offline — expenses will be queued";
@@ -140,6 +146,7 @@ onBeforeUnmount(() => {
         <HeaderSegmented
           v-model:tab="tab"
           :show-badge="showReviewBadge"
+          :show-recurring-badge="recurringStore.hasMissedPayment"
         />
       </div>
       <button
@@ -180,6 +187,7 @@ onBeforeUnmount(() => {
     <main class="app-main" :style="{ '--kb-inset': keyboardBottom + 'px' }">
       <AddView v-if="tab === 'add'" />
       <ReviewView v-else-if="tab === 'review'" />
+      <RecurringView v-else-if="tab === 'recurring'" />
       <AnalyticsView v-else-if="tab === 'analytics'" />
       <IncomeView v-else-if="tab === 'income'" />
       <LLMView v-else-if="tab === 'llm'" />
@@ -255,6 +263,13 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   margin-left: 0.35rem;
   cursor: pointer;
+}
+
+/* Six tabs leave no room for the version, which the queue window also shows. */
+@media (max-width: 439px) {
+  .header-version {
+    display: none;
+  }
 }
 
 .queue-strip {

@@ -24,6 +24,9 @@ Google Sheets export and AI-assisted analysis.
 * **Explore spending your way.** Combine categories, trip or event context, and
   tags. Keep original currencies alongside converted totals, export to Sheets,
   or ask questions in the local analytics dashboard.
+* **Keep track of what repeats.** See which regular payments are recorded this
+  month, which one would usually be recorded by now, and what you may need on the
+  next shopping trip. Turn any expense into a reminder with one tap.
 
 [Install it](https://andgineer.github.io/dinary/#quick-start) by hand, or let Claude or ChatGPT do it for you.
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import * as catalogApi from "../src/api/catalog.js";
+import { useRecurringStore } from "../src/stores/recurring.js";
 import { useAnalyticsStore } from "../src/stores/analytics.js";
 
 beforeEach(async () => {
@@ -290,7 +291,7 @@ describe("catalog store: catalog mutations mark analytics dirty", () => {
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
   });
 
-  it("applyTemplate marks analytics dirty", async () => {
+  it("applyTemplate marks analytics and recurring dirty", async () => {
     vi.spyOn(catalogApi, "applyTemplate").mockResolvedValue({
       active_template: "family",
       catalog_version: 5,
@@ -304,6 +305,7 @@ describe("catalog store: catalog mutations mark analytics dirty", () => {
     store.replaceSnapshot(SAMPLE);
     await store.applyTemplate("family", "ru");
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
+    expect(useRecurringStore().dirtyFlag).toBe(true);
   });
 
   it("moveCategory marks analytics dirty", async () => {
@@ -325,12 +327,13 @@ describe("catalog store: catalog mutations mark analytics dirty", () => {
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
   });
 
-  it("renameCategory marks analytics dirty", async () => {
+  it("renameCategory marks analytics and recurring dirty", async () => {
     vi.spyOn(catalogApi, "renameCategory").mockResolvedValue({ catalog_version: 6 });
     const store = useCatalogStore();
     store.replaceSnapshot(SAMPLE);
     await store.renameCategory("cafe", "coffee");
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
+    expect(useRecurringStore().dirtyFlag).toBe(true);
   });
 
   it.each([

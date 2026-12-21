@@ -1,5 +1,6 @@
 - `api/` — FastAPI routers and controllers
-- `background/` — async background tasks (classification, rate prefetch, sheet logging)
+- `background/` — async background tasks (classification, rate prefetch, recurrence, sheet logging)
+- `recurrence/` — detection of recurring payments and supplies; pure functions without I/O
 - `db/` — SQLite repository layer, migrations, and DB access for business objects
 - `adapters/` — external service clients (Google Sheets, LLM, exchange rate banks)
 - `sheets/` — Google Sheets domain objects shared across api/ and background/

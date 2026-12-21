@@ -9,6 +9,7 @@ import { useAnalyticsStore } from "../stores/analytics.js";
 import { useReceiptQueueStore } from "../stores/receiptQueue.js";
 import { useToastStore } from "../stores/toast.js";
 import { useLlmStore } from "../stores/llm.js";
+import { useRecurringStore } from "../stores/recurring.js";
 import { useReviewStore } from "../stores/review.js";
 import { parseReceiptUrl } from "./receipt.js";
 import { reportNetworkFailure, reportNetworkSuccess } from "./swHealth.js";
@@ -39,6 +40,7 @@ export async function flushReceiptQueue() {
           useLlmStore().markDirty();
           useReviewStore().markDirty();
           useAnalyticsStore().markDirty();
+          useRecurringStore().markDirty();
           toast.show(`Receipt saved${amountLabel}`, "success");
         }
       } catch (err) {

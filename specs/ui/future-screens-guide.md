@@ -53,7 +53,7 @@ Active/inactive, on/off, published/draft, enabled/disabled — use the state-div
 | Save / Submit | 💾 | `Save` |
 | Search / Filter | 🔍 | `Search` |
 | Schedule / Date | 📅 | `Calendar` |
-| Power / Toggle | ⏻ | `Power` |
+| Power / Toggle, pause or resume a reminder | ⏻ | `Power` |
 | Test / Run | ⚡ | `Zap` |
 | Refresh / Reload | ⟳ | `RefreshCw` |
 | Delete | 🗑 | `Trash2` |
@@ -63,6 +63,7 @@ Active/inactive, on/off, published/draft, enabled/disabled — use the state-div
 | Warn / Danger | ⚠ | `AlertTriangle` |
 | Income / Trend | 📈 | `TrendingUp` |
 | Receipt | 🧾 | `Receipt` |
+| Recurring / Make recurring | ↻ | `Repeat` |
 
 If you need a verb the table doesn't cover, add the icon here in the same PR. Don't introduce a synonym.
 

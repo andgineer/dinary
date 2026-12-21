@@ -56,6 +56,16 @@ describe("apiRequest error handling", () => {
       });
   });
 
+  it("reads the message of an object detail and keeps the object", async () => {
+    const detail = { message: "This expense already has a reminder", rule_id: 1 };
+    mockFetch(409, { detail });
+    await expect(apiRequest("/api/recurring/rules", { method: "POST", body: {} })).rejects.toMatchObject({
+      message: "This expense already has a reminder",
+      status: 409,
+      detail,
+    });
+  });
+
   it("falls back to HTTP status when detail array has no msg", async () => {
     mockFetch(422, { detail: [{}] });
     await expect(apiRequest("/api/foo")).rejects.toMatchObject({

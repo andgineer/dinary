@@ -51,6 +51,7 @@ These are alpha-on-white, so they tint with the underlying surface. Never use a 
 | `--income` | `#22c55e` | **Income view's primary color** — alias for `--success` in nav context (Income tab fill) | Generic success states — use `--success` there |
 | `--stat` | `#818cf8` | **Analytics view's primary color** (Analytics tab fill, open-event accent, hero card gradient) | Anything outside the analytics context |
 | `--llm` | `#22d3ee` | **LLM view's primary color** (LLM tab fill) | Anything outside the LLM context |
+| `--recurring` | `#a3e635` | **Recurring view's primary color** (lime: Recurring tab fill, the Recurring eyebrow, the rule-sheet Save and the reminder actions). Lime is too light for white, so a lime fill carries dark `--recurring-ink` (`#1a1a2e`) text and icons | Anything outside the recurring context |
 | `--up` | `#f87171` | Trend direction: spending increased (caution red) | General error states — use `--error` there |
 | `--down` | `#34d399` | Trend direction: spending decreased (good green) | General success states — use `--success` there |
 
@@ -65,6 +66,7 @@ Every top-level view picks **one** primary color and uses it for its main commit
 | **Review** | `--review` (sky-blue) + `--success` (approve chip) | Review tab fill, edit-sheet Save, Confirm-all button (green) |
 | **Analytics** | `--stat` (indigo) | Analytics tab fill, open-event left-border + dot + OPEN pill, hero card gradient |
 | **LLM** | `--llm` (cyan) | LLM tab fill |
+| **Recurring** | `--recurring` (lime) | Recurring tab fill, Recurring eyebrow, rule-sheet Save, reminder actions |
 
 **Never invent a hue** beyond what's listed. Each new view must pick one of the existing per-context tokens. The only other palette is the currency colors below.
 

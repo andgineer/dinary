@@ -17,6 +17,9 @@ Montenegro), analyze spending with AI.
   phone, even offline.
 - **Explore spending your way**: categories, trips, tags and currencies, with an AI
   analyst on your computer.
+- **Keep track of what repeats**: the **Recurring** screen (the ↻ tab) shows which regular payments
+  are recorded this month, which one would usually be recorded by now, and what you
+  may need on your next shopping trip. Turn any expense into a reminder with one tap.
 
 [Everything it does](#what-it-does)
 
@@ -59,6 +62,9 @@ Dinary server is a FastAPI backend that:
 - Parses Serbian fiscal receipt QR codes (total + date)
 - Serves a mobile PWA for quick expense entry in dinars
 - Provides an offline-capable queue for entries without connectivity
+- Learns recurring payments and supplies from your history and keeps the reminders
+  you confirm. Only receipt item names and category names are sent to the free LLM
+  pool for this
 
 <table>
 <tr>

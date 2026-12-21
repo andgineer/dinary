@@ -1,16 +1,19 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Receipt, Trash2 } from "@lucide/vue";
+import { Receipt, Repeat, Trash2 } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 import { useCurrencyStore } from "../stores/currency.js";
+import { useCommentsStore } from "../stores/comments.js";
 import { useExpenseDeleteFlow } from "../composables/useExpenseDeleteFlow.js";
 import BaseSheet from "./BaseSheet.vue";
 import CategorySheet from "./CategorySheet.vue";
+import CommentField from "./CommentField.vue";
 import ConfirmDeleteSheet from "./ConfirmDeleteSheet.vue";
 import CurrencyAmountRow from "./CurrencyAmountRow.vue";
 import ReceiptCascadeCard from "./ReceiptCascadeCard.vue";
+import RuleSheet from "./RuleSheet.vue";
 import ScopeSelector from "./ScopeSelector.vue";
 
 const props = defineProps({
@@ -25,6 +28,7 @@ const catalog = useCatalogStore();
 const reviewStore = useReviewStore();
 const toast = useToastStore();
 const currencyStore = useCurrencyStore();
+const commentsStore = useCommentsStore();
 
 const selectedCategoryId = ref(null);
 const categorySelected = ref(false);
@@ -33,6 +37,7 @@ const selectedEventId = ref(null);
 const scope = ref("single");
 const updateRule = ref(false);
 const categorySheetOpen = ref(false);
+const ruleSheetOpen = ref(false);
 const submitting = ref(false);
 const amount = ref("");
 const selectedCurrency = ref("");
@@ -77,6 +82,7 @@ watch(
   (isOpen) => {
     if (!isOpen) {
       categorySheetOpen.value = false;
+      ruleSheetOpen.value = false;
       resetDeleteState();
       return;
     }
@@ -119,6 +125,7 @@ const showScope = computed(
     props.expense?.receipt_id != null &&
     props.expense?.review_kind !== "expense_correction",
 );
+const ruleSource = computed(() => ({ query: { expense_id: props.expense?.id } }));
 const showUpdateRule = computed(
   () => props.expense?.receipt_id != null && props.expense?.has_rule === true,
 );
@@ -191,6 +198,7 @@ async function save() {
       const changedDate = dateChanged.value ? dateValue.value : null;
       if (changedDate) patch.expense_date = changedDate;
       await reviewStore.updateExpense(props.expense.id, patch);
+      if (patch.comment !== (props.expense.comment ?? "").trim()) commentsStore.markDirty();
       const ev = selectedEventId.value
         ? (visibleEvents.value.find((e) => e.id === selectedEventId.value) ?? null)
         : null;
@@ -241,7 +249,7 @@ function onReceiptResolved() {
 <template>
   <BaseSheet
     :open="open"
-    :dimmed="confirmingDelete"
+    :dimmed="confirmingDelete || ruleSheetOpen"
     aria-label="Edit expense"
     data-testid="expense-edit-sheet"
     @close="emit('close')"
@@ -344,16 +352,19 @@ function onReceiptResolved() {
     <!-- Comment -->
     <div class="field-block">
       <div class="field-label">COMMENT</div>
-      <input
-        v-model="comment"
-        type="text"
-        class="comment-input"
-        placeholder="Comment"
-        aria-label="Comment"
-        autocomplete="off"
-        data-testid="comment-input"
-      />
+      <CommentField v-model="comment" :category-id="selectedCategoryId" />
     </div>
+
+    <button
+      v-if="expense && !isCorrection"
+      type="button"
+      class="make-rule-btn"
+      data-testid="make-rule-btn"
+      @click="ruleSheetOpen = true"
+    >
+      <Repeat :size="14" aria-hidden="true" />
+      Make this a rule
+    </button>
 
     <!-- Scope selector (receipt-backed only) -->
     <div v-if="showScope" class="field-block scope-block" data-testid="scope-selector">
@@ -401,6 +412,8 @@ function onReceiptResolved() {
     @select="selectedCategoryId = $event; categorySelected = true"
     @close="categorySheetOpen = false"
   />
+
+  <RuleSheet :open="open && ruleSheetOpen" :source="ruleSource" @close="ruleSheetOpen = false" />
 
   <ConfirmDeleteSheet
     v-if="isManual"
@@ -584,21 +597,19 @@ function onReceiptResolved() {
   font-size: 0.9rem;
 }
 
-.comment-input {
-  display: block;
-  width: 100%;
-  background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.9rem;
-  color: var(--text);
-}
-
-.comment-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: transparent;
+.make-rule-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  margin-bottom: 0.75rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--recurring);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .scope-block {

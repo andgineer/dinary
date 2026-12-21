@@ -13,12 +13,14 @@ from dinary.adapters.rates.service import get_rate
 from dinary.adapters.receipts.dispatch import receipt_currency
 from dinary.background.classification.item_normalizer import normalize_item_name
 from dinary.background.classification.receipt_classifier import ClassificationResult
+from dinary.background.recurrence.signal import request_refresh
 from dinary.background.sheet_logging import sheet_logging
 from dinary.config import settings
 from dinary.db.classification_feedback import Prediction, record_batch, record_prediction
 from dinary.db.classification_rules import RuleHit, RuleSpec, create_or_update_rule
 from dinary.db.expenses import enqueue_for_logging
 from dinary.db.receipts import (
+    JOURNAL_CORRECTION_COMMENT,
     ReceiptItemRow,
     ReceiptJobRow,
     complete_job,
@@ -28,8 +30,6 @@ from dinary.db.storage import connection, transaction
 from dinary.sheets.sheet_mapping import resolve_event_auto_tag_ids
 
 logger = logging.getLogger(__name__)
-
-JOURNAL_CORRECTION_COMMENT = "Коррекция в результате ошибки обработки чека"
 
 
 class RateMissingError(Exception):
@@ -359,6 +359,7 @@ def persist_classification_results(
 
             _write_results(conn, ctx, items, classifications, norms, reconciliation, options)
             complete_job(conn, job.receipt_id)
+    request_refresh()
     try:
         sheet_logging.notify_new_work()
     except Exception:

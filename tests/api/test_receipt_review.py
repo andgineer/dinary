@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import allure
 import pytest
 
-from dinary.background.classification.persist import JOURNAL_CORRECTION_COMMENT
+from dinary.db.receipts import JOURNAL_CORRECTION_COMMENT
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401

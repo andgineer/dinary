@@ -11,6 +11,7 @@ from dinary.api.controllers.expense_corrections import (
     CategoryCorrectionResponse,
     correct_category_sync,
 )
+from dinary.background.recurrence.signal import request_refresh
 from dinary.db.storage import get_db
 
 router = APIRouter()
@@ -34,5 +35,6 @@ async def correct_expense_category(
         con,
         pending_ratings=pending_ratings,
     )
+    request_refresh()
     await record_correction_ratings(request.app.state.llms, pending_ratings)
     return resp

@@ -8,7 +8,10 @@ import { postExpense } from "../api/expenses.js";
 import { ServerUnreachable } from "../api/serverReach.js";
 import { useAnalyticsStore } from "../stores/analytics.js";
 import { useCatalogStore } from "../stores/catalog.js";
+import { useCommentsStore } from "../stores/comments.js";
+import { useLastSavedStore } from "../stores/lastSaved.js";
 import { useQueueStore } from "../stores/queue.js";
+import { useRecurringStore } from "../stores/recurring.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 import { reportNetworkFailure, reportNetworkSuccess } from "./swHealth.js";
@@ -20,6 +23,7 @@ export async function flushQueue() {
   const queue = useQueueStore();
   const catalog = useCatalogStore();
   const review = useReviewStore();
+  const lastSaved = useLastSavedStore();
   const toast = useToastStore();
   await queue.refresh();
   let anyFlushed = false;
@@ -54,11 +58,13 @@ export async function flushQueue() {
           catalog.applyFrequentCategories(resp.frequent_categories);
         }
         await queue.remove(item.id);
+        lastSaved.markSynced(item.client_expense_id);
         reportNetworkSuccess();
         anyFlushed = true;
       } catch (err) {
         if (err?.status === 409) {
           await queue.remove(item.id);
+          lastSaved.markSynced(item.client_expense_id);
           toast.show("Expense already recorded with different data", "error");
           continue;
         }
@@ -75,12 +81,15 @@ export async function flushQueue() {
   } finally {
     _inFlight = false;
   }
+  lastSaved.settle(queue.items);
+  if (anyFlushed) useRecurringStore().markDirty();
   if (latestCatalogVersion > 0 && latestCatalogVersion !== catalog.catalogVersion) {
     await catalog.load();
   }
   if (anyFlushed) {
     review.resetExpenses();
     useAnalyticsStore().markDirty();
+    useCommentsStore().markDirty();
   }
 }
 

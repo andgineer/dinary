@@ -199,3 +199,16 @@ eligible pairs before the archived receipt cutoffs, even when earlier
 same-category transitions were counted as possible individual confirmations.
 The replay stops before classifier calls when its development sample cannot
 reach a five-percentage-point improvement.
+
+## Recurrence labels
+
+The live receipt-classification prompt does not ask for product groups or
+recurrence types. Those labels come from a separate background batch over the
+names of committed receipt items, which runs only while no receipt waits for
+classification, so a receipt is never delayed by it (see
+[recurrence.md](recurrence.md#background-refresh)).
+
+Each request does one job. Receipt classification answers only the category, and the
+recurrence batch answers only the product group and recurrence type, so neither prompt
+can degrade the other and every receipt depends on classification alone. A missing or
+invalid label never affects a category.

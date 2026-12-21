@@ -4,7 +4,7 @@ Patterns that recur in multiple screens. When a new pattern starts to repeat, do
 
 ## Bottom sheets
 
-Used for: edit-expense, edit-income, category correction, currency picker (popover variant). Any flow that needs to feel modal but be one-thumb-reachable.
+Used for: edit-expense, edit-income, category correction, reminders, currency picker (popover variant). Any flow that needs to feel modal but be one-thumb-reachable.
 
 ### Two shells
 
@@ -408,9 +408,98 @@ Gate write actions and refresh buttons; render the per-view offline notice strip
 
 - Add: "Offline — expenses will be queued" (expenses queue, so the action isn't actually blocked — it's deferred).
 - Income: "Offline — incomes can't be added or edited".
-- Review / LLM: "Offline — changes not available".
+- Review / Recurring / Analytics / LLM: "Offline — changes not available".
 
 References: `composables/useOnline.js`, `App.vue`, every view file.
+
+## Last saved
+
+Used on Add to act on the expense just saved without leaving the entry flow.
+
+- A save resets the form as usual and shows one compact card for that expense
+  between the form and the action bar. The toast confirms; the card stays.
+- The card belongs to the last *successful* save on this device and survives a
+  reload. Only the next successful save replaces it, backdated or not. A failed
+  save and an earlier expense finishing its sync never touch it.
+- Its action opens a sheet for the expense on the card, never for the form in
+  progress, and closing that sheet leaves the form as it was.
+- While the expense is still queued the card says **Pending sync**. The sheet opens
+  at once from the local values, and its commit waits until the expense reaches
+  the server.
+- The card re-reads its expense after any change that could affect it, so an
+  edited expense shows its new values, a deleted one disappears, and an expense
+  that cannot start a reminder hides the action.
+
+References: `LastSavedCard.vue`, `stores/lastSaved.js`.
+
+## Comment suggestions
+
+Used by the expense comment field on Add and in the expense edit sheet. Comments
+repeat a lot (a subscription name, a shop, a person), and picking one is faster
+and keeps the spelling consistent, which also helps everything that reads
+comments later.
+
+- Focusing the field opens a list of up to six past comments directly under it,
+  even when the field is empty. Typing narrows it instantly. A tap fills the field
+  with that comment and closes the list; the field keeps focus so the comment can
+  still be edited. Escape or leaving the field closes it; arrow keys move through
+  it and Enter picks the highlighted comment. Enter with nothing highlighted
+  behaves as before.
+- The list sits in the page flow, not over it, so nothing is hidden behind it.
+  When the on-screen keyboard would cover it, the page scrolls the field to the
+  top of the visible area once the keyboard has settled.
+- Each row is one line (cut with an ellipsis), at least 44 px tall, led by a muted
+  history glyph; the typed part is shown in bold. The list uses the recessed
+  surface fill and carries no context color, because it serves both Add and Review.
+
+### Ranking
+
+1. **Match.** Matching ignores case and extra spaces. A comment where the typed text
+   starts a word ranks above one where it only appears inside a word. Comments that
+   do not contain the typed text are not shown, and a comment identical to what is
+   already typed is left out.
+2. **Category.** With a category selected, comments used with that category come
+   before all others, ordered by how much they were used with it.
+3. **Use.** Everything else is ordered by how often the comment was used, with
+   each use counting less as it ages: its weight halves every 90 days. A comment
+   used daily two years ago falls below one used a few times this month.
+
+Comments that differ only in case or spacing are one suggestion, shown in their
+most recent spelling. Every non-empty comment on an expense counts, including
+comments typed on receipt expenses; the marker the app writes on receipt
+adjustments does not. The vocabulary holds the 300 highest-ranked comments.
+
+A comment saved on this device joins the suggestions immediately, including while
+its expense is still queued offline.
+
+References: `CommentField.vue`, `composables/commentSuggestions.js`, `stores/comments.js`.
+
+## Rule sheet
+
+One sheet creates and edits a reminder wherever it starts: a Recurring suggestion,
+a reminder in **My reminders**, an expense in `ExpenseEditSheet`, or the Last saved
+card.
+
+- **Prefill, then one confirmation.** The sheet opens filled from the expense's own
+  history: name, type, schedule, amount match and reminder timing. With enough
+  history the user only taps Save. With thin history it marks only what is missing
+  (`choose one` for the type, `enter the number of days` for an interval) and Save
+  waits for it.
+- **Every prefilled choice is editable.** Switching the type keeps the values the
+  server proposed for the other type, so no request is needed.
+- **New becomes edit.** An expense that already has a reminder opens that reminder
+  (`EDIT REMINDER`), also when the conflict is discovered only on save; a toast
+  says so and the sheet switches in place.
+- **Pause is a state, not a word.** An existing reminder shows the state divider
+  (`Eye` / `EyeOff`) with a `Power` button that pauses or resumes it. Delete sits
+  on the left of the footer and confirms through `ConfirmDeleteSheet`; deleting a
+  reminder never deletes an expense.
+- **Retries are safe.** A sheet keeps one identifier for its new reminder across
+  retries, so a lost answer never creates a duplicate.
+- Opened from another sheet, it stacks above it and dims the parent (see
+  [Dimming behind a stacked sheet](#dimming-behind-a-stacked-sheet)).
+
+References: `RuleSheet.vue`, `composables/ruleForm.js`.
 
 ## Per-context primary color
 

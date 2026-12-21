@@ -35,3 +35,7 @@ export async function postExpense({
 export function deleteExpense(id) {
   return apiRequest(`/api/expenses/${id}`, { method: "DELETE" });
 }
+
+export function fetchCommentVocabulary() {
+  return apiRequest("/api/expenses/comments");
+}

@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { QrCode, X, Save } from "@lucide/vue";
 import ExpenseForm from "../components/ExpenseForm.vue";
+import LastSavedCard from "../components/LastSavedCard.vue";
 import QrScanner from "../components/QrScanner.vue";
 import KeyboardSaveBar from "../components/KeyboardSaveBar.vue";
 import { useReceiptQueueStore } from "../stores/receiptQueue.js";
@@ -67,6 +68,7 @@ function onScanError(err) {
   <KeyboardSaveBar v-if="keyboardVisible" :bottom="keyboardBottom" accent-color="var(--expense)" @save="saveExpense" />
 
   <ExpenseForm ref="expenseForm" />
+  <LastSavedCard />
 
   <footer class="action-bar">
     <div class="action-bar-inner">

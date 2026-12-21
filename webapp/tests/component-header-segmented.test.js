@@ -12,10 +12,10 @@ function mountSeg(tab = "add", showBadge = false) {
   return mount(HeaderSegmented, { props: { tab, showBadge } });
 }
 
-const ALL_TABS = ["add", "review", "analytics", "income", "llm"];
+const ALL_TABS = ["add", "review", "recurring", "analytics", "income", "llm"];
 
-describe("HeaderSegmented — all five tabs render", () => {
-  it("renders all five tab buttons", () => {
+describe("HeaderSegmented — all six tabs render", () => {
+  it("renders all six tab buttons", () => {
     const w = mountSeg();
     for (const id of ALL_TABS) {
       expect(w.find(`[data-testid="seg-${id}"]`).exists()).toBe(true);
@@ -70,5 +70,34 @@ describe("HeaderSegmented — badge", () => {
   it("badge is on the review button", () => {
     const w = mountSeg("add", true);
     expect(w.find('[data-testid="seg-review"] .seg-badge').exists()).toBe(true);
+  });
+});
+
+describe("HeaderSegmented — missed payment badge", () => {
+  const mountWith = (props) => mount(HeaderSegmented, { props: { tab: "add", ...props } });
+
+  it("shows the same ! badge on the Recurring tab", () => {
+    const w = mountWith({ showRecurringBadge: true });
+    const badge = w.find('[data-testid="seg-recurring"] .seg-badge');
+    expect(badge.text()).toBe("!");
+    expect(badge.attributes("aria-label")).toBe("missed payment");
+    expect(w.find('[data-testid="seg-recurring"]').attributes("aria-label")).toBe("recurring, missed payment");
+    expect(w.find('[data-testid="seg-review"] .seg-badge').exists()).toBe(false);
+  });
+
+  it("keeps the two badges independent", () => {
+    const w = mountWith({ showBadge: true, showRecurringBadge: false });
+    expect(w.find('[data-testid="seg-recurring"] .seg-badge').exists()).toBe(false);
+    expect(w.find('[data-testid="seg-recurring"]').attributes("aria-label")).toBe("recurring");
+    expect(w.find('[data-testid="seg-review"]').attributes("aria-label")).toBe("review, review attention");
+  });
+});
+
+describe("HeaderSegmented — icon ink", () => {
+  it("gives the light Recurring fill a dark icon and the others white", () => {
+    const w = mountSeg();
+    const ink = (id) => w.find(`[data-testid="seg-${id}"]`).attributes("style");
+    expect(ink("recurring")).toContain("--tab-ink: var(--recurring-ink)");
+    expect(ink("add")).toContain("--tab-ink: #fff");
   });
 });

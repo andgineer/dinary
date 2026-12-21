@@ -14,6 +14,9 @@ import {
 } from "../src/stores/receiptQueue.js";
 import { useReviewStore } from "../src/stores/review.js";
 import { useCatalogStore } from "../src/stores/catalog.js";
+import * as recurringApi from "../src/api/recurring.js";
+import { useRecurringStore } from "../src/stores/recurring.js";
+import { makeExpectation, makePayment, makeScreen } from "./_recurringFixtures.js";
 
 
 beforeEach(async () => {
@@ -129,6 +132,122 @@ describe("App shell", () => {
     await wrapper.find('[data-testid="queue-strip"]').trigger("click");
     await flushPromises();
     expect(wrapper.find(".modal").exists()).toBe(true);
+  });
+});
+
+describe("App — recurring tab", () => {
+  it("opens the Recurring screen from its tab", async () => {
+    const wrapper = mount(App, { global: { plugins: [createPinia()] } });
+    await flushPromises();
+    await wrapper.find('[data-testid="seg-recurring"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".recurring").exists()).toBe(true);
+    expect(wrapper.find('[data-testid="expense-form"]').exists()).toBe(false);
+  });
+});
+
+describe("App — recurring badge", () => {
+  let wrapper = null;
+  let online;
+
+  const missed = (overrides = {}) =>
+    makeScreen({
+      worth_checking: [
+        makePayment({
+          status: "missing",
+          current: { count: 0, totals: [] },
+          expectations: [
+            makeExpectation({ suggestion_id: null, rule_id: 1, status: "missing", entry: null, ...overrides }),
+          ],
+        }),
+      ],
+    });
+
+  beforeEach(() => {
+    online = true;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+  });
+
+  function cacheScreen(screen, fetchedAt = Date.now()) {
+    localStorage.setItem("dinary:recurring:v1", JSON.stringify(screen));
+    localStorage.setItem("dinary:recurring:fetchedAt", String(fetchedAt));
+  }
+
+  async function mountApp() {
+    wrapper = mount(App, { global: { plugins: [createPinia()] } });
+    await drainAsync();
+  }
+
+  const badge = () => wrapper.find('[data-testid="seg-recurring"] .seg-badge');
+
+  it("fetches the lists on a cold start and flags a missed payment of a reminder", async () => {
+    const fetch = vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(missed());
+    await mountApp();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(badge().text()).toBe("!");
+  });
+
+  it("does not flag a missed payment that was only learned", async () => {
+    vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(
+      missed({ suggestion_id: "calendar-5", rule_id: null }),
+    );
+    await mountApp();
+    expect(badge().exists()).toBe(false);
+  });
+
+  it("shows the badge from a fresh copy without a request", async () => {
+    cacheScreen(missed());
+    const fetch = vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(makeScreen());
+    await mountApp();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(badge().exists()).toBe(true);
+  });
+
+  it("shows a cached copy offline without a request", async () => {
+    online = false;
+    cacheScreen(missed(), Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const fetch = vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(makeScreen());
+    await mountApp();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(badge().exists()).toBe(true);
+  });
+
+  it("refetches a copy older than a day on return to the app", async () => {
+    cacheScreen(missed());
+    const fetch = vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(makeScreen());
+    await mountApp();
+    localStorage.setItem("dinary:recurring:fetchedAt", "1");
+    useRecurringStore().lastFetchedAt = 1;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await drainAsync();
+    // Apps left mounted by earlier tests answer the same event, so only this one's result counts.
+    expect(fetch).toHaveBeenCalled();
+    expect(useRecurringStore().lastFetchedAt).toBeGreaterThan(1);
+    expect(badge().exists()).toBe(false);
+  });
+
+  it("refetches after a change and on reconnect", async () => {
+    cacheScreen(missed());
+    const fetch = vi.spyOn(recurringApi, "fetchRecurring").mockResolvedValue(makeScreen());
+    await mountApp();
+    useRecurringStore().markDirty();
+    await drainAsync();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(badge().exists()).toBe(false);
+    useRecurringStore().markDirty();
+    online = false;
+    window.dispatchEvent(new Event("offline"));
+    await drainAsync();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    online = true;
+    window.dispatchEvent(new Event("online"));
+    await drainAsync();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

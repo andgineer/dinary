@@ -173,7 +173,8 @@ src/dinary/          Python package (FastAPI server)
   api/               FastAPI routers (thin HTTP layer)
   api/controllers/   Business logic called by routers
   adapters/          External service clients (LLM, exchange rates, sheets, sr-invoice-parser)
-  background/        Async drain loops (classification, rate_prefetch, sheet_logging)
+  background/        Async drain loops (classification, rate_prefetch, recurrence, sheet_logging)
+  recurrence/        Recurring payment and supply detection, without I/O
   db/                SQLite layer — SQL in db/sql/, migrations in db/migrations/
   sheets/            Google Sheets sheet-mapping / routing logic
   config.py          Pydantic-settings (env prefix DINARY_, file .deploy/.env)
@@ -200,6 +201,7 @@ For implementation detail on each subsystem see `specs/reference/`:
 | `currencies.md` | PWA/server responsibility split |
 | `sql-tool.md` | `inv sql` design |
 | `pwa-analytics.md` | Analytics view: page content, API contract, cache policy |
+| `recurrence.md` | Recurring payments and supplies: evidence, privacy boundary, thresholds, rules, background refresh, server budget, replay |
 
 ---
 
@@ -221,7 +223,7 @@ calendar day — the resulting Litestream segment lets the offsite backup script
 detect a stalled replica even on days with no expense activity.
 
 **Dependency isolation:** The server is deployed with `uv sync --no-dev --no-group analytics`,
-keeping heavy analytics dependencies (DuckDB, Polars, LMDB, Marimo, LLM SDKs) off the VM.
+keeping heavy analytics dependencies (DuckDB, Polars, LMDB, Marimo, LLM SDKs, scikit-learn) off the VM.
 On a 1 GB RAM host these packages would materially increase resident memory and import time.
 CI enforces this boundary: server tests run without the `analytics` group installed; analytics
 tests run in a separate step after `uv sync --group analytics`. A test failure in the server

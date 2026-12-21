@@ -100,6 +100,84 @@ one failed receipt exists. A sleeping job does count, even one that keeps
 failing, because it may still complete on its own; the cost is one request per
 page open while it stays asleep.
 
+## Recurring store dirty-flag sources
+
+The Recurring screen is marked dirty by every action that can change the ledger
+or a reminder:
+
+1. An expense reaching the server from the offline queue.
+2. A receipt URL successfully POSTed (not a duplicate).
+3. An expense correction, edit or delete, a stuck-receipt resolution, or a receipt
+   delete on the review page.
+4. Creating, editing, pausing, resuming or deleting a reminder, or marking a missed
+   cycle as paid or taking the mark back, also when the request fails, because a
+   request that failed on the way back may still have been applied.
+5. Switching the category template and renaming or moving a category.
+6. The review feed reporting receipts still being processed.
+
+Income is never evidence of a recurring payment or a supply, so adding, editing or
+deleting income does not mark it.
+
+The screen's lists are prepared for one local day, so a copy fetched on an earlier
+day is stale even within the 24-hour TTL. A copy written by another version of the
+app is not shown.
+
+## Recurring store re-mark-dirty rule and bounded refetch
+
+The server prepares the screen in the background, so a fetch right after a change
+can still return the earlier result. Its answer says so: a change not yet
+reflected, lists from an earlier day or a failed refresh, and the receipt-queue
+counters. After every successful fetch the store stamps itself fresh and re-marks
+itself dirty while a change is not reflected, the lists are stale, or any receipt
+is pending, in progress or sleeping. As with analytics, a poisoned receipt does not
+count.
+
+The Recurring tab's badge must be right without opening the screen, so the app
+keeps the copy current in the background as well as while the screen is open. It
+loads a stale copy on a cold start, on return to the app and on reconnect, and after
+every change made on this device. A fresh copy costs no request, so the data is
+fetched at least once a day and after each change, like the stats page, without a
+request on every return to the app.
+
+After a change it refetches on its own: when the server reports one not yet
+reflected, or a change was made on this device during the fetch. It retries after 3,
+6, 12, 24 and 48 seconds and then stops until the next change, reconnect or return
+to the app. Stale lists alone never start this loop: a failed server refresh retries
+on its own schedule, and polling would only repeat the same answer. The loop runs
+only while the device is online and the page is visible.
+
+Reminder changes made on this device patch the cached list of reminders at once.
+The lists that depend on them follow on the next fetch. A rule that the server no
+longer knows is dropped from the cache.
+
+Marking a missed cycle as paid, or taking the mark back, patches the cached lists at
+once: the cycle changes state and its row moves between Worth checking and My
+payments, so the badge follows immediately. Until the server reports no change still
+unreflected, its answers still carry the lists from before the mark, so the device
+lays its own marks over them; the first answer that started after the mark and
+reports nothing pending replaces them.
+
+The Last saved card on Add keeps its expense in localStorage and re-reads it from
+the server after a reminder change or a ledger change made on the review page,
+because the expense may have been edited, deleted or given a reminder.
+
+## Comment suggestions store
+
+The past-comment vocabulary behind the comment suggestions is cached in
+localStorage and served from there, also offline. It is fetched when the Add form
+opens or a comment field gains focus, but only while stale: older than 24 hours or
+marked dirty.
+
+It is marked dirty when an expense reaches the server from the offline queue and
+when an edit changes an expense's comment. A comment saved on this device is added
+to the cached vocabulary at once, and a refetch adds the comments of expenses still
+waiting in the offline queue, so a pending comment never disappears from the list.
+
+The server sends each comment's decayed use weight as of its own day. Because the
+decay is exponential, weights taken on an earlier day keep their order on any
+later day, so an old cached copy still ranks correctly; a local use is weighted
+against the cached copy's day.
+
 ## Catalog store
 
 The catalog store keeps its own freshness timestamp rather than a boolean dirty
@@ -123,6 +201,12 @@ costs no catalog traffic.
 The badge disappears automatically once all three conditions are false, which
 happens when the server confirms an empty queue and the user has approved all
 doubtful rules.
+
+The Recurring tab shows the same badge while the cached lists hold a missed cycle of
+a payment reminder the user created (see
+[recurrence.md](recurrence.md#missed-payment-flag)). It is read from the cached copy,
+so it also shows offline, and the background refresh described under the Recurring
+store keeps that copy current.
 
 ## Background probe on visibility / online events
 

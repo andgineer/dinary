@@ -8,6 +8,8 @@ from datetime import UTC, datetime
 from dinary.adapters.receipts.types import ParsedReceipt
 from dinary.db.storage import transaction
 
+JOURNAL_CORRECTION_COMMENT = "Коррекция в результате ошибки обработки чека"
+
 
 @dataclass(slots=True)
 class ReceiptJobRow:

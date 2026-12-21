@@ -154,6 +154,7 @@ export const useQueueStore = defineStore("queue", () => {
       ),
     );
     await refresh();
+    return clientExpenseId;
   }
 
   async function remove(id) {

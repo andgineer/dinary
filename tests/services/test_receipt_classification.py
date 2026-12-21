@@ -22,6 +22,7 @@ from dinary.background.classification.receipt_classifier import (
     ClassifyOutcome,
 )
 from dinary.background.classification.item_normalizer import normalize_item_name
+from dinary.background.recurrence.signal import refresh_signal
 from dinary.background.classification.persist import (
     PersistenceOptions,
     RateMissingError,
@@ -338,7 +339,9 @@ class TestClassifyAndPersist:
         ):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
-    def test_replaced_claim_cannot_commit_a_prediction(self, conn):
+    def test_replaced_claim_cannot_commit_a_prediction(self, conn, monkeypatch):
+        refreshes = []
+        monkeypatch.setattr(refresh_signal, "request", lambda: refreshes.append(1))
         _seed_catalog(conn)
         receipt_id = _seed_receipt(conn)
         stale_job = claim_next_job(conn)
@@ -353,9 +356,11 @@ class TestClassifyAndPersist:
             asyncio.run(_classify_and_persist(_broker(), stale_job, items, None, None))
         assert conn.execute("SELECT COUNT(*) FROM classification_batches").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 0
+        assert refreshes == []
 
         with _classify_patch([_hleb_result(cat_id=2)]):
             asyncio.run(_classify_and_persist(_broker(), current_job, items, None, None))
+        assert refreshes == [1]
         assert conn.execute("SELECT category_id FROM classification_predictions").fetchone()[0] == 2
 
     def test_expense_edit_records_scope_and_rolls_back_with_details(self, conn):

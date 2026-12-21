@@ -13,6 +13,7 @@ import { useToastStore } from "../src/stores/toast.js";
 import { useLlmStore } from "../src/stores/llm.js";
 import { useReviewStore } from "../src/stores/review.js";
 import { useAnalyticsStore } from "../src/stores/analytics.js";
+import { useRecurringStore } from "../src/stores/recurring.js";
 import * as receiptsApi from "../src/api/receipts.js";
 import { ServerUnreachable } from "../src/api/serverReach.js";
 
@@ -225,6 +226,7 @@ describe("flushReceiptQueue", () => {
     expect(llmSpy).toHaveBeenCalledTimes(1);
     expect(reviewSpy).toHaveBeenCalledTimes(1);
     expect(analyticsSpy).toHaveBeenCalledTimes(1);
+    expect(useRecurringStore().dirtyFlag).toBe(true);
   });
 
   it("does not call markDirty when all flushes fail", async () => {
@@ -244,6 +246,7 @@ describe("flushReceiptQueue", () => {
     expect(llmSpy).not.toHaveBeenCalled();
     expect(reviewSpy).not.toHaveBeenCalled();
     expect(analyticsSpy).not.toHaveBeenCalled();
+    expect(useRecurringStore().dirtyFlag).toBe(false);
   });
 
   it("calls reportNetworkSuccess after a successful send", async () => {

@@ -13,6 +13,8 @@ import { useToastStore } from "./toast.js";
 import { useCatalogStore } from "./catalog.js";
 import { useLlmStore } from "./llm.js";
 import { useAnalyticsStore } from "./analytics.js";
+import { useLastSavedStore } from "./lastSaved.js";
+import { useRecurringStore } from "./recurring.js";
 
 const CACHE_KEY = "dinary:review:v1";
 const DIRTY_KEY = "dinary:review:dirty";
@@ -75,6 +77,12 @@ export const useReviewStore = defineStore("review", () => {
     });
   }
 
+  function _markLedgerChanged() {
+    useAnalyticsStore().markDirty();
+    useRecurringStore().markDirty();
+    useLastSavedStore().requestCheck();
+  }
+
   async function loadIfNeeded() {
     if (isStale()) {
       reset();
@@ -110,6 +118,7 @@ export const useReviewStore = defineStore("review", () => {
       }
       if (q.pending > 0 || q.in_progress > 0 || q.sleeping > 0) {
         useAnalyticsStore().markDirty();
+        useRecurringStore().markDirty();
       }
       if (nextPage === 1) await loadStuckReceipts();
     } catch (err) {
@@ -172,7 +181,7 @@ export const useReviewStore = defineStore("review", () => {
       }
       _persistExpenses();
       _persistState();
-      useAnalyticsStore().markDirty();
+      _markLedgerChanged();
       const suffix = isExpenseCorrection ? "" : " · rule saved";
       toast.show(`Updated ${count} expenses → ${catName}${suffix}`, "success");
     } catch (err) {
@@ -250,7 +259,7 @@ export const useReviewStore = defineStore("review", () => {
     const toast = useToastStore();
     try {
       await editExpense(id, payload);
-      useAnalyticsStore().markDirty();
+      _markLedgerChanged();
       const confirmsCorrection =
         payload.category_id != null &&
         items.value.some(
@@ -332,7 +341,7 @@ export const useReviewStore = defineStore("review", () => {
 
   async function deleteExpense(id) {
     await apiDeleteExpense(id);
-    useAnalyticsStore().markDirty();
+    _markLedgerChanged();
     expenses.value = expenses.value.filter((e) => e.id !== id);
     _persistExpenses();
     markDirty();
@@ -356,7 +365,7 @@ export const useReviewStore = defineStore("review", () => {
   async function resolveStuckReceipt(receiptId, payload) {
     const toast = useToastStore();
     await apiResolveReceipt(receiptId, payload);
-    useAnalyticsStore().markDirty();
+    _markLedgerChanged();
     stuckReceipts.value = stuckReceipts.value.filter((i) => i.receipt_id !== receiptId);
     reset();
     await Promise.all([loadNextPage(), loadExpensesNextPage(), loadStuckReceipts()]);
@@ -365,7 +374,7 @@ export const useReviewStore = defineStore("review", () => {
 
   async function deleteReceipt(receiptId) {
     await apiDeleteReceipt(receiptId);
-    useAnalyticsStore().markDirty();
+    _markLedgerChanged();
     reset();
     await loadNextPage();
     await loadExpensesNextPage();

@@ -1,14 +1,14 @@
 # Screen Anatomy
 
-The five top-level views, their layout, and how the header segmented control binds them together.
+The six top-level views, their layout, and how the header segmented control binds them together.
 
 ## Navigation
 
-A single **header segmented control** in `App.vue` switches between the five views. There is no bottom tab bar and no overflow menu.
+A single **header segmented control** in `App.vue` switches between the six views. There is no bottom tab bar and no overflow menu.
 
 ```
 ┌────────────────────────────────────────────┐
-│ Dinary        [+][≣][▩][↗][▦]              │  sticky header row
+│ Dinary     [+][≣][↻][▩][↗][▦]              │  sticky header row
 ├────────────────────────────────────────────┤
 │ ⏱ 2 receipts queued        tap to review → │  queue strip (amber), only when queued
 ├────────────────────────────────────────────┤
@@ -25,11 +25,21 @@ A single **header segmented control** in `App.vue` switches between the five vie
 
 | Tab | key | Glyph (lucide) | Color token | Size |
 |---|---|---|---|---|
-| **Add** | `add` | `Plus` | `--expense` #f97316 | 40×36 |
-| **Review** | `review` | `ListChecks` | `--review` #60a5fa | 40×36 |
-| **Analytics** | `analytics` | `BarChart3` | `--stat` #818cf8 | 40×36 |
-| **Income** | `income` | `TrendingUp` | `--income` #22c55e | 40×36 |
-| **LLM providers** | `llm` | `Cpu` | `--muted` #94a3b8 | 40×36 |
+| **Add** | `add` | `ShoppingCart` | `--expense` #f97316 | 40×36 |
+| **Review** | `review` | `SearchCheck` | `--review` #60a5fa | 40×36 |
+| **Recurring** | `recurring` | `CalendarClock` | `--recurring` #a3e635 | 40×36 |
+| **Analytics** | `analytics` | `ChartLine` | `--stat` #818cf8 | 40×36 |
+| **Income** | `income` | `HandCoins` | `--income` #22c55e | 40×36 |
+| **LLM providers** | `llm` | `Sparkles` | `--llm` #22d3ee | 40×36 |
+
+The Review tab shows a `!` badge while review needs attention, and the Recurring tab
+shows the same badge while a payment reminder the user made has a missed cycle (see
+[recurrence.md](../reference/recurrence.md#missed-payment-flag)). The badge is part
+of the tab's accessible name.
+
+On a narrow screen each tab shrinks to no less than 32 px wide, and below 440 px the
+version string next to the brand is hidden so that all six tabs fit.
+
 
 Each tab button: inactive = `color-mix(in srgb, <tabColor> 14%, transparent)` bg + tab color text. Active = solid tab color fill + `#fff` icon + `0 4px 12px <tabColor>66` glow.
 
@@ -37,7 +47,7 @@ Each tab button: inactive = `color-mix(in srgb, <tabColor> 14%, transparent)` bg
 
 ### Header chrome
 
-- **Brand** (`Dinary`) on the left. Version string removed from header.
+- **Brand** (`Dinary`) on the left, followed by a muted version string on screens 440 px and wider.
 - **Queue strip** — full-width amber strip below the header row, renders only when `queue.items.length + receiptQueue.items.length > 0`. Shows count + "tap to review →". Tap → `QueueModal`. Stacks above the other strips when present.
 - **Out-of-set nudge banner** — full-width strip below the queue strip, shown when the out-of-set nudge has triggered (see [patterns.md#category-set-search-manage-and-switch](patterns.md#category-set-search-manage-and-switch)). "Switch category set" opens the template switcher; `✕` dismisses. Stays until the user acts.
 - **Offline notice strip** — warning-color strip below the other strips when `!isOnline`. Copy adapts by view: `Offline — expenses will be queued` on Add, `Offline — incomes can't be added or edited` on Income, generic `Offline — changes not available` elsewhere.
@@ -130,6 +140,10 @@ shared cross-cutting behavior — see
 
 A single-line `<input type="text">` (not a textarea) on `--field` background. Focus outlines with 2-px `--accent`.
 
+Focusing the field opens a short list of past comments under it, ranked for the
+selected category, so a repeated comment is one tap instead of typing. Typing
+narrows the list. See [patterns.md#comment-suggestions](patterns.md#comment-suggestions).
+
 ### Save flow
 
 Two ways to save:
@@ -138,6 +152,139 @@ Two ways to save:
 2. **`KeyboardSaveBar`** — appears just above the soft keyboard while it's open, also orange (`accentColor="var(--expense)"`).
 
 After save: the form resets but keeps the default group/category and currency. A toast confirms the saved amount.
+
+### Last saved card
+
+After a successful local save a compact card appears below the form, above the QR
+and Save buttons:
+
+```
+LAST SAVED
+Mobile                       900 RSD
+Today              ↻ Make recurring
+```
+
+It shows the saved category, the purchase date (`Today` for today) and the original
+amount with its currency. The card stays after the toast disappears and while the
+next expense is being entered, and it survives a reload. Only the next successful
+save replaces it, even when that expense is backdated. A failed save, or an earlier
+expense finishing its sync, leaves it in place.
+
+**Make recurring** (`Repeat`) opens the rule sheet for the expense on the card. When
+the expense already has a reminder the action reads **Edit reminder** (`Pencil`) and
+opens that reminder. While the expense is queued the date line adds **· Pending
+sync**; the sheet opens at once and can be saved once the expense syncs. Opening or
+closing the sheet keeps any new entry in progress. A refund, an import or a receipt
+adjustment shows the card without the action, and a card whose expense was deleted
+on the server disappears.
+
+## Recurring view
+
+Recorded regular payments, the payments worth a look, and what to buy next.
+Reached via the inline `recurring` tab. The server prepares the lists in the
+background; behaviour, thresholds and privacy are in
+[recurrence.md](../reference/recurrence.md).
+
+```
+┌──────────────────────────────────────┐
+│  RECURRING  Dec 15   2m ago       ⟳  │ lime eyebrow + day + cache age + refresh
+│  Not counted yet: 1 receipt still    │ notes, only when something applies
+│  processing.                         │
+│                                      │
+│  My payments                         │
+│  Internet                  Recorded  │ PaymentRow, tap to expand
+│  Dec 8 · 3,600 RSD                   │
+│  Mobile        1 payment · 900 RSD   │
+│  Last recorded Dec 6                 │
+│  By Nov 15 · 2 payments · 1,600 RSD  │ comparison line, only on a difference
+│                                      │
+│  Worth checking                      │
+│  Utilities      No entry this month  │
+│  Last recorded Nov 10 · 5,200 RSD    │
+│                                      │
+│  Next shopping                       │
+│  Coffee         Dec 5 · 900 RSD   ✎  │ SupplyRow; a reminder shows its due date
+│  Due Dec 15                          │
+│  Milk          Dec 14 · 180 RSD   ↻  │ an automatic suggestion
+│                                      │
+│  Also consider                       │
+│  Mushrooms     Dec 13 · 180 RSD   ↻  │
+│                                      │
+│  Discover more                    ⌄  │ expands inline
+│  My reminders (1)                 ⌄  │ expands inline, 👁 / 👁⃠ dividers
+└──────────────────────────────────────┘
+```
+
+Owned by `views/RecurringView.vue`, with rows from `PaymentRow` and `SupplyRow` and
+the shared `RuleSheet`.
+
+### Header and notes
+
+- `RECURRING` eyebrow in `--recurring`, the day the lists were made for, the cache
+  age (`updating…` while the server has a change not yet reflected), and a refresh
+  `IconBtn`.
+- Notes below the header, each only when it applies: what is not counted yet
+  (expenses and receipts waiting to sync, receipts still processing, failed
+  receipts), lists from an earlier day or a failed server refresh, and a failed
+  fetch when a cached copy is shown.
+
+### Sections
+
+- **My payments** and **Worth checking** hold one `PaymentRow` per category. A row
+  shows its title, this month's state (`Recorded`, a count with totals, `Due <day>`,
+  `No entry this month` or `No entry yet`), the last recorded entry, and the same
+  part of last month when the two differ. A row that needs a look is marked. Tapping
+  the row expands it in place, one at a time.
+- **Each fact once.** The collapsed line and the expanded panel are read together,
+  so the panel never repeats what the collapsed line already says, and no entry
+  appears twice in the panel. The panel holds, in this order:
+  - For a plain recorded payment, whose date and amount are already on the collapsed
+    line, only what is new: the reminder's or suggestion's name when it differs from
+    the row title, and its **Edit reminder** or **Make this a rule**.
+  - **Expected**: the payments without a matching entry, each with its expected day
+    (with `No entry`, `Due` or `Marked as paid` only when the collapsed line does not
+    already say so), its name when it differs from the row title, its expected
+    amount, the last recorded entry unless the collapsed line already gives that
+    same entry, any entries that might be it, and **Make this a rule** or **Edit
+    reminder**.
+  - **Recorded**, when the collapsed line does not show the entry: each matched
+    entry under the payment it matches, with its action.
+  - **Other entries this month**: only the entries that match no payment and are no
+    possible match of one, such as an extra charge in the category. The block is
+    absent when there are none.
+  - The previous month: one line when it ended as it stood by the same day, both
+    figures only when they differ. When the collapsed line already compares with
+    the same part of last month, only the whole month is added, or that nothing
+    more came after that day.
+- A missed cycle of the user's own payment reminder also offers **Mark as paid**, for
+  a payment made but not recorded or recorded in a way the reminder does not match.
+  One tap, no typing; its accessible name says what it does and names the payment and
+  its expected day. The cycle then shows as marked as paid with **Undo**, the row's
+  state reads `Marked as paid`, and the row leaves Worth checking at once. Both actions need the server and are disabled offline.
+- **Next shopping** (up to three automatic suggestions after every due reminder)
+  and **Also consider** (up to two) hold `SupplyRow`s: the name, the last purchase
+  date with its total, and for a reminder its due date. Tapping a row opens the
+  rule sheet: a new reminder prefilled from the suggestion, or the existing one.
+- **Discover more** expands inline into weaker payment patterns and further
+  supplies, in the same row style.
+- **My reminders (N)** expands inline into every reminder, active and paused,
+  separated by state dividers. Each shows its last match and next date, or
+  `updating…` until the server has taken a change into account.
+
+Amounts are in their original currency, and a mixed-currency total is split per
+currency. Scores, typical intervals and model explanations are never shown.
+
+### Empty states
+
+A dashed card with the `Repeat` icon: `Looking through your expenses` before the
+first result, `Nothing recurring yet` when every list is empty, `Offline` or
+`Couldn't load` when no copy is cached. Skeleton rows show while the first copy
+loads.
+
+### Offline
+
+The cached lists render with their age. Opening a rule sheet works; saving,
+pausing and deleting need the server.
 
 ## Analytics view
 
@@ -293,6 +440,8 @@ Tapping any row, the Edit pencil, the Edit panel button (or releasing a long swi
 
 Save is sky-blue `#60a5fa`, disabled until a category is selected.
 
+The comment field offers the same past-comment suggestions as Add, ranked for the category chosen in the sheet.
+
 Correcting the date of a manual expense moves it to the new day and keeps its time of day. The list re-sorts so the expense appears at its new position.
 
 ### Delete flows
@@ -390,7 +539,7 @@ provider's deadline has passed.
 
 ## When to add a new view
 
-All five tabs are inline peers — icon-only at 40 px, fits at 340 px. A sixth tab would need design review. If the new view is:
+All six tabs are inline peers — icon-only, 40 px wide, shrinking to 32 px on a narrow screen. A new tab needs design review; the Recurring tab is still waiting for one. If the new view is:
 
 - **A new primary workflow** — add an inline tab with its own `--<context>` color token.
 - **An admin / settings panel** — push it into the LLM view's pattern (a dedicated screen reachable from elsewhere) or into a sheet, not a top-level slot.

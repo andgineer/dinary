@@ -5,6 +5,7 @@ import ExpenseForm from "../src/components/ExpenseForm.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useQueueStore, _resetForTest as resetQueueStore } from "../src/stores/queue.js";
 import { useCurrencyStore } from "../src/stores/currency.js";
+import { useCommentsStore } from "../src/stores/comments.js";
 import * as flushQueueModule from "../src/composables/flushQueue.js";
 import { currencyColor } from "../src/data/currency-colors.js";
 
@@ -215,6 +216,35 @@ describe("ExpenseForm: save flow", () => {
       category_id: 10,
     });
     expect(queue.items[0].expense_datetime).toMatch(/^2026-05-04T/);
+  });
+
+  it("adds the saved comment to the suggestions under its category", async () => {
+    seedCatalog();
+    const comments = useCommentsStore();
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find("#amount").setValue("5");
+    await wrapper.find("#date").setValue("2026-05-04");
+    await wrapper.find("#comment").setValue("  Weekly  market ");
+    await wrapper.vm.save();
+    await flushPromises();
+    expect(comments.entries).toHaveLength(1);
+    expect(comments.entries[0]).toMatchObject({ text: "Weekly market", uses: 1, last_used: "2026-05-04" });
+    expect(Object.keys(comments.entries[0].categories)).toEqual(["10"]);
+  });
+
+  it("suggests past comments of the selected category first", async () => {
+    seedCatalog();
+    const comments = useCommentsStore();
+    comments.entries = [
+      { text: "elsewhere", score: 9, uses: 9, last_used: "2026-05-01", categories: { 12: 9 } },
+      { text: "here", score: 1, uses: 1, last_used: "2026-05-01", categories: { 10: 1 } },
+    ];
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find("#comment").trigger("focus");
+    const options = wrapper.findAll('[data-testid="comment-option"]').map((o) => o.text());
+    expect(options).toEqual(["here", "elsewhere"]);
   });
 
   it("uses the currency store's selected code in the enqueued payload", async () => {

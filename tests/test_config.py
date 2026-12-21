@@ -66,3 +66,7 @@ class TestDeprecatedEnvWarnings:
             config._warn_deprecated_env_vars()
 
         assert len(record) == 0
+
+
+def test_recurrence_labelling_is_on_by_default():
+    assert config.Settings.model_fields["recurrence_labels_enabled"].default is True

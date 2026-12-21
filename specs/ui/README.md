@@ -8,7 +8,7 @@ Living documentation of the Dinary PWA's visual language and interaction pattern
 |---|---|
 | `design-language.md` | Color (per-context primary discipline), type, spacing, radii, density, motion |
 | `components.md` | Catalog of shipped components, one-line contracts, file pointers |
-| `screens.md` | Anatomy of the four top-level views (Add, Income, Review, LLM) and the segmented + overflow nav |
+| `screens.md` | Anatomy of the six top-level views (Add, Review, Recurring, Analytics, Income, LLM) and the header segmented control |
 | `patterns.md` | Cross-cutting patterns — sheets, confirm-delete, scope, picker-vs-manage, inline-create, state dividers, status dots, swipe-to-act, infinite scroll, offline gating |
 | `future-screens-guide.md` | Checklist + rules for adding a new screen |
 
@@ -43,6 +43,6 @@ If a change makes a doc claim wrong, fix the doc in the same PR. Out-of-date doc
 
 - Tokens: `webapp/src/assets/base.css`
 - Top-level shell: `webapp/src/App.vue`
-- Views: `webapp/src/views/{AddView,IncomeView,ReviewView,LLMView}.vue`
+- Views: `webapp/src/views/{AddView,ReviewView,RecurringView,AnalyticsView,IncomeView,LLMView}.vue`
 - Components: `webapp/src/components/`
 - Reusable behaviour: `webapp/src/composables/`

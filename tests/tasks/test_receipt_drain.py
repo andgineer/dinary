@@ -18,7 +18,7 @@ from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
     ClassifyOutcome,
 )
-from dinary.background.classification.persist import JOURNAL_CORRECTION_COMMENT
+from dinary.db.receipts import JOURNAL_CORRECTION_COMMENT
 import llmbroker
 import httpx
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { postExpense, deleteExpense } from "../src/api/expenses.js";
+import { postExpense, deleteExpense, fetchCommentVocabulary } from "../src/api/expenses.js";
 
 beforeEach(async () => {
   await allure.epic("Expenses");
@@ -145,5 +145,23 @@ describe("deleteExpense", () => {
     }));
 
     await expect(deleteExpense(10)).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("fetchCommentVocabulary", () => {
+  it("GETs /api/expenses/comments and returns the vocabulary", async () => {
+    const vocab = { as_of: "2026-06-01", half_life_days: 90, comments: [] };
+    mockFetch(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => vocab,
+    }));
+
+    await expect(fetchCommentVocabulary()).resolves.toEqual(vocab);
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "/api/expenses/comments",
+      expect.objectContaining({ method: "GET" }),
+    );
   });
 });

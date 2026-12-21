@@ -33,11 +33,13 @@ export async function apiRequest(path, { method = "GET", body, timeoutMs } = {})
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       const detail = err.detail;
-      const message = Array.isArray(detail)
-        ? (detail[0]?.msg || `HTTP ${resp.status}`)
-        : (detail || `HTTP ${resp.status}`);
+      let message;
+      if (Array.isArray(detail)) message = detail[0]?.msg || `HTTP ${resp.status}`;
+      else if (detail && typeof detail === "object") message = detail.message || `HTTP ${resp.status}`;
+      else message = detail || `HTTP ${resp.status}`;
       const e = new Error(message);
       e.status = resp.status;
+      e.detail = detail;
       throw e;
     }
     if (resp.status === 204 || resp.headers.get("content-length") === "0") return null;

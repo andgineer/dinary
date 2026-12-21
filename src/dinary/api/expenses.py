@@ -1,5 +1,5 @@
-"""Expenses API: POST /api/expenses, GET /api/expenses, PATCH /api/expenses/{id},
-DELETE /api/expenses/{id}"""
+"""Expenses API: POST /api/expenses, GET /api/expenses, GET /api/expenses/comments,
+PATCH /api/expenses/{id}, DELETE /api/expenses/{id}"""
 
 import asyncio
 import sqlite3
@@ -7,6 +7,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from dinary.api.controllers.correction_ratings import record_correction_ratings
+from dinary.api.controllers.expense_comments import CommentVocabulary, comment_vocabulary_sync
 from dinary.api.controllers.expenses import (
     ExpenseEditRequest,
     ExpenseRequest,
@@ -16,6 +17,7 @@ from dinary.api.controllers.expenses import (
     edit_expense_sync,
     list_expenses_sync,
 )
+from dinary.background.recurrence.signal import request_refresh
 from dinary.background.sheet_logging.sheet_logging import notify_new_work
 from dinary.config import settings
 from dinary.db.storage import get_db
@@ -29,8 +31,10 @@ def create_expense(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> ExpenseResponse:
     resp = create_expense_sync(req, con)
-    if resp.status == "ok" and settings.sheet_logging_enabled:
-        notify_new_work()
+    if resp.status == "ok":
+        request_refresh()
+        if settings.sheet_logging_enabled:
+            notify_new_work()
     return resp
 
 
@@ -41,6 +45,13 @@ def get_expenses(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     return list_expenses_sync(con, page, page_size)
+
+
+@router.get("/api/expenses/comments", response_model=CommentVocabulary)
+def get_expense_comments(
+    con: sqlite3.Connection = Depends(get_db),  # noqa: B008
+) -> CommentVocabulary:
+    return comment_vocabulary_sync(con)
 
 
 @router.patch("/api/expenses/{expense_id}", status_code=204)
@@ -61,6 +72,7 @@ async def patch_expense(
         con,
         pending_ratings=pending_ratings,
     )
+    request_refresh()
     await record_correction_ratings(request.app.state.llms, pending_ratings)
     return Response(status_code=204)
 
@@ -71,4 +83,5 @@ def delete_expense(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> Response:
     delete_expense_sync(expense_id, con)
+    request_refresh()
     return Response(status_code=204)

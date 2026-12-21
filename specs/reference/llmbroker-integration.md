@@ -106,6 +106,18 @@ Rules created directly from user corrections carry no call and are never rated.
 Rating is a side effect, never a precondition: a failure to record one is logged and
 the correction stands.
 
+## Recurrence labelling
+
+Product groups and recurrence types for receipt items, manual-expense comments and the
+categories of expenses recorded without a description (see
+[recurrence.md](recurrence.md)) are requested through the same broker as a
+separate operation from receipt classification. Labelling records no ratings, so it
+never changes a model's quality for receipt classification, and a demotion for
+receipt classification does not apply to it. It honours provider cooldowns and the
+user disable like every other call, and it waits a bounded time for a provider
+before backing off. A batch is accepted item by item: an item counts only when the
+reply gives it exactly one valid answer.
+
 ## Version pinning
 
 dinary pins `llmbroker` with an exact version (`==`). The package evolves actively and

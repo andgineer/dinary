@@ -17,7 +17,7 @@ _SERBIAN_LATIN = str.maketrans(
 ) | str.maketrans({"ђ": "dj", "љ": "lj", "њ": "nj", "џ": "dž", "đ": "dj"})
 
 
-def _comparison_key(name: str) -> str:
+def comparison_key(name: str) -> str:
     translated = name.casefold().translate(_SERBIAN_LATIN)
     letters = "".join(
         char if char.isalpha() else " "
@@ -75,7 +75,7 @@ def select_examples(
     conn: sqlite3.Connection | None = None,
 ) -> list[ExampleRule]:
     """Return up to eight examples shared across the items sent to the classifier."""
-    query_keys = list(filter(None, map(_comparison_key, dict.fromkeys(items))))
+    query_keys = list(filter(None, map(comparison_key, dict.fromkeys(items))))
     if not query_keys or not category_ids:
         return []
     with connection() if conn is None else nullcontext(conn) as read_conn:
@@ -87,7 +87,7 @@ def select_examples(
     for rule in rules:
         if rule.category_id not in category_ids:
             continue
-        key = _comparison_key(rule.item_name_normalized)
+        key = comparison_key(rule.item_name_normalized)
         if key and key not in excluded_keys:
             counts = _ngrams(key)
             frequencies.update(counts.keys())

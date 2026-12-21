@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import * as catalogApi from "../api/catalog.js";
 import { useToastStore } from "./toast.js";
 import { useAnalyticsStore } from "./analytics.js";
+import { useRecurringStore } from "./recurring.js";
 import { resolveUiLang } from "../composables/uiLang.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -155,6 +156,7 @@ export const useCatalogStore = defineStore("catalog", () => {
     writeStoredActiveTemplate(resp.active_template);
     applySnapshot(resp);
     useAnalyticsStore().markDirty();
+    useRecurringStore().markDirty();
     return resp;
   }
 
@@ -304,6 +306,7 @@ export const useCatalogStore = defineStore("catalog", () => {
     _patchCategory(code, { name });
     _setCatalogVersion(resp.catalog_version);
     useAnalyticsStore().markDirty();
+    useRecurringStore().markDirty();
     return resp;
   }
 

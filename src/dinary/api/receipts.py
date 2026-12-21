@@ -12,6 +12,7 @@ from dinary.api.controllers.receipt_queue import (
     resolve_receipt_manually,
 )
 from dinary.background.classification.task import notify_new_receipt
+from dinary.background.recurrence.signal import request_refresh
 from dinary.db.receipts import (
     delete_receipt_cascade,
     get_receipt_by_client_id,
@@ -61,6 +62,7 @@ def resolve_receipt(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> Response:
     resolve_receipt_manually(receipt_id, body, con)
+    request_refresh()
     return Response(status_code=204)
 
 
@@ -87,6 +89,7 @@ def delete_receipt(
     if summary is None:
         raise HTTPException(status_code=404, detail="Receipt not found")
     delete_receipt_cascade(con, receipt_id)
+    request_refresh()
     return Response(status_code=204)
 
 

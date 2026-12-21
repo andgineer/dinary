@@ -4,6 +4,9 @@ import { flushQueue, _resetForTest as resetFlush } from "../src/composables/flus
 import { useQueueStore, _resetForTest as resetQueueStore } from "../src/stores/queue.js";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useAnalyticsStore } from "../src/stores/analytics.js";
+import { useLastSavedStore } from "../src/stores/lastSaved.js";
+import { useRecurringStore } from "../src/stores/recurring.js";
+import { useCommentsStore } from "../src/stores/comments.js";
 import * as expensesApi from "../src/api/expenses.js";
 import * as catalogApi from "../src/api/catalog.js";
 import * as swHealth from "../src/composables/swHealth.js";
@@ -170,6 +173,46 @@ describe("flushQueue", () => {
     await flushQueue();
 
     expect(spy).toHaveBeenCalled();
+  });
+
+  it("marks recurring dirty and the shown expense synced, on success and on 409", async () => {
+    const queue = useQueueStore();
+    const sent = await queue.enqueue({ amount: 1, currency: "RSD", category_id: 10, date: "2026-05-04" });
+    const conflicting = await queue.enqueue({ amount: 2, currency: "RSD", category_id: 10, date: "2026-05-04" });
+    vi.spyOn(expensesApi, "postExpense")
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }));
+    const synced = vi.spyOn(useLastSavedStore(), "markSynced");
+
+    await flushQueue();
+
+    expect(synced.mock.calls).toEqual([[sent], [conflicting]]);
+    expect(useRecurringStore().dirtyFlag).toBe(true);
+  });
+
+  it("does not mark recurring dirty or anything synced when nothing was sent", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, currency: "RSD", category_id: 10, date: "2026-05-04" });
+    vi.spyOn(expensesApi, "postExpense").mockRejectedValue(new TypeError("offline"));
+    const synced = vi.spyOn(useLastSavedStore(), "markSynced");
+
+    await flushQueue();
+
+    expect(synced).not.toHaveBeenCalled();
+    expect(useRecurringStore().dirtyFlag).toBe(false);
+  });
+
+  it("marks the comment suggestions dirty only after a successful send", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, currency: "RSD", category_id: 10, date: "2026-05-04" });
+    const post = vi.spyOn(expensesApi, "postExpense").mockRejectedValueOnce(new TypeError("offline"));
+
+    await flushQueue();
+    expect(useCommentsStore().dirtyFlag).toBe(false);
+
+    post.mockResolvedValueOnce({});
+    await flushQueue();
+    expect(useCommentsStore().dirtyFlag).toBe(true);
   });
 
   it("does not mark analytics dirty when nothing was sent", async () => {

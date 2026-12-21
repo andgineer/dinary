@@ -5,6 +5,9 @@ import { createPinia, setActivePinia } from "pinia";
 import ExpenseEditSheet from "../src/components/ExpenseEditSheet.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useReviewStore } from "../src/stores/review.js";
+import { useCommentsStore } from "../src/stores/comments.js";
+import * as recurringApi from "../src/api/recurring.js";
+import { makePrefill } from "./_recurringFixtures.js";
 
 beforeEach(async () => {
   await allure.epic("Expenses");
@@ -363,6 +366,24 @@ describe("ExpenseEditSheet — save (expense path)", () => {
     await flushPromises();
 
     expect(spy).toHaveBeenCalledWith(42, expect.objectContaining({ comment: "updated comment" }));
+    expect(useCommentsStore(pinia).dirtyFlag).toBe(true);
+  });
+
+  it("leaves the comment suggestions alone when the comment did not change", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useCatalogStore(pinia).replaceSnapshot(CATALOG);
+    vi.spyOn(useReviewStore(pinia), "updateExpense").mockResolvedValue();
+
+    const wrapper = mount(ExpenseEditSheet, {
+      props: { open: true, expense: { ...EXPENSE, comment: "same" }, suggestions: [] },
+      global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB, CategorySheet: true } },
+    });
+
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+
+    expect(useCommentsStore(pinia).dirtyFlag).toBe(false);
   });
 });
 
@@ -498,5 +519,28 @@ describe("ExpenseEditSheet — category decisions", () => {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
     expect(save.mock.calls[1][1]).not.toHaveProperty("category_selected");
+  });
+});
+
+describe("ExpenseEditSheet — make this a rule", () => {
+  it("opens the rule sheet for this expense above the dimmed edit sheet", async () => {
+    const prefill = vi.spyOn(recurringApi, "fetchPrefill").mockResolvedValue(makePrefill());
+    const { wrapper } = mountSheet();
+    expect(wrapper.find('[data-testid="rule-sheet"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="make-rule-btn"]').trigger("click");
+    await flushPromises();
+    expect(prefill).toHaveBeenCalledWith({ expense_id: 42 });
+    expect(wrapper.find('[data-testid="rule-sheet"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="expense-edit-sheet"]').classes()).toContain("sheet-dimmed");
+  });
+
+  it("is not offered for a receipt correction", () => {
+    const { wrapper } = mountSheet({ expense: { ...EXPENSE, review_kind: "expense_correction" } });
+    expect(wrapper.find('[data-testid="make-rule-btn"]').exists()).toBe(false);
+  });
+
+  it("is not offered while correcting a rule", () => {
+    const { wrapper } = mountSheet({ expense: null, ruleItem: { id: 1, category_id: 10, tags: [] } });
+    expect(wrapper.find('[data-testid="make-rule-btn"]').exists()).toBe(false);
   });
 });

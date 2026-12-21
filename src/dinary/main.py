@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import sys
 from contextlib import asynccontextmanager
@@ -11,6 +12,8 @@ import llmbroker
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -25,10 +28,13 @@ from dinary.api import (
     income,
     llm,
     receipts,
+    recurring,
     rules,
 )
 from dinary.background.classification.task import receipt_classification_task
 from dinary.background.rate_prefetch.task import rate_prefetch_task
+from dinary.background.recurrence.labels import recurrence_labels_task
+from dinary.background.recurrence.task import recurrence_refresh_task
 from dinary.background.sheet_logging.task import sheet_logging_task, warm_sheet_mapping
 from dinary.config import settings
 from dinary.db import category_seed, storage
@@ -115,21 +121,35 @@ async def _lifespan(_app: FastAPI):
         receipt_classification_task(llms),
         name="receipt-classification-task",
     )
+    recurrence_bg = [
+        asyncio.create_task(recurrence_refresh_task(), name="recurrence-refresh-task"),
+        asyncio.create_task(recurrence_labels_task(llms), name="recurrence-labels-task"),
+    ]
     try:
         yield
     finally:
         sheet_logging_bg.cancel()
         rate_prefetch_bg.cancel()
         receipt_classification_bg.cancel()
+        for task in recurrence_bg:
+            task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await sheet_logging_bg
         with contextlib.suppress(asyncio.CancelledError):
             await rate_prefetch_bg
         with contextlib.suppress(asyncio.CancelledError):
             await receipt_classification_bg
+        await asyncio.gather(*recurrence_bg, return_exceptions=True)
         await llms.aclose()
         _app.state.llms = None
         _app.state.llm_optimizer = None
+
+
+async def _validation_error(_request: Request, exc: Exception) -> Response:
+    """Answer 422 even when the rejected input holds text that UTF-8 cannot encode."""
+    errors = exc.errors() if isinstance(exc, RequestValidationError) else []
+    body = json.dumps({"detail": jsonable_encoder(errors)}, ensure_ascii=True)
+    return Response(body, status_code=422, media_type="application/json")
 
 
 def create_app() -> FastAPI:
@@ -142,6 +162,7 @@ def create_app() -> FastAPI:
     )
     app.state.llms = None
     app.state.llm_optimizer = None
+    app.add_exception_handler(RequestValidationError, _validation_error)
 
     app.include_router(analytics.router)
     app.include_router(expenses.router)
@@ -151,6 +172,7 @@ def create_app() -> FastAPI:
     app.include_router(category_templates.router)
     app.include_router(currencies.router)
     app.include_router(receipts.router)
+    app.include_router(recurring.router)
     app.include_router(rules.router)
     app.include_router(llm.router)
 

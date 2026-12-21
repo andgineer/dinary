@@ -3,6 +3,8 @@ import { setActivePinia, createPinia } from "pinia";
 import { useReviewStore } from "../src/stores/review.js";
 import { useLlmStore } from "../src/stores/llm.js";
 import { useAnalyticsStore } from "../src/stores/analytics.js";
+import { useLastSavedStore } from "../src/stores/lastSaved.js";
+import { useRecurringStore } from "../src/stores/recurring.js";
 import * as expenseCorrections from "../src/api/expenseCorrections.js";
 import * as reviewApi from "../src/api/review.js";
 import * as expensesApi from "../src/api/expenses.js";
@@ -1349,5 +1351,45 @@ describe("review store: analytics dirty flag", () => {
     await store.confirmAll([1]);
     expect(useAnalyticsStore().dirtyFlag).toBe(false);
     expect(localStorage.getItem("dinary:analytics:dirty")).toBeNull();
+  });
+});
+
+describe("review store: recurring and last saved", () => {
+  const emptyQueue = { pending: 0, in_progress: 0, sleeping: 0, poisoned: 0 };
+
+  it.each([
+    ["updateExpense()", () => {
+      vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({ id: 10 });
+      return useReviewStore().updateExpense(10, { category_id: 2 });
+    }],
+    ["deleteExpense()", () => {
+      vi.spyOn(expensesApi, "deleteExpense").mockResolvedValueOnce(null);
+      return useReviewStore().deleteExpense(5);
+    }],
+  ])("%s marks recurring dirty and rechecks the last saved expense", async (_name, action) => {
+    const recheck = vi.spyOn(useLastSavedStore(), "requestCheck");
+    await action();
+    expect(useRecurringStore().dirtyFlag).toBe(true);
+    expect(recheck).toHaveBeenCalled();
+  });
+
+  it("marks recurring dirty while receipts are still processing", async () => {
+    vi.spyOn(reviewApi, "getReviewFeed").mockResolvedValue({
+      items: [],
+      doubtful_count: 0,
+      has_more: false,
+      receipts_queue: { ...emptyQueue, sleeping: 1 },
+    });
+    await useReviewStore().loadNextPage();
+    expect(useRecurringStore().dirtyFlag).toBe(true);
+  });
+
+  it("leaves recurring clean after confirmAll()", async () => {
+    vi.spyOn(reviewApi, "confirmAllRules").mockResolvedValueOnce({ confirmed: 1 });
+    vi.spyOn(reviewApi, "getExpensesFeed").mockResolvedValue({ items: [], has_more: false });
+    const store = useReviewStore();
+    store.items = [{ id: 1, is_doubtful: true }];
+    await store.confirmAll([1]);
+    expect(useRecurringStore().dirtyFlag).toBe(false);
   });
 });

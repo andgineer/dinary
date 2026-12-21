@@ -2,6 +2,7 @@
 
 import allure
 
+from dinary.background.recurrence.signal import refresh_signal
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401
@@ -54,6 +55,16 @@ def _seed(con, *, rule_category_id=1, expense_confidence=3):
 @allure.epic("Review & Rules")
 @allure.feature("API")
 class TestApproveRuleCategory:
+    def test_approval_requests_a_recurrence_refresh(self, client, db, monkeypatch):  # noqa: ARG002
+        refreshes = []
+        monkeypatch.setattr(refresh_signal, "request", lambda: refreshes.append(1))
+        with storage.connection() as con:
+            _seed(con)
+        assert client.patch("/api/rules/999/category", json={"category_id": 2}).status_code == 404
+        assert refreshes == []
+        assert client.patch("/api/rules/10/category", json={"category_id": 2}).status_code == 200
+        assert refreshes == [1]
+
     def test_approve_rule_updates_rule_to_confidence_4(self, client, db):  # noqa: ARG002
         con = storage.get_connection()
         try:

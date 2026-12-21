@@ -12,6 +12,7 @@ from dinary.api.controllers.rules import (
     build_rules_feed,
     confirm_rules_bulk,
 )
+from dinary.background.recurrence.signal import request_refresh
 from dinary.db.storage import get_db
 
 router = APIRouter()
@@ -62,5 +63,6 @@ async def approve_rule_category_route(
         con,
         pending_ratings,
     )
+    request_refresh()
     await record_correction_ratings(request.app.state.llms, pending_ratings)
     return result

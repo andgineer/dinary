@@ -1,19 +1,28 @@
 <script setup>
-import { BarChart3, Cpu, ListChecks, Plus, TrendingUp } from "@lucide/vue";
+import { CalendarClock, ChartLine, HandCoins, SearchCheck, ShoppingCart, Sparkles } from "@lucide/vue";
 
 const TABS = [
-  { id: "add",       icon: Plus,       color: "var(--expense)" },
-  { id: "review",    icon: ListChecks, color: "var(--review)"  },
-  { id: "analytics", icon: BarChart3,  color: "var(--stat)"    },
-  { id: "income",    icon: TrendingUp, color: "var(--income)"  },
-  { id: "llm",       icon: Cpu,        color: "var(--llm)"     },
+  { id: "add",       icon: ShoppingCart, color: "var(--expense)" },
+  { id: "review",    icon: SearchCheck, color: "var(--review)"  },
+  { id: "recurring", icon: CalendarClock, color: "var(--recurring)", ink: "var(--recurring-ink)" },
+  { id: "analytics", icon: ChartLine, color: "var(--stat)"    },
+  { id: "income",    icon: HandCoins, color: "var(--income)"  },
+  { id: "llm",       icon: Sparkles, color: "var(--llm)"     },
 ];
 
 const props = defineProps({
   tab: { type: String, default: "add" },
   showBadge: { type: Boolean, default: false },
+  showRecurringBadge: { type: Boolean, default: false },
 });
 const emit = defineEmits(["update:tab"]);
+
+const BADGE_LABELS = { review: "review attention", recurring: "missed payment" };
+
+function badgeLabel(id) {
+  const shown = id === "review" ? props.showBadge : id === "recurring" && props.showRecurringBadge;
+  return shown ? BADGE_LABELS[id] : null;
+}
 </script>
 
 <template>
@@ -24,18 +33,19 @@ const emit = defineEmits(["update:tab"]);
       type="button"
       class="seg-btn"
       :class="{ active: tab === t.id }"
-      :style="{ '--tab-color': t.color }"
+      :style="{ '--tab-color': t.color, '--tab-ink': t.ink ?? '#fff' }"
       role="tab"
       :aria-selected="tab === t.id"
-      :aria-label="t.id"
+      :aria-label="badgeLabel(t.id) ? `${t.id}, ${badgeLabel(t.id)}` : t.id"
       :data-testid="`seg-${t.id}`"
       @click="emit('update:tab', t.id)"
     >
       <component :is="t.icon" :size="20" aria-hidden="true" />
       <span
-        v-if="t.id === 'review' && showBadge"
+        v-if="badgeLabel(t.id)"
         class="seg-badge"
-        aria-label="review attention"
+        :aria-label="badgeLabel(t.id)"
+        :data-testid="`seg-badge-${t.id}`"
       >!</span>
     </button>
   </div>
@@ -45,6 +55,7 @@ const emit = defineEmits(["update:tab"]);
 .seg-container {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 1px;
   background: var(--field-deep);
   border: 1px solid var(--border);
@@ -57,7 +68,8 @@ const emit = defineEmits(["update:tab"]);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
+  flex: 0 1 40px;
+  min-width: 32px;
   height: 36px;
   border: none;
   border-radius: 8px;
@@ -74,7 +86,7 @@ const emit = defineEmits(["update:tab"]);
 
 .seg-btn.active {
   background: var(--tab-color);
-  color: #fff;
+  color: var(--tab-ink);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--tab-color) 40%, transparent);
 }
 

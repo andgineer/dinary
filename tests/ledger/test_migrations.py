@@ -725,3 +725,53 @@ def test_classification_feedback_migration_does_not_infer_legacy_reviews(tmp_pat
     with storage.connect(db) as con:
         assert "classification_reviews" not in _table_names(con)
         assert list_example_rules(con)[0].item_name_normalized == "pear"
+
+
+@allure.epic("Infrastructure")
+@allure.feature("Migrations")
+class TestRecurrenceTables:
+    _TABLES = {
+        "recurrence_labels",
+        "recurrence_results",
+        "recurrence_rules",
+    }
+
+    def test_rollback_and_reapply(self, fresh_db):
+        _rollback_to(fresh_db, "0004")
+        con = _connect(fresh_db)
+        assert not self._TABLES & _table_names(con)
+        con.close()
+        db_migrations.migrate_db(fresh_db)
+        con = _connect(fresh_db)
+        tables = _table_names(con)
+        assert self._TABLES <= tables
+        assert "recurrence_models" not in tables
+        con.close()
+
+    def test_rule_needs_the_fields_of_its_kind(self, fresh_db):
+        con = _connect(fresh_db)
+        insert = (
+            "INSERT INTO recurrence_rules (client_rule_id, creation_json, kind, label,"
+            " day_of_month, every_months, interval_days, start_date, source_name,"
+            " source_category, group_key, expense_ids_json, created_at, updated_at)"
+            " VALUES (?, '{}', ?, 'x', ?, ?, ?, '2026-01-01', '', '', '', '[]', '', '')"
+        )
+        con.execute(insert, ["a", "calendar", 8, 1, None])
+        con.execute(insert, ["b", "interval", None, None, 7])
+        for wrong in (["c", "calendar", None, 1, None], ["d", "interval", 8, 1, 7]):
+            with pytest.raises(sqlite3.IntegrityError):
+                con.execute(insert, wrong)
+        con.close()
+
+    def test_a_new_rule_has_no_cycle_marked_paid(self, fresh_db):
+        con = _connect(fresh_db)
+        con.execute(
+            "INSERT INTO recurrence_rules (client_rule_id, creation_json, kind, label,"
+            " day_of_month, every_months, start_date, source_name, source_category, group_key,"
+            " expense_ids_json, created_at, updated_at)"
+            " VALUES ('a', '{}', 'calendar', 'x', 8, 1, '2026-01-01', '', '', '', '[]', '', '')",
+        )
+        assert con.execute("SELECT settled_months_json FROM recurrence_rules").fetchall() == [
+            ("[]",),
+        ]
+        con.close()

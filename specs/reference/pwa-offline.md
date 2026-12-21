@@ -61,6 +61,29 @@ succeeds: when the server itself cannot be reached, a reset would leave the
 installed app nothing to load from, and it would open on the browser's error
 page until the server came back.
 
+## Recurring screen and reminders offline
+
+The Recurring screen shows its cached lists offline, with the day they were made
+for and when they were last updated. Before it suggests that anything is missing,
+it lists what the server has not counted yet: expenses and receipts waiting to sync
+on this device, receipts the server is still processing, and receipts that failed.
+
+Reminders are not queued. Creating, editing, pausing, resuming and deleting a
+reminder need the server, like the other user-initiated actions above. Each new
+reminder carries an identifier generated once per opened sheet and reused for every
+retry, so a retry after a lost answer never creates a second reminder.
+
+The Add screen's Last saved card survives a reload, as the queue does. For an
+expense still in the queue it shows **Pending sync**. The rule sheet can be opened
+at once and filled from the expense; it can be saved only after that expense
+reaches the server. Only the next successful save replaces the card: an earlier
+expense finishing its sync never does, and a failed save leaves the card as it was.
+
+## Comment suggestions offline
+
+Past-comment suggestions work offline from the cached vocabulary, and comments of
+expenses saved offline are suggested at once.
+
 ## QR scanner is fully offline
 
 The `zbar-wasm` library is bundled into the PWA build (not loaded from a CDN). Workbox precaches it on first load. The scanner requires no network access after initial install.

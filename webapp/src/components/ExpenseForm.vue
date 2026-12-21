@@ -10,10 +10,13 @@ import InlineCreateRow from "./InlineCreateRow.vue";
 import InlineCreateEvent from "./InlineCreateEvent.vue";
 import CategoryQuickPicks from "./CategoryQuickPicks.vue";
 import CategorySheet from "./CategorySheet.vue";
+import CommentField from "./CommentField.vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { useQueueStore } from "../stores/queue.js";
+import { useLastSavedStore } from "../stores/lastSaved.js";
 import { useToastStore } from "../stores/toast.js";
 import { useCurrencyStore } from "../stores/currency.js";
+import { useCommentsStore } from "../stores/comments.js";
 import { currencyColor } from "../data/currency-colors.js";
 import { flushQueue } from "../composables/flushQueue.js";
 import { useCatalogManage } from "../composables/catalogManage.js";
@@ -22,8 +25,10 @@ import { addResultMessage, validateTagName } from "../composables/addResult.js";
 
 const catalog = useCatalogStore();
 const queue = useQueueStore();
+const lastSaved = useLastSavedStore();
 const toast = useToastStore();
 const currency = useCurrencyStore();
+const comments = useCommentsStore();
 const {
   manageMode,
   pendingManageId,
@@ -174,6 +179,7 @@ async function init() {
   }
   applyDefaultGroupAndCategory();
   applyAutoAttachEventForDate();
+  comments.loadIfNeeded().catch(() => {});
   try {
     await currency.loadIfNeeded();
   } catch (err) {
@@ -225,13 +231,18 @@ async function save() {
   };
 
   submitting.value = true;
+  let clientExpenseId;
   try {
-    await queue.enqueue(entry);
+    clientExpenseId = await queue.enqueue(entry);
   } catch (err) {
     toast.show(`Save failed: ${err?.message || err}`, "error");
     submitting.value = false;
     return;
   }
+  // A flush already under way may have sent the entry by now.
+  if (entry.comment) comments.noteUsed(entry.comment, cid, entry.expense_datetime);
+  const queued = queue.items.some((item) => item.client_expense_id === clientExpenseId);
+  lastSaved.record({ ...entry, client_expense_id: clientExpenseId }, { synced: !queued });
   justSavedFlash.value = true;
   setTimeout(() => {
     justSavedFlash.value = false;
@@ -444,15 +455,7 @@ defineExpose({ save, reset });
     </div>
 
     <div class="form-group">
-      <input
-        id="comment"
-        v-model="comment"
-        type="text"
-        class="comment-input"
-        placeholder="Comment"
-        aria-label="Comment"
-        autocomplete="off"
-      />
+      <CommentField v-model="comment" input-id="comment" :category-id="categoryId" />
     </div>
 
     <EditModal
@@ -680,24 +683,5 @@ defineExpose({ save, reset });
   font-size: 0.8rem;
   color: var(--muted);
   font-style: italic;
-}
-
-/* Comment single-line input */
-.comment-input {
-  display: block;
-  width: 100%;
-  background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.9rem;
-  color: var(--text);
-  margin-bottom: 0;
-}
-
-.comment-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: transparent;
 }
 </style>

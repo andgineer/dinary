@@ -151,6 +151,13 @@ class Settings(BaseSettings):
     # first cooldown; a longer outage releases the job to its retry schedule.
     receipt_classification_llm_wait_sec: float = 120.0
 
+    # Keeps the Recurring screen up to date in a short-lived background process.
+    recurrence_refresh_enabled: bool = True
+
+    # Sends receipt item names and expense comments to the free pool to learn which ones
+    # are the same product. Without it products are grouped by name only.
+    recurrence_labels_enabled: bool = True
+
     # Curated llmbroker model list this installation follows, or None to follow
     # none and serve whatever the registry already holds.
     llm_sync_source: str | None = "freetier"
