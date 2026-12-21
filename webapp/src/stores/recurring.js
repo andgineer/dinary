@@ -205,7 +205,10 @@ export const useRecurringStore = defineStore("recurring", () => {
 
   async function postNewRule(ids, body) {
     try {
-      return { rule: keepRule((await api.postRule({ ...ids, ...body })).rule) };
+      const { rule, adjusted = [] } = await api.postRule({ ...ids, ...body });
+      // A separate reminder narrows the ranges of the ones it was split from.
+      adjusted.forEach(keepRule);
+      return { rule: keepRule(rule) };
     } catch (err) {
       if (err?.status !== 409) throw err;
       return { conflict: err };
@@ -223,9 +226,10 @@ export const useRecurringStore = defineStore("recurring", () => {
   }
 
   // `renewId` gives a fresh client_rule_id when the one in use belongs to a rule deleted elsewhere.
-  async function createRule({ client_rule_id, expense_id }, body, renewId = () => crypto.randomUUID()) {
+  // `source` is the expense_id, and `separate` when the expense already fits another reminder.
+  async function createRule({ client_rule_id, ...source }, body, renewId = () => crypto.randomUUID()) {
     return changeRules(async () => {
-      const first = await postNewRule({ client_rule_id, expense_id }, body);
+      const first = await postNewRule({ client_rule_id, ...source }, body);
       if (first.rule) return first.rule;
       const current = await api.fetchRecurring();
       const ownerId = first.conflict.detail?.rule_id;
@@ -233,7 +237,7 @@ export const useRecurringStore = defineStore("recurring", () => {
       // An earlier attempt got through without its answer, and the form has changed since.
       const saved = current.rules.find((rule) => rule.client_rule_id === client_rule_id);
       if (saved) return keepRule((await api.putRule(saved.id, body)).rule);
-      const second = await postNewRule({ client_rule_id: renewId(), expense_id }, body);
+      const second = await postNewRule({ client_rule_id: renewId(), ...source }, body);
       if (second.rule) return second.rule;
       const secondOwnerId = second.conflict.detail?.rule_id;
       if (secondOwnerId == null) throw new Error(SAVE_FAILED);

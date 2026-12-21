@@ -57,6 +57,9 @@ const loadError = ref("");
 const errors = ref({});
 const busy = ref(false);
 const confirmingDelete = ref(false);
+// Set while the user decides what to do with an expense that fits an existing reminder.
+const choice = ref(null);
+const separate = ref(false);
 let touched = new Set();
 let filled = null;
 let clientRuleId = null;
@@ -64,7 +67,11 @@ let session = 0;
 
 const amountMode = computed(() => effectiveAmountMode(form.value));
 const currencies = computed(() => [...new Set([form.value.currency, ...currencyStore.codes])]);
-const needsKind = computed(() => !form.value.kind);
+const eyebrow = computed(() => {
+  if (choice.value) return "REMINDER";
+  return rule.value ? "EDIT REMINDER" : "NEW REMINDER";
+});
+const needsKind = computed(() => !form.value?.kind);
 const needsInterval = computed(
   () => form.value.kind === "interval" && !String(form.value.intervalDays).trim(),
 );
@@ -98,6 +105,22 @@ function showRule(existing) {
   ready.value = true;
 }
 
+function chooseExisting() {
+  const { existing } = choice.value;
+  choice.value = null;
+  showRule(existing);
+}
+
+function chooseSeparate() {
+  const { proposal } = choice.value;
+  choice.value = null;
+  separate.value = true;
+  touched.delete("kind");
+  touched.delete("amountMode");
+  fill(formFromProposal(proposal));
+  ready.value = true;
+}
+
 async function loadPrefill() {
   const current = session;
   loadError.value = "";
@@ -105,6 +128,10 @@ async function loadPrefill() {
     const prefill = await fetchPrefill(props.source.query);
     if (current !== session) return;
     expense.value = prefill.expense;
+    if (prefill.existing_rule && prefill.separate_proposal) {
+      choice.value = { existing: prefill.existing_rule, proposal: prefill.separate_proposal };
+      return;
+    }
     if (prefill.existing_rule) {
       showRule(prefill.existing_rule);
       return;
@@ -121,6 +148,8 @@ function start() {
   clientRuleId = crypto.randomUUID();
   form.value = null;
   rule.value = null;
+  choice.value = null;
+  separate.value = false;
   expense.value = props.source.expense ?? null;
   ready.value = false;
   loadError.value = "";
@@ -167,6 +196,7 @@ async function run(action, message) {
       toast.show(err.message, "info");
       if (current === session) {
         touched = new Set();
+        separate.value = false;
         showRule(err.existingRule);
       }
       return false;
@@ -182,6 +212,9 @@ async function run(action, message) {
 async function save() {
   if (!ready.value) return;
   const checked = bodyFromForm(form.value);
+  if (separate.value && !checked.errors.amount && checked.body?.amount === undefined) {
+    checked.errors.amount = "Enter the usual amount, it tells the two reminders apart";
+  }
   errors.value = checked.errors;
   if (Object.keys(checked.errors).length > 0) return;
   const current = session;
@@ -194,7 +227,11 @@ async function save() {
     ? () => store.updateRule(rule.value.id, checked.body)
     : () =>
         store.createRule(
-          { client_rule_id: clientRuleId, expense_id: expense.value.id },
+          {
+            client_rule_id: clientRuleId,
+            expense_id: expense.value.id,
+            ...(separate.value && { separate: true }),
+          },
           checked.body,
           renewId,
         );
@@ -218,12 +255,12 @@ async function confirmDelete() {
     :open="open"
     :dimmed="confirmingDelete"
     :z-index="50"
-    :aria-label="rule ? 'Edit reminder' : 'New reminder'"
+    :aria-label="capitalize(eyebrow.toLowerCase())"
     data-testid="rule-sheet"
     @close="emit('close')"
   >
     <template #header>
-      <span class="sheet-eyebrow">{{ rule ? "EDIT REMINDER" : "NEW REMINDER" }}</span>
+      <span class="sheet-eyebrow">{{ eyebrow }}</span>
       <p v-if="expense" class="sheet-source" data-testid="rule-source">
         {{ capitalize(expense.label || expense.category_name) }} · {{ formatDay(expense.date) }} ·
         {{ formatMoney(expense.amount, expense.currency) }}
@@ -238,7 +275,21 @@ async function confirmDelete() {
       <button type="button" class="btn-inline" data-testid="rule-retry" @click="loadPrefill">Retry</button>
     </div>
 
-    <div v-if="!form && !loadError" class="skeleton-rows" aria-label="Loading">
+    <div v-if="choice" class="rule-choice" data-testid="rule-choice">
+      <p>
+        This expense already fits the reminder
+        <span class="confirm-highlight">{{ capitalize(choice.existing.label) }}</span>, usually
+        {{ formatMoney(choice.existing.amount, choice.existing.currency) }}.
+      </p>
+      <button type="button" class="btn-choice" data-testid="rule-choose-existing" @click="chooseExisting">
+        Edit this reminder
+      </button>
+      <button type="button" class="btn-choice" data-testid="rule-choose-separate" @click="chooseSeparate">
+        Create a separate one
+      </button>
+    </div>
+
+    <div v-else-if="!form && !loadError" class="skeleton-rows" aria-label="Loading">
       <div class="skeleton-row" />
       <div class="skeleton-row" />
     </div>
@@ -259,7 +310,7 @@ async function confirmDelete() {
         <p v-if="errors.label" class="field-error">{{ errors.label }}</p>
       </div>
 
-      <div class="field-block">
+      <div v-if="!separate" class="field-block">
         <div class="field-label">
           TYPE <span v-if="needsKind" class="field-needed">choose one</span>
         </div>
@@ -320,7 +371,11 @@ async function confirmDelete() {
 
       <div v-if="form.kind" class="field-block">
         <div class="field-label">MATCH</div>
+        <p v-if="separate" class="field-hint" data-testid="rule-separate-note">
+          Amounts are split between the reminders, so one payment never counts for the wrong one.
+        </p>
         <ScopeSelector
+          v-else
           :model-value="amountMode"
           :options="AMOUNT_OPTIONS"
           data-testid="rule-amount-mode"
@@ -436,6 +491,7 @@ async function confirmDelete() {
       </button>
       <button type="button" class="btn-cancel" @click="emit('close')">Cancel</button>
       <button
+        v-if="!choice"
         type="button"
         class="btn btn-primary save-btn"
         :disabled="!ready || pendingSync || busy || needsKind"
@@ -482,6 +538,30 @@ async function confirmDelete() {
 
 .sheet-note--error {
   color: var(--error);
+}
+
+.rule-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.btn-choice {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--recurring);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.field-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .field-block {

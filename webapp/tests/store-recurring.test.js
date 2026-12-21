@@ -126,6 +126,17 @@ describe("recurring store: rules", () => {
     expect(recheck).toHaveBeenCalled();
   });
 
+  it("shows the narrowed range of the reminder a separate one was split from", async () => {
+    const store = await loaded([makePaymentRule({ amount_low: 987 })]);
+    const narrowed = makePaymentRule({ amount_low: 1217 });
+    const post = vi
+      .spyOn(api, "postRule")
+      .mockResolvedValue({ status: "ok", rule: makeRule({ id: 2 }), adjusted: [narrowed] });
+    await store.createRule({ ...ids, separate: true }, body);
+    expect(post).toHaveBeenCalledWith({ ...ids, separate: true, ...body });
+    expect(store.rules).toEqual([narrowed, makeRule({ id: 2 })]);
+  });
+
   it("applies an edited form when an earlier attempt had already been stored", async () => {
     const store = await loaded();
     vi.spyOn(api, "postRule").mockRejectedValue(httpError(409));

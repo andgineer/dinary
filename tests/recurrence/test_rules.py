@@ -22,6 +22,7 @@ from dinary.recurrence.rules import (
     linked_expenses,
     matching_expenses,
     propose,
+    separate,
 )
 
 TODAY = date(2026, 9, 20)
@@ -177,3 +178,44 @@ def test_an_expense_finds_its_rule():
     assert find_rule(spend("2026-09-25", 100), "category:internet", [rule]) is None
     assert find_rule(spend("2026-09-09", 900), "category:internet", [rule]) is None
     assert find_rule(spend("2026-01-01", 1, id_=-1), "category:other", [rule]) == rule
+
+
+def payment(id_, amount, low, high):
+    bounds = [None if bound is None else Decimal(bound) for bound in (low, high)]
+    return calendar_rule(id=id_, amount=Decimal(amount), match=MatchRange("RSD", *bounds))
+
+
+def bounds(rule):
+    return rule.match.low, rule.match.high
+
+
+@pytest.mark.parametrize(
+    ("new", "other", "new_bounds", "other_bounds"),
+    [
+        # The new range takes in the other payment, so they part midway.
+        ((1000, 500, 1500), (1480, 987, 2220), ("500", "1216.55"), ("1216.56", "2220")),
+        ((1480, 987, 2220), (1000, 667, 1500), ("1216.56", "2220"), ("667", "1216.55")),
+        # A limit the user chose is kept.
+        ((1000, 900, 1100), (1480, 987, 2220), ("900", "1100"), ("1100.01", "2220")),
+        ((1480, 1400, 1600), (1000, 667, 1500), ("1400", "1600"), ("667", "1399.99")),
+        ((1000, None, None), (1480, None, None), (None, "1216.55"), ("1216.56", None)),
+    ],
+)
+def test_separate_payments_share_no_amounts(new, other, new_bounds, other_bounds):
+    kept, (changed,) = separate(payment(2, *new), [payment(1, *other)])
+    wanted = [
+        tuple(None if bound is None else Decimal(bound) for bound in pair)
+        for pair in (new_bounds, other_bounds)
+    ]
+    assert [bounds(kept), bounds(changed)] == wanted
+
+
+def test_separating_leaves_rules_that_do_not_compete():
+    new = payment(3, 1000, 900, 1100)
+    others = [
+        payment(1, 1480, 1300, 1600),
+        payment(2, 1000, 900, 1100),
+        calendar_rule(id=4, amount=Decimal(1100), match=MatchRange("EUR", None, None)),
+        calendar_rule(id=5, schedule=Schedule(RuleKind.INTERVAL, interval_days=7), amount=None),
+    ]
+    assert separate(new, others) == (new, [])

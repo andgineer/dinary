@@ -123,6 +123,7 @@ export function makePrefill(overrides = {}) {
       category_name: "Internet",
     },
     existing_rule: null,
+    separate_proposal: null,
     proposal: {
       kind: "calendar",
       label: "Internet",

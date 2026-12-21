@@ -1,9 +1,9 @@
 """Reminders the user confirmed: how they match expenses, and what to propose for a new one."""
 
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from enum import StrEnum
 from statistics import median
 
@@ -161,6 +161,59 @@ def _claims(rule: Rule, entry: Evidence) -> bool:
     return bool(matching_expenses(rule, [entry]))
 
 
+def can_stand_apart(rule: Rule, entry: Evidence) -> bool:
+    """Tell whether an expense the rule claims may still start another payment reminder.
+
+    Only a usual amount can tell two payments for the same product apart.
+    """
+    return (
+        rule.schedule.kind is RuleKind.CALENDAR
+        and rule.amount is not None
+        and rule.source_expense_id != entry.expense_id
+    )
+
+
+def _split_ranges(new: Rule, other: Rule) -> tuple[Rule, Rule]:
+    """Give each payment its own amounts. Equal prices keep a shared range."""
+    if (
+        other.schedule.kind is not RuleKind.CALENDAR
+        or new.amount is None
+        or other.amount is None
+        or new.amount == other.amount
+        or not new.match.overlaps(other.match)
+    ):
+        return new, other
+    lower, upper = sorted((new.amount, other.amount))
+    limit = (lower * upper).sqrt().quantize(_CENT, ROUND_FLOOR)
+    if new.amount < other.amount:
+        # A limit the user chose stands unless it takes in the other payment itself.
+        if new.match.high is not None and new.match.high < other.amount:
+            limit = new.match.high
+        cheaper, dearer = new, other
+    else:
+        if new.match.low is not None and new.match.low > other.amount:
+            limit = new.match.low - _CENT
+        cheaper, dearer = other, new
+    cheaper = replace(cheaper, match=replace(cheaper.match, high=limit))
+    dearer = replace(dearer, match=replace(dearer.match, low=limit + _CENT))
+    return (cheaper, dearer) if new.amount < other.amount else (dearer, cheaper)
+
+
+def separate(new: Rule, others: Iterable[Rule]) -> tuple[Rule, list[Rule]]:
+    """Return the new rule and the other rules that had to change so that no ranges overlap."""
+    changed = []
+    for other in others:
+        new, kept = _split_ranges(new, other)
+        if kept != other:
+            changed.append(kept)
+    return new, changed
+
+
+def usual_range(amount: Decimal, currency: str) -> MatchRange:
+    ratio = _SETTINGS.max_amount_ratio
+    return MatchRange(currency, (amount / ratio).quantize(_CENT), (amount * ratio).quantize(_CENT))
+
+
 def group_key_is_category(key: str) -> bool:
     return key.startswith("category:")
 
@@ -260,15 +313,15 @@ def propose(
     if kind is RuleKind.INTERVAL and interval is None:
         missing.append("interval_days")
     amount = _current_amount(entry, group, pattern, patterns)
-    ratio = _SETTINGS.max_amount_ratio
+    accepted = usual_range(amount, entry.currency)
     return Proposal(
         kind=kind,
         label=group.name or entry.name,
         currency=entry.currency,
         day=pattern.target.day if pattern else entry.day.day,
         amount=amount.quantize(_CENT),
-        amount_low=(amount / ratio).quantize(_CENT),
-        amount_high=(amount * ratio).quantize(_CENT),
+        amount_low=accepted.low or amount,
+        amount_high=accepted.high or amount,
         interval_days=interval,
         missing=tuple(missing),
     )

@@ -490,6 +490,11 @@ card.
 - **New becomes edit.** An expense that already has a reminder opens that reminder
   (`EDIT REMINDER`), also when the conflict is discovered only on save; a toast
   says so and the sheet switches in place.
+- **Fitting another reminder is a choice.** When the expense only fits a payment
+  reminder started from another expense, the sheet names that reminder with its usual
+  amount and asks: **Edit this reminder** or **Create a separate one**. Nothing can be
+  saved before the choice. A separate reminder is always a payment with a usual
+  amount, so its form has no type and no "any amount" option.
 - **Pause is a state, not a word.** An existing reminder shows the state divider
   (`Eye` / `EyeOff`) with a `Power` button that pauses or resumes it. Delete sits
   on the left of the footer and confirms through `ConfirmDeleteSheet`; deleting a

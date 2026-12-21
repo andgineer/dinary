@@ -5,7 +5,7 @@ import * as api from "../src/api/recurring.js";
 import RuleSheet from "../src/components/RuleSheet.vue";
 import { useRecurringStore } from "../src/stores/recurring.js";
 import { useToastStore } from "../src/stores/toast.js";
-import { httpError, makePrefill, makeRule, makeScreen, plainText } from "./_recurringFixtures.js";
+import { httpError, makePaymentRule, makePrefill, makeRule, makeScreen, plainText } from "./_recurringFixtures.js";
 
 beforeEach(async () => {
   await allure.epic("Recurring");
@@ -280,6 +280,83 @@ describe("RuleSheet: queued expense", () => {
     expect(find("rule-label").element.value).toBe("Fibre");
     expect(find("rule-day").element.value).toBe("9");
     expect(save().element.disabled).toBe(false);
+  });
+});
+
+describe("RuleSheet: an expense that fits another reminder", () => {
+  const mobile = makePaymentRule({ label: "mobile", amount: 1480, amount_low: 986.66, amount_high: 2220 });
+  const separateProposal = {
+    ...makePrefill().proposal,
+    label: "Mobile",
+    amount: 1000,
+    amount_low: 666.67,
+    amount_high: 1216.55,
+  };
+
+  async function openChoice() {
+    vi.spyOn(api, "fetchPrefill").mockResolvedValue(
+      makePrefill({ existing_rule: mobile, separate_proposal: separateProposal }),
+    );
+    await openSheet({ source: { query: QUERY } });
+  }
+
+  it("asks before it opens the other reminder", async () => {
+    await openChoice();
+    expect(plainText(find("rule-choice"))).toContain("Mobile , usually 1,480 RSD");
+    expect(find("rule-label").exists()).toBe(false);
+    expect(save().exists()).toBe(false);
+  });
+
+  it("edits the other reminder when asked to", async () => {
+    await openChoice();
+    const put = vi.spyOn(api, "putRule").mockResolvedValue({ rule: mobile });
+    await find("rule-choose-existing").trigger("click");
+    expect(wrapper.text()).toContain("EDIT REMINDER");
+    await save().trigger("click");
+    await flushPromises();
+    expect(put).toHaveBeenCalledWith(1, expect.objectContaining({ amount: 1480 }));
+  });
+
+  it("creates a separate reminder and leaves the other one in place", async () => {
+    await openChoice();
+    const post = vi.spyOn(api, "postRule").mockResolvedValue({ status: "ok", rule: makeRule({ id: 2 }), adjusted: [] });
+    const put = vi.spyOn(api, "putRule");
+    await find("rule-choose-separate").trigger("click");
+    expect(wrapper.text()).toContain("NEW REMINDER");
+    expect(find("rule-kind").exists()).toBe(false);
+    expect(find("rule-amount-mode").exists()).toBe(false);
+    await save().trigger("click");
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expense_id: 5,
+        separate: true,
+        kind: "calendar",
+        amount: 1000,
+        amount_low: 666.67,
+        amount_high: 1216.55,
+      }),
+    );
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("needs a usual amount to tell the reminders apart", async () => {
+    await openChoice();
+    const post = vi.spyOn(api, "postRule");
+    await find("rule-choose-separate").trigger("click");
+    await find("rule-amount").setValue("");
+    await save().trigger("click");
+    expect(wrapper.text()).toContain("Enter the usual amount");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("asks again each time it opens", async () => {
+    await openChoice();
+    await find("rule-choose-separate").trigger("click");
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(find("rule-choice").exists()).toBe(true);
   });
 });
 

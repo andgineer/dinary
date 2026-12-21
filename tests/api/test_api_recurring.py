@@ -476,6 +476,93 @@ def test_a_second_rule_for_the_same_product_is_refused(client, requests):
     assert response.json()["detail"]["rule_id"] == rule["id"]
 
 
+def prefill(client, expense):
+    return client.get("/api/recurring/prefill", params={"expense_id": expense}).json()
+
+
+def separate_body(client, expense, **fields):
+    proposal = prefill(client, expense)["separate_proposal"]
+    proposal.pop("interval_days")
+    ids = {"client_rule_id": "separate", "expense_id": expense, "separate": True}
+    return proposal | ids | fields
+
+
+def mobile_rule(client):
+    source = spend(days_ago(31), 1480)
+    return create(
+        client,
+        calendar(
+            expense_id=source,
+            label="Mobile",
+            amount=1480,
+            amount_low=986.66,
+            amount_high=2220,
+            day_of_month=days_ago(31).day,
+        ),
+    )["rule"]
+
+
+def test_a_cheaper_payment_gets_its_own_reminder(client, requests):
+    first = mobile_rule(client)
+    expense = spend(days_ago(0), 1000)
+    refresh()
+    (paid,) = client.get("/api/recurring").json()["rules"]
+    assert (paid["status"], paid["last"]["totals"][0]["amount"]) == ("recorded", 1000.0)
+    assert prefill(client, expense)["existing_rule"]["id"] == first["id"]
+
+    created = create(client, separate_body(client, expense))
+    assert (created["rule"]["amount"], created["rule"]["amount_high"]) == (1000.0, 1216.55)
+    (adjusted,) = created["adjusted"]
+    assert (adjusted["id"], adjusted["amount"]) == (first["id"], 1480.0)
+    assert (adjusted["amount_low"], adjusted["amount_high"]) == (1216.56, 2220.0)
+
+    refresh()
+    rules = {rule["amount"]: rule for rule in client.get("/api/recurring").json()["rules"]}
+    assert rules[1000.0]["status"] == "recorded"
+    assert rules[1480.0]["status"] != "recorded"
+    assert rules[1480.0]["last"]["totals"][0]["amount"] == 1480.0
+    assert prefill(client, expense)["existing_rule"]["id"] == created["rule"]["id"]
+
+
+def test_a_retried_separate_reminder_is_created_once(client, requests):
+    mobile_rule(client)
+    body = separate_body(client, spend(days_ago(0), 1000))
+    created, again = create(client, body), create(client, body)
+    assert (again["status"], again["rule"]) == ("duplicate", created["rule"])
+    assert query("SELECT COUNT(*) FROM recurrence_rules") == [(2,)]
+
+
+def test_the_source_expense_starts_only_one_reminder(client, requests):
+    rule = mobile_rule(client)
+    source = rule["source_expense_id"]
+    assert prefill(client, source)["separate_proposal"] is None
+    body = calendar(expense_id=source, client_rule_id="other", separate=True)
+    response = client.post("/api/recurring/rules", json=body)
+    assert response.status_code == 409
+    assert response.json()["detail"]["rule_id"] == rule["id"]
+
+
+def test_a_reminder_for_any_amount_cannot_be_split(client, requests):
+    source, expense = spend(days_ago(31), 1480), spend(days_ago(0), 1000)
+    rule = calendar(expense_id=source, day_of_month=days_ago(31).day)
+    for name in ("currency", "amount", "amount_low", "amount_high"):
+        rule.pop(name)
+    create(client, rule)
+    offered = prefill(client, expense)
+    assert offered["existing_rule"] is not None
+    assert offered["separate_proposal"] is None
+
+
+def test_a_separate_reminder_needs_a_usual_amount(client, requests):
+    expense = spend(days_ago(0), 1000)
+    for body in (calendar(amount=None), interval()):
+        response = client.post(
+            "/api/recurring/rules",
+            json=body | {"expense_id": expense, "separate": True},
+        )
+        assert response.status_code == 422
+
+
 def test_a_timer_for_one_expense_does_not_own_its_category(client, requests):
     for months_back in range(1, 5):
         spend(days_ago(30 * months_back), 5200, "internet")

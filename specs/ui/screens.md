@@ -172,7 +172,8 @@ expense finishing its sync, leaves it in place.
 
 **Make recurring** (`Repeat`) opens the rule sheet for the expense on the card. When
 the expense already has a reminder the action reads **Edit reminder** (`Pencil`) and
-opens that reminder. While the expense is queued the date line adds **· Pending
+opens that reminder, or asks first when the expense could also start a separate one
+(see [Rule sheet](patterns.md#rule-sheet)). While the expense is queued the date line adds **· Pending
 sync**; the sheet opens at once and can be saved once the expense syncs. Opening or
 closing the sheet keeps any new entry in progress. A refund, an import or a receipt
 adjustment shows the card without the action, and a card whose expense was deleted

@@ -49,12 +49,16 @@ from dinary.recurrence.matching import MatchRange, day_in_month, month_index
 from dinary.recurrence.rules import (
     EARLIEST_REMINDER_DAYS,
     LATEST_REMINDER_DAYS,
+    Proposal,
     Rule,
     RuleKind,
     Schedule,
+    can_stand_apart,
     find_rule,
     first_due,
     propose,
+    separate,
+    usual_range,
 )
 
 # SQLite integers are signed 64-bit.
@@ -138,6 +142,8 @@ class RuleCreateRequest(RuleFields):
     client_rule_id: str = Field(min_length=1, max_length=100)
     expense_id: int | None = Field(None, ge=1, le=MAX_ID)
     client_expense_id: str | None = Field(None, min_length=1, max_length=100)
+    #: The expense fits another reminder, but the user wants one more for a different payment.
+    separate: bool = False
 
     @field_validator("client_rule_id", "client_expense_id", mode="after")
     @classmethod
@@ -148,6 +154,8 @@ class RuleCreateRequest(RuleFields):
     def _check_source(self) -> Self:
         if (self.expense_id is None) == (self.client_expense_id is None):
             raise ValueError("Give either expense_id or client_expense_id")
+        if self.separate and (self.kind is not RuleKind.CALENDAR or self.amount is None):
+            raise ValueError("A separate reminder must be a payment with a usual amount")
         return self
 
 
@@ -327,6 +335,46 @@ def _parse_source(source: PrefillSource) -> tuple[PrefillSource, RuleKind | None
     return PrefillSource(expense_id=int(parts[2])), RuleKind(parts[1])
 
 
+def _proposal_json(proposal: Proposal, label: str) -> dict:
+    return {
+        "kind": proposal.kind,
+        "label": label,
+        "currency": proposal.currency,
+        "amount": float(proposal.amount),
+        "amount_low": float(proposal.amount_low),
+        "amount_high": float(proposal.amount_high),
+        "day_of_month": proposal.day,
+        "every_months": 1,
+        "interval_days": proposal.interval_days,
+        "remind_offset_days": 0,
+    }
+
+
+def _separate_proposal(
+    entry: Evidence,
+    group_rules: list[Rule],
+    proposal: Proposal,
+) -> Proposal:
+    """Propose a payment of this expense's own amount beside the reminders of its product."""
+    draft = Rule(
+        id=0,
+        label=proposal.label,
+        schedule=Schedule(RuleKind.CALENDAR, day=proposal.day),
+        start=entry.day,
+        group_key="",
+        match=usual_range(entry.amount, entry.currency),
+        amount=entry.amount,
+    )
+    match = separate(draft, group_rules)[0].match
+    return replace(
+        proposal,
+        kind=RuleKind.CALENDAR,
+        amount=entry.amount,
+        amount_low=match.low or entry.amount,
+        amount_high=match.high or entry.amount,
+    )
+
+
 def prefill_rule(con: sqlite3.Connection, source: PrefillSource) -> dict:
     source, wanted = _parse_source(source)
     entry = _source_purchase(con, source).evidence
@@ -340,6 +388,11 @@ def prefill_rule(con: sqlite3.Connection, source: PrefillSource) -> dict:
         [entry.expense_id],
     ).fetchone()
     label = proposal.label or row["category_name"]
+    label = (label[:1].upper() + label[1:])[:80]
+    apart = None
+    if existing and can_stand_apart(existing, entry):
+        group_rules = [item.rule for item in stored.values() if item.rule.group_key == group.key]
+        apart = _proposal_json(_separate_proposal(entry, group_rules, proposal), label)
     return {
         "expense": {
             "id": entry.expense_id,
@@ -352,18 +405,8 @@ def prefill_rule(con: sqlite3.Connection, source: PrefillSource) -> dict:
             "category_name": row["category_name"],
         },
         "existing_rule": _rule_json(stored[existing.id]) if existing else None,
-        "proposal": {
-            "kind": proposal.kind,
-            "label": (label[:1].upper() + label[1:])[:80],
-            "currency": proposal.currency,
-            "amount": float(proposal.amount),
-            "amount_low": float(proposal.amount_low),
-            "amount_high": float(proposal.amount_high),
-            "day_of_month": proposal.day,
-            "every_months": 1,
-            "interval_days": proposal.interval_days,
-            "remind_offset_days": 0,
-        },
+        "proposal": _proposal_json(proposal, label),
+        "separate_proposal": apart,
         "missing": list(proposal.missing),
     }
 
@@ -389,7 +432,8 @@ def _apply(fields: RuleFields, rule: Rule, source_day: date) -> Rule:
 
 
 def create_rule(con: sqlite3.Connection, body: RuleCreateRequest) -> dict:
-    request = body.model_dump_json()
+    # Left out when unused, so that a retry still equals a request stored without it.
+    request = body.model_dump_json(exclude=None if body.separate else {"separate"})
     with transaction(con):
         if created := find_created(con, body.client_rule_id):
             stored, original = created
@@ -398,12 +442,14 @@ def create_rule(con: sqlite3.Connection, body: RuleCreateRequest) -> dict:
                     status_code=409,
                     detail="client_rule_id already exists with different data",
                 )
-            return {"status": "duplicate", "rule": _rule_json(stored)}
+            return {"status": "duplicate", "rule": _rule_json(stored), "adjusted": []}
         source = PrefillSource(body.expense_id, body.client_expense_id)
         entry = _source_purchase(con, source).evidence
         description = DescriptionKey(entry.name, entry.category)
         key = group_key(description, load_hints(con).get(description))
-        if existing := find_rule(entry, key, (item.rule for item in list_rules(con))):
+        rules = [item.rule for item in list_rules(con)]
+        existing = find_rule(entry, key, rules)
+        if existing and not (body.separate and can_stand_apart(existing, entry)):
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -422,8 +468,14 @@ def create_rule(con: sqlite3.Connection, body: RuleCreateRequest) -> dict:
             source_expense_id=entry.expense_id,
             expense_ids=(entry.expense_id,),
         )
-        stored = insert_rule(con, _apply(body, blank, entry.day), body.client_rule_id, request)
-    return {"status": "ok", "rule": _rule_json(stored)}
+        rule, changed = _apply(body, blank, entry.day), []
+        if body.separate:
+            rule, changed = separate(rule, [known for known in rules if known.group_key == key])
+        for other in changed:
+            update_rule(con, other)
+        stored = insert_rule(con, rule, body.client_rule_id, request)
+        adjusted = [_rule_json(_require_rule(con, other.id)) for other in changed]
+    return {"status": "ok", "rule": _rule_json(stored), "adjusted": adjusted}
 
 
 def _require_rule(con: sqlite3.Connection, rule_id: int) -> StoredRule:

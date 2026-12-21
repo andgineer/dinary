@@ -235,6 +235,14 @@ days before to fourteen days after the due date.
   product. Deleting a rule never deletes an expense.
 - An expense starts at most one reminder; offering a second one opens the existing
   reminder instead.
+- An expense that only fits a payment reminder started from another expense can start a
+  separate one, because one product may have several payments, such as two phone plans.
+  The user chooses between editing the existing reminder and creating a separate one.
+  The amount ranges of payment reminders for the same product are then split so that
+  they do not overlap: at the limit the user chose, or midway between the usual amounts
+  when that limit would take in the other payment. Reminders with the same usual
+  amount keep a shared range, and each needs its own entry. A reminder that accepts any
+  amount cannot be split.
 - A rule follows its product when grouping changes: it remembers its recent expenses
   and finds the product they now belong to.
 - A rule started from an expense known only by its category, without an amount
