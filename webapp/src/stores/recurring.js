@@ -44,11 +44,14 @@ function isScreen(data) {
   return LISTS.every((list) => Array.isArray(data?.[list])) && data.receipts_queue != null;
 }
 
+const OLD_DATA_KEYS = ["dinary:recurring:v2"];
+
 export const useRecurringStore = defineStore("recurring", () => {
+  for (const key of OLD_DATA_KEYS) localStorage.removeItem(key);
   const cache = useStaleCache({
     dirtyKey: "dinary:recurring:dirty",
     fetchedKey: "dinary:recurring:fetchedAt",
-    dataKey: "dinary:recurring:v2",
+    dataKey: "dinary:recurring:v3",
   });
   const { dirtyFlag, lastFetchedAt } = cache;
   const cached = cache.readCache();

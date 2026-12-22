@@ -108,6 +108,9 @@ Fix `inv pre` errors in the same change even when they look pre-existing or unre
 - Tests for an `inv` task module's helpers go in `tests/tasks/test_tasks_<module>.py`.
 - An `AggregateError` / `ECONNREFUSED` block in the `npm test` output means a real `fetch()` escaped the mocks. It is a bug to fix even when every test reports passed. `vi.spyOn(store, "fn")` does not intercept calls between functions inside the same Pinia setup store; mock the API module function instead.
 
+### PWA caches
+- The PWA keeps API answers in `localStorage` and reuses a copy fetched today until the next day, also after an update. When a change adds or reshapes a field in a cached answer, bump that store's cache key in the same change and remove the old key, or the new app shows the old copy without the field until tomorrow.
+
 ### Linting
 - `inv pre` is the only gate. Never run ruff (or `uvx ruff` / `uv run ruff`) directly; never bypass hooks with `--no-verify`.
 - Never suppress complexity rules (`# noqa: PLR0915`, `PLR0913`, `C901` and the like). Fix the function: extract helpers, group parameters into a dataclass, split branches into named functions.

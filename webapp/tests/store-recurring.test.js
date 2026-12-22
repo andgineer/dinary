@@ -372,11 +372,22 @@ describe("recurring store: hidden products", () => {
 
 describe("recurring store: unusable data", () => {
   it("ignores a cache it cannot show and fetches again", async () => {
-    localStorage.setItem("dinary:recurring:v2", JSON.stringify({ version: "old" }));
+    localStorage.setItem("dinary:recurring:v3", JSON.stringify({ version: "old" }));
     localStorage.setItem("dinary:recurring:fetchedAt", String(Date.now()));
     const fetch = mockScreen();
     const store = useRecurringStore();
     expect(store.screen).toBeNull();
+    await store.loadIfNeeded();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches again instead of showing today's copy from the previous app version", async () => {
+    localStorage.setItem("dinary:recurring:v2", JSON.stringify(makeScreen({ rules: [makeRule()] })));
+    localStorage.setItem("dinary:recurring:fetchedAt", String(Date.now()));
+    const fetch = mockScreen();
+    const store = useRecurringStore();
+    expect(store.screen).toBeNull();
+    expect(localStorage.getItem("dinary:recurring:v2")).toBeNull();
     await store.loadIfNeeded();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
