@@ -30,7 +30,7 @@
 | src/dinary/api/controllers/income.py                           |       57 |        2 |     96% |   134-135 |
 | src/dinary/api/controllers/llm.py                              |       56 |        1 |     98% |        32 |
 | src/dinary/api/controllers/receipt\_queue.py                   |       68 |        3 |     96% |99, 122, 197 |
-| src/dinary/api/controllers/recurring.py                        |      292 |        6 |     98% |101, 134-135, 232-233, 321 |
+| src/dinary/api/controllers/recurring.py                        |      294 |        6 |     98% |101, 134-135, 238-239, 328 |
 | src/dinary/api/controllers/rules.py                            |       77 |        2 |     97% |     58-59 |
 | src/dinary/api/currencies.py                                   |       33 |        0 |    100% |           |
 | src/dinary/api/expense\_corrections.py                         |       15 |        0 |    100% |           |
@@ -108,7 +108,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9486** |  **772** | **92%** |           |
+| **TOTAL**                                                      | **9488** |  **772** | **92%** |           |
 
 
 ## Setup coverage badge
