@@ -7,6 +7,7 @@ import ReminderRow from "../components/ReminderRow.vue";
 import RuleSheet from "../components/RuleSheet.vue";
 import SupplyRow from "../components/SupplyRow.vue";
 import { capitalize, formatAge, formatDay, localIsoDay } from "../composables/recurringFormat.js";
+import { arrangeRules } from "../composables/ruleList.js";
 import { useNow } from "../composables/useNow.js";
 import { useRecurringRefresh } from "../composables/useRecurringRefresh.js";
 import { useQueueStore } from "../stores/queue.js";
@@ -22,6 +23,7 @@ const now = useNow();
 
 // One row at a time across all sections.
 const expandedRow = ref(null);
+const rulesOpen = ref(false);
 const discoverOpen = ref(false);
 const hiddenOpen = ref(false);
 const sheetOpen = ref(false);
@@ -37,17 +39,8 @@ const supplySections = computed(() => [
   { id: "next-shopping", title: "Next shopping", rows: screen.value.next_shopping },
   { id: "also-consider", title: "Also consider", rows: screen.value.also_consider },
 ]);
-// The most urgent first; a rule still being worked out keeps a place among the active ones.
-const RULE_ORDER = ["missing", "due", "review", null, "expected", "recorded", "settled", "paused"];
-const rulePosition = (rule) => RULE_ORDER.indexOf(rule.paused ? "paused" : rule.status);
-const ruleRows = computed(() =>
-  [...store.rules].sort(
-    (a, b) =>
-      rulePosition(a) - rulePosition(b) ||
-      (a.next_date ?? "").localeCompare(b.next_date ?? "") ||
-      a.id - b.id,
-  ),
-);
+const arranged = computed(() => arrangeRules(store.rules, new Date(now.value)));
+const shownRules = computed(() => (rulesOpen.value ? arranged.value.all : arranged.value.nearest));
 const hasLists = computed(
   () =>
     store.rules.length > 0 ||
@@ -161,19 +154,34 @@ async function hide(item) {
     </div>
 
     <template v-if="screen">
-      <section v-if="ruleRows.length" class="recurring-section" data-testid="my-rules">
+      <section v-if="arranged.all.length" class="recurring-section" data-testid="my-rules">
         <h2 class="section-title">My rules</h2>
-        <ReminderRow
-          v-for="rule in ruleRows"
-          :key="rule.id"
-          :rule="rule"
-          :expanded="expandedRow === `rule-${rule.id}`"
-          :can-settle="canSave"
-          @toggle="toggleRow(`rule-${rule.id}`)"
-          @open-rule="openSheet({ rule })"
-          @settle="save(() => store.settleCycle(rule.id, rule.cycle_date))"
-          @unsettle="save(() => store.unsettleCycle(rule.id, rule.cycle_date))"
-        />
+        <div id="my-rules-rows" class="section-rows">
+          <ReminderRow
+            v-for="rule in shownRules"
+            :key="rule.id"
+            :rule="rule"
+            :expanded="expandedRow === `rule-${rule.id}`"
+            :can-settle="canSave"
+            @toggle="toggleRow(`rule-${rule.id}`)"
+            @open-rule="openSheet({ rule })"
+            @settle="save(() => store.settleCycle(rule.id, rule.cycle_date))"
+            @unsettle="save(() => store.unsettleCycle(rule.id, rule.cycle_date))"
+          />
+        </div>
+        <button
+          v-if="arranged.nearest.length < arranged.all.length"
+          type="button"
+          class="section-toggle"
+          :class="{ 'is-open': rulesOpen }"
+          :aria-expanded="rulesOpen ? 'true' : 'false'"
+          aria-controls="my-rules-rows"
+          data-testid="rules-toggle"
+          @click="rulesOpen = !rulesOpen"
+        >
+          All rules ({{ arranged.all.length }})
+          <ChevronDown :size="16" aria-hidden="true" />
+        </button>
       </section>
 
       <template v-for="section in paymentSections" :key="section.id">

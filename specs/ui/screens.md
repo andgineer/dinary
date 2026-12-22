@@ -201,6 +201,7 @@ background; behaviour, thresholds and privacy are in
 │  Edit rule   Mark as paid            │ Mark as paid only for a missed payment
 │  Internet                Paid  ⌄ │ ✎ │ folded
 │  Dec 8 · 3,600 RSD       Next Jan 8  │
+│  All rules (7)                    ⌄  │ expands inline, only when some are folded
 │                                      │
 │  Suggested payments                  │
 │  Mobile  1 payment · 900 RSD  ⌄ │ ✎  │ PaymentRow; ✎ creates a rule
@@ -244,8 +245,16 @@ Owned by `views/RecurringView.vue`, with rows from `ReminderRow`, `PaymentRow` a
   separate 44 px target that opens the rule sheet directly, for the rule or for a new one
   prefilled from the suggestion. A category with several suggested payments has no pencil:
   each payment has its own history and buttons inside.
-- **My rules** is the first section and the only place for rules. It holds every rule, one
-  `ReminderRow` each, the most urgent first and paused ones last. A payment reads `Paid`,
+- **My rules** is the first section and the only place for rules. It holds one
+  `ReminderRow` per rule: the overdue ones first, then the others by day from the nearest
+  to the latest, paused ones last. It opens with everything overdue, paid within the last
+  7 days or due within the next 7, and with at least three rules, so the nearest later ones
+  fill a short list. A recently paid rule stands at the day of its payment, and moves to its
+  next due date after that. Entries are matched to rules automatically and a match can be
+  wrong, so the user gets a week to notice a payment that was not really made and check the
+  rule's history.
+  **All rules (N)** below them expands the section inline to every rule and folds it back;
+  it is absent when nothing is folded. A payment reads `Paid`,
   `Marked as paid` or `Not paid`, with its last payment and its due or next date; a supply
   reads `Time to buy` or `Not needed yet`. A payment that is due or missed, and a supply
   to buy, is marked. `updating…` stands in until the server has taken a change into

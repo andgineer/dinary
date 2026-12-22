@@ -296,21 +296,51 @@ describe("RecurringView: rules", () => {
     expect(find("rule-sheet").text()).toContain("NEW REMINDER");
   });
 
-  it("lists every rule at the top, the most urgent first and paused ones last", async () => {
+  it("lists the rules at the top by date, the overdue first and paused ones last", async () => {
     await openView({
       rules: [
         makeRule({ id: 1, label: "Tea", paused: true, status: "paused" }),
-        makePaymentRule({ id: 2, label: "Rent", status: "recorded" }),
-        makePaymentRule({ id: 3, label: "Phone", status: "expected" }),
-        makeRule({ id: 4, label: "Milk", status: "due" }),
-        makePaymentRule({ id: 5, label: "Power" }),
-        makeRule({ id: 6, label: "New", status: null, next_date: null }),
+        makePaymentRule({ id: 2, label: "Rent", status: "recorded", next_date: "2999-01-08", cycle_date: "2020-01-08", last: null }),
+        makePaymentRule({ id: 3, label: "Phone", status: "expected", next_date: "2998-01-08", last: null }),
+        makeRule({ id: 4, label: "Milk", status: "due", next_date: "2020-01-02" }),
+        makePaymentRule({ id: 5, label: "Power", next_date: "2020-01-01" }),
+        makeRule({ id: 6, label: "New", status: null, next_date: null, last: null }),
       ],
       next_shopping: [makeSupply()],
     });
+    await find("rules-toggle").trigger("click");
     const names = find("my-rules").findAll(".reminder-name").map((name) => name.text());
     expect(names).toEqual(["Power", "Milk", "New", "Phone", "Rent", "Tea"]);
     expect(titles()[0]).toBe("My rules");
+  });
+
+  it("folds the rules beyond the nearest ones and unfolds them all on demand", async () => {
+    const paid = (id) =>
+      makePaymentRule({
+        id,
+        label: `Bill ${id}`,
+        status: "recorded",
+        cycle_date: "2020-01-01",
+        next_date: `2999-01-0${id}`,
+        last: { date: "2020-01-01", totals: [] },
+      });
+    await openView({ rules: [paid(5), paid(4), paid(3), paid(2), makePaymentRule({ id: 1, label: "Bill 1", next_date: "2020-01-01" })] });
+    const names = () => find("my-rules").findAll(".reminder-name").map((name) => name.text());
+    const toggle = find("rules-toggle");
+    expect(names()).toEqual(["Bill 1", "Bill 2", "Bill 3"]);
+    expect(toggle.text()).toBe("All rules (5)");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    await toggle.trigger("click");
+    expect(names()).toEqual(["Bill 1", "Bill 2", "Bill 3", "Bill 4", "Bill 5"]);
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    await toggle.trigger("click");
+    expect(names()).toHaveLength(3);
+  });
+
+  it("has nothing to unfold when every rule is already shown", async () => {
+    await openView({ rules: [makeRule(), makeRule({ id: 2, paused: true, status: "paused" })] });
+    expect(find("my-rules").findAll(".reminder-name")).toHaveLength(2);
+    expect(find("rules-toggle").exists()).toBe(false);
   });
 
   it("does not call the screen empty while there is a rule", async () => {
