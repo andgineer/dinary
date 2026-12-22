@@ -45,6 +45,8 @@ const secondaryText = computed(() => {
   return null;
 });
 
+const commentText = computed(() => props.expense.comment?.trim() || null);
+
 const amountText = computed(() => {
   const { amount_original: amt, currency_original: cur } = props.expense;
   if (amt == null) return null;
@@ -117,7 +119,10 @@ function onEditClick(e) {
           </span>
         </template>
         <span v-if="expense.event_name" class="event-name">· {{ expense.event_name }}</span>
-        <span v-if="amountText" class="row-amount">{{ amountText }}</span>
+        <span v-if="commentText || amountText" class="row-tail">
+          <span v-if="commentText" class="row-comment" data-testid="expense-comment">{{ commentText }}</span>
+          <span v-if="amountText" class="row-amount">{{ amountText }}</span>
+        </span>
       </div>
     </div>
   </div>
@@ -253,5 +258,26 @@ function onEditClick(e) {
   color: var(--muted);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* The comment and the amount wrap together, so a comment never leaves the amount alone on a line. */
+.row-tail {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
+/* Zero width plus growth: the comment takes only the room left beside the amount. */
+.row-comment {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 </style>

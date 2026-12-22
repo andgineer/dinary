@@ -124,6 +124,20 @@ describe("ExpenseRow — manual entry compact layout", () => {
   });
 });
 
+describe("ExpenseRow — comment", () => {
+  const comment = (expense) =>
+    mount(ExpenseRow, { props: { expense: { ...BASE, ...expense } } }).find('[data-testid="expense-comment"]');
+
+  it("shows the comment of a manual expense and of a receipt line", () => {
+    expect(comment({ comment: "vet, second visit" }).text()).toBe("vet, second visit");
+    expect(comment({ comment: "for the party", receipt_id: 7, item_name: "Hleb" }).text()).toBe("for the party");
+  });
+
+  it.each([undefined, null, "", "  "])("shows no comment line for %j", (value) => {
+    expect(comment({ comment: value }).exists()).toBe(false);
+  });
+});
+
 describe("ExpenseRow — warning border", () => {
   it("adds warning class when confidence_level < 4", () => {
     const w = mount(ExpenseRow, { props: { expense: { ...BASE, confidence_level: 3 } } });

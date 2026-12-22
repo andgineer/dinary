@@ -402,7 +402,7 @@ Two ordered sections in a single scroll container: **NEEDS REVIEW** (one row per
 │  ┌────────────────────────────────┐  │
 │  │ Karamel čoko prot.čok.   220   │  │ ExpenseRow (item-name primary)
 │  │ Lidl Beograd · 17 May    RSD   │  │
-│  │ Food › Sweets                  │  │
+│  │ Food › Sweets  for the par…    │  │ comment beside the category, when there is one
 │  └────────────────────────────────┘  │
 │  …more expenses…                     │
 │  [skeleton]                          │ infinite-scroll loading state
