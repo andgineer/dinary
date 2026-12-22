@@ -320,6 +320,19 @@ def test_deleting_a_rule(client, requests):
     assert client.post(f"{path}/pause").status_code == 404
 
 
+def test_a_rule_says_which_expenses_it_follows(client, requests):
+    named = create(client, calendar(expense_id=spend(days_ago(1), 600, comment="YouTube")))
+    assert named["rule"]["matches"] == {"name": "youtube", "category_name": "Internet"}
+    unnamed = calendar(client_rule_id="rule-c", expense_id=spend(days_ago(2), 100, "groceries"))
+    assert create(client, unnamed)["rule"]["matches"] == {
+        "name": None,
+        "category_name": "Groceries",
+    }
+    execute("UPDATE categories SET name = 'Home internet' WHERE code = 'internet'")
+    rules = client.get("/api/recurring").json()["rules"]
+    assert {r["matches"]["category_name"] for r in rules} == {"Home internet", "Groceries"}
+
+
 def test_paused_rules_stay_listed(client, requests):
     rule = create(client, calendar(expense_id=spend(days_ago(1), 3600)))["rule"]
     client.post(f"/api/recurring/rules/{rule['id']}/pause")

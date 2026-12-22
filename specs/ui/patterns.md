@@ -487,6 +487,11 @@ card.
   waits for it.
 - **Every prefilled choice is editable.** Switching the type keeps the values the
   server proposed for the other type, so no request is needed.
+- **What a reminder follows is shown, not edited.** An existing reminder says under
+  its name which description and category it follows, or that it follows the
+  expenses without a description in its category. The name is only the reminder's
+  title. What the reminder follows comes from the expense it was made from, and only
+  a reminder made from another expense can change it.
 - **New becomes edit.** An expense that already has a reminder opens that reminder
   (`EDIT REMINDER`), also when the conflict is discovered only on save; a toast
   says so and the sheet switches in place.

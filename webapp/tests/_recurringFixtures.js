@@ -39,6 +39,7 @@ export function makeRule(overrides = {}) {
     remind_offset_days: 0,
     start_date: "2026-12-05",
     source_expense_id: 123,
+    matches: { name: "coffee", category_name: "Drinks" },
     status: "expected",
     cycle_date: null,
     next_date: "2026-12-15",

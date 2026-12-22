@@ -54,6 +54,7 @@ describe("RuleSheet: create", () => {
 
     expect(api.fetchPrefill).toHaveBeenCalledWith(QUERY);
     expect(plainText(find("rule-source"))).toBe("Internet · Dec 8 · 3,600 RSD");
+    expect(find("rule-matches").exists()).toBe(false);
     await save().trigger("click");
     await flushPromises();
 
@@ -361,6 +362,22 @@ describe("RuleSheet: an expense that fits another reminder", () => {
 });
 
 describe("RuleSheet: edit", () => {
+  it("shows which expenses the rule follows without letting them be edited", async () => {
+    await openSheet({ source: { rule: makeRule() } });
+    expect(plainText(find("rule-matches"))).toBe("Matches “coffee” in Drinks");
+    expect(find("rule-matches").find("input").exists()).toBe(false);
+  });
+
+  it("names the category alone for a rule on expenses without a description", async () => {
+    await openSheet({ source: { rule: makeRule({ matches: { name: null, category_name: "Groceries" } }) } });
+    expect(plainText(find("rule-matches"))).toBe("Matches expenses without a description in Groceries");
+  });
+
+  it("leaves the line out for a cached rule that does not say what it follows", async () => {
+    await openSheet({ source: { rule: makeRule({ matches: undefined }) } });
+    expect(find("rule-matches").exists()).toBe(false);
+  });
+
   it("edits the rule an expense already has", async () => {
     vi.spyOn(api, "fetchPrefill").mockResolvedValue(makePrefill({ existing_rule: makeRule() }));
     const put = vi.spyOn(api, "putRule").mockResolvedValue({ rule: makeRule() });

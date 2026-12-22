@@ -308,6 +308,12 @@ async function confirmDelete() {
           @input="edit('label', $event.target.value)"
         />
         <p v-if="errors.label" class="field-error">{{ errors.label }}</p>
+        <p v-if="rule?.matches" class="field-hint field-hint--below" data-testid="rule-matches">
+          <template v-if="rule.matches.name">
+            Matches “{{ rule.matches.name }}” in {{ rule.matches.category_name }}
+          </template>
+          <template v-else>Matches expenses without a description in {{ rule.matches.category_name }}</template>
+        </p>
       </div>
 
       <div v-if="!separate" class="field-block">
@@ -566,6 +572,11 @@ async function confirmDelete() {
 
 .field-block {
   margin-bottom: 1.25rem;
+}
+
+.field-hint--below {
+  margin-top: 0.4rem;
+  overflow-wrap: anywhere;
 }
 
 .field-label {

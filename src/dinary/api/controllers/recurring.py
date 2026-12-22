@@ -176,9 +176,14 @@ def _float(amount: Decimal | None) -> float | None:
     return None if amount is None else float(amount)
 
 
-def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
+def _rule_json(
+    stored: StoredRule,
+    categories: dict[str, tuple[int, str]],
+    state: dict | None = None,
+) -> dict:
     """Describe a rule. State is unknown until a refresh has seen this revision."""
     rule = stored.rule
+    _, category = categories.get(rule.source_category, (None, rule.source_category))
     calendar = rule.schedule.kind is RuleKind.CALENDAR
     if state is None or state["revision"] != stored.revision:
         state = {
@@ -205,6 +210,7 @@ def _rule_json(stored: StoredRule, state: dict | None = None) -> dict:
         "remind_offset_days": rule.remind_offset_days,
         "start_date": rule.start.isoformat(),
         "source_expense_id": rule.source_expense_id,
+        "matches": {"name": rule.source_name or None, "category_name": category},
         "status": state["status"],
         "cycle_date": state["cycle_date"],
         "next_date": state["next_date"],
@@ -273,7 +279,8 @@ def build_recurring_screen(con: sqlite3.Connection) -> dict:
         **payload,
         "hidden": [_hidden_json(item, categories) for item in hidden],
         "rules": [
-            _rule_json(stored, states.get(str(stored.rule.id))) for stored in list_rules(con)
+            _rule_json(stored, categories, states.get(str(stored.rule.id)))
+            for stored in list_rules(con)
         ],
     }
 
@@ -406,7 +413,9 @@ def prefill_rule(con: sqlite3.Connection, source: PrefillSource) -> dict:
             "category_id": row["category_id"],
             "category_name": row["category_name"],
         },
-        "existing_rule": _rule_json(stored[existing.id]) if existing else None,
+        "existing_rule": (
+            _rule_json(stored[existing.id], _load_categories(con)) if existing else None
+        ),
         "proposal": _proposal_json(proposal, label),
         "separate_proposal": apart,
         "missing": list(proposal.missing),
@@ -444,7 +453,11 @@ def create_rule(con: sqlite3.Connection, body: RuleCreateRequest) -> dict:
                     status_code=409,
                     detail="client_rule_id already exists with different data",
                 )
-            return {"status": "duplicate", "rule": _rule_json(stored), "adjusted": []}
+            return {
+                "status": "duplicate",
+                "rule": _rule_json(stored, _load_categories(con)),
+                "adjusted": [],
+            }
         source = PrefillSource(body.expense_id, body.client_expense_id)
         entry = _source_purchase(con, source).evidence
         description = DescriptionKey(entry.name, entry.category)
@@ -476,8 +489,9 @@ def create_rule(con: sqlite3.Connection, body: RuleCreateRequest) -> dict:
         for other in changed:
             update_rule(con, other)
         stored = insert_rule(con, rule, body.client_rule_id, request)
-        adjusted = [_rule_json(_require_rule(con, other.id)) for other in changed]
-    return {"status": "ok", "rule": _rule_json(stored), "adjusted": adjusted}
+        categories = _load_categories(con)
+        adjusted = [_rule_json(_require_rule(con, other.id), categories) for other in changed]
+    return {"status": "ok", "rule": _rule_json(stored, categories), "adjusted": adjusted}
 
 
 def _require_rule(con: sqlite3.Connection, rule_id: int) -> StoredRule:
@@ -496,14 +510,14 @@ def edit_rule(con: sqlite3.Connection, rule_id: int, fields: RuleFields) -> dict
         # Without the source, the old start would put the first reminder in the past.
         base = source.evidence.day if source else max(rule.start, local_today())
         update_rule(con, _apply(fields, rule, base))
-        return {"rule": _rule_json(_require_rule(con, rule_id))}
+        return {"rule": _rule_json(_require_rule(con, rule_id), _load_categories(con))}
 
 
 def pause_rule(con: sqlite3.Connection, rule_id: int, *, paused: bool) -> dict:
     with transaction(con):
         _require_rule(con, rule_id)
         set_paused(con, rule_id, paused=paused)
-        return {"rule": _rule_json(_require_rule(con, rule_id))}
+        return {"rule": _rule_json(_require_rule(con, rule_id), _load_categories(con))}
 
 
 def _is_due_date(rule: Rule, due: date) -> bool:
@@ -525,7 +539,7 @@ def settle_cycle(con: sqlite3.Connection, rule_id: int, due: date, *, settled: b
         if settled and due > local_today():
             raise HTTPException(status_code=422, detail="This payment is not due yet")
         set_settled(con, rule_id, month_index(due), settled=settled)
-        return {"rule": _rule_json(_require_rule(con, rule_id))}
+        return {"rule": _rule_json(_require_rule(con, rule_id), _load_categories(con))}
 
 
 def remove_rule(con: sqlite3.Connection, rule_id: int) -> None:
