@@ -104,6 +104,7 @@ Fix `inv pre` errors in the same change even when they look pre-existing or unre
 ### Tests
 - Every new function or module needs tests in the same session. Never skip or defer.
 - Python: `uv run pytest` from the repo root. Frontend: `npm test` from `webapp/`, one test file per component / composable / store, mirroring the source path.
+- Use Node.js 22 for frontend tests, as CI does. Node.js 25 can shadow happy-dom's storage and cause `localStorage.clear is not a function` across the suite.
 - Verify with the full suite, never a narrow `pytest -k …` subset.
 - Tests for an `inv` task module's helpers go in `tests/tasks/test_tasks_<module>.py`.
 - An `AggregateError` / `ECONNREFUSED` block in the `npm test` output means a real `fetch()` escaped the mocks. It is a bug to fix even when every test reports passed. `vi.spyOn(store, "fn")` does not intercept calls between functions inside the same Pinia setup store; mock the API module function instead.

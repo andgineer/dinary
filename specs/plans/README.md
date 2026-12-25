@@ -7,5 +7,6 @@ deleted (anything spec-worthy moves into `specs/` first) and its row here goes w
 
 | # | Plan | Blocked by | Notes |
 |---|---|---|---|
+| 1 | [Refactor ledger writes, background jobs and PWA state](architecture-refactoring.md) | — | Start with atomic deletion and review actions. Each section can ship separately. |
 | 2 | [Improve recurring predictions in Dinary Analytics](recurring-predictions-analytics.md) | — | Optional analytics mode that proposes grouping and reminder refinements, scored by the replay. |
 | — | `analytics-llm-secrets.md` | — | Direction chosen (key entered once in the dashboard). Not scheduled until analytics runs on a second machine |
