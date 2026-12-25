@@ -1,5 +1,6 @@
 """Tests for the analytics LLM chat turn (dinary_analytics.llm)."""
 
+import asyncio
 import json
 
 import allure
@@ -131,6 +132,23 @@ def test_chat_key_available_also_sees_a_dotenv_beside_the_cwd(tmp_path, monkeypa
 
     (tmp_path / ".env").write_text(f"{key_ref()}=from-file\n")
     assert llm_module.chat_key_available() is True
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+def test_chat_key_available_in_a_running_event_loop(tmp_path, monkeypatch):
+    """Marimo can pick up a file key when the exported value is blank."""
+    ref = key_ref()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(ref, "   ")
+    monkeypatch.setenv(f"{ref}_OTHER", "unrelated")
+
+    async def check():
+        assert llm_module.chat_key_available() is False
+        (tmp_path / ".env").write_text(f"{ref}=from-file\n")
+        assert llm_module.chat_key_available() is True
+
+    asyncio.run(check())
 
 
 @allure.epic("Analytics")

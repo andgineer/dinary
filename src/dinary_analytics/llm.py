@@ -6,16 +6,14 @@ process's environment, so analytics touches neither the server nor its database.
 Tool calling drives the draft view (propose_view, query_ledger, …).
 """
 
-import contextlib
+import asyncio
 import inspect
-import os
 import re
 import typing
 from collections.abc import Callable, Sequence
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 import llmbroker
-from llmbroker.standalone.secrets import parse_env_file
 
 CHAT_ALIAS = "gpt-fast"
 
@@ -52,27 +50,13 @@ def key_ref() -> str:
     return row.provider.api_key_ref
 
 
-def _filled(value: str | None) -> bool:
-    """``llmbroker env`` writes bare ``KEY=`` lines, and llmbroker itself counts a
-    blank one as absent — so must this, or the chat calls with no key at all."""
-    return bool(value and value.strip())
-
-
 def chat_key_available() -> bool:
-    """Return True if the chat model's key is resolvable here.
-
-    Both sources a zero-config ``Broker`` reads, in its order: the environment,
-    then a ``.env`` beside the working directory. This gate does not merely warn —
-    ``run_chat_turn`` refuses to call on a False — so missing the second source
-    would disable a chat that would have worked.
-    """
+    """Return whether llmbroker can resolve the chat key from the environment or ``.env``."""
     ref = key_ref()
-    if _filled(os.getenv(ref)):
-        return True
-    values: dict[str, str] = {}
-    with contextlib.suppress(OSError):
-        values = parse_env_file(Path(".env").read_text(encoding="utf-8"))
-    return _filled(values.get(ref))
+    # Marimo already runs an event loop on the calling thread.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        refs = pool.submit(asyncio.run, llmbroker.Secrets(".env").refs(prefix=ref)).result()
+    return ref in refs
 
 
 # Functions defined inside Marimo cells get a `_cell_<id>_` prefix on __name__.
