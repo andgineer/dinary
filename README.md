@@ -91,7 +91,7 @@
 | src/dinary\_analytics/backup.py                                |       66 |       21 |     68% |18-19, 36-37, 54-55, 69-87, 91 |
 | src/dinary\_analytics/charts.py                                |       59 |        0 |    100% |           |
 | src/dinary\_analytics/connection.py                            |      102 |        9 |     91% |140-143, 186-187, 215-217 |
-| src/dinary\_analytics/llm.py                                   |       65 |        2 |     97% |   97, 100 |
+| src/dinary\_analytics/llm.py                                   |       58 |        2 |     97% |    81, 84 |
 | src/dinary\_analytics/notebooks/dashboard.py                   |      495 |      134 |     73% |44, 93, 102, 115, 132, 148-151, 165-207, 229-231, 233, 237-238, 295-365, 378, 470, 482-552, 566-578, 592-622, 636-670, 682-695, 700-702, 737-745, 756, 761-765, 770-774, 800, 816, 979, 1067, 1172, 1209-1212, 1245, 1303-1305, 1318-1319, 1324, 1363 |
 | src/dinary\_analytics/paths.py                                 |       18 |        0 |    100% |           |
 | src/dinary\_analytics/receipt\_replay.py                       |      113 |        2 |     98% |  102, 132 |
@@ -108,7 +108,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9488** |  **772** | **92%** |           |
+| **TOTAL**                                                      | **9481** |  **772** | **92%** |           |
 
 
 ## Setup coverage badge
