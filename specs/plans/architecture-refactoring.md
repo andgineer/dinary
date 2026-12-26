@@ -1,241 +1,371 @@
 # Refactor ledger writes, background jobs and PWA state
 
-Review baseline `e98a727990`. Start with the writes that can silently change or lose
-data. Then isolate job recovery and client state. Keep FastAPI, SQLite, one server
-process, separate laptop analytics and the two offline databases. Those boundaries
-fit the [deployment constraints](../reference/architecture.md).
+Implement **one numbered stage per assignment**. Start at 01 and follow the order
+below. Stages 01–21 are required. Stage 22 is optional. The
+[review evidence and expected outcomes](architecture-refactoring-rationale.md)
+use the same numbers. Each stage below contains its own implementation scope.
 
-Two rounds of independent review and challenge covered the server, PWA and
-analytics boundary. A static check of imports across 108 Python files in
-`src/` found no cycle among project modules. The tests in
-`tests/test_server_imports.py` enforce the server's dependency boundary.
-The main risks are competing writers and duplicated decisions across layers.
-The reproductions below used synthetic data and mocked external calls.
+## Handoff for the implementing model
 
-## Where responsibilities have accumulated
+> Implement only stage NN of `specs/plans/architecture-refactoring.md` on `main`.
+> Follow `AGENTS.md` and the delivery procedure below. Commit and push this stage
+> to `origin/main`, wait for its exact GitHub Actions CI run to succeed, report
+> the commit and run URL, then stop. Leave the next stage for a new assignment.
 
-| Area | Assessment |
-|---|---|
-| `background/classification/task.py` (731 lines) | This is the strongest candidate for a split. Scheduling, job recovery, SQL reads, classification policy and feedback preparation change for different reasons. It changed in 34 of the last 250 commits touching `src`, `webapp/src` or `tasks`. |
-| `ExpenseEditSheet.vue` (675), `stores/review.js` (431) and three API controllers | A single edit spans two HTTP writes in one mode. In another, the browser guesses which rows the server changed. Let the server determine affected rows and the store reconcile the cache. |
-| `stores/catalog.js` (673) | The store holds both category facts and copies used for quick picks. Give selection and display one source of truth before considering a larger split. |
-| `src/dinary_analytics/notebooks/dashboard.py` (1,363) and `recurrence/payments.py` (756) | Keep the 40 Marimo cells together and keep payment analysis free of I/O. Neither needs a split on length alone. |
-| `CategorySheet.vue` (851) and `RuleSheet.vue` (773) | The scripts occupy 234 and 250 lines respectively. Most of each file is template and CSS. Prioritize the duplicated persistence and form behavior below. |
+Replace NN with the two-digit stage number. Server paths start in `src/dinary/`
+and PWA paths in `webapp/src/`. Test paths start at the repository root.
 
-Paths below are relative to `src/dinary/` for the server and `webapp/src/` for the PWA.
-Work in the order below. Within a section, ship each correction with its own
-regression test before moving code. Sections 2 and 3 share the review store.
-Implement reset guards before changing how saves refresh lists. Sections 4
-through 7 can proceed independently. The last section is optional.
+## Delivery procedure for every stage
 
-## 1. Make expense deletion atomic
+1. Read `AGENTS.md` and run `bash scripts/setup-test-env.sh` in a fresh session.
+   Check `git status --short --branch` and `git fetch origin main`. Work directly
+   on `main`. Fast-forward if behind. Preserve unrelated changes and inspect
+   `git log --oneline origin/main..HEAD` before pushing. Never force-push.
+2. Check the preceding stage's commit and successful CI run on `main`. Use
+   `git log --oneline --grep='^Architecture [0-9][0-9] '` and the CI lookup below
+   if the handoff is missing. For 01 there is no preceding implementation stage.
+   If a predecessor is pending, wait. If it is missing or failed, report that
+   blocker and stop. If the requested stage was pushed already, resume its CI
+   check. If it is green, report its evidence and stop.
+3. Add or extend the listed tests. Reproduce defects before fixing them. For
+   moves, capture current behavior first. Cover each new helper. Use temporary
+   databases, fake IndexedDB and mocked external calls. Keep the stage small.
+   Update current product specs only where behavior changes. If a cached answer
+   changes shape, version its cache key and remove the old key in the same commit.
+4. Run `uv run inv pre` after each batch and repeat until every hook passes and
+   pyrefly reports zero errors. For PWA work run `(cd webapp && npm test)` on
+   Node 22 and check for escaped network requests. Finish with `uv run inv pre`
+   followed by the full `uv run pytest`. Fix failures and repeat after any edit.
+5. Review the staged diff. Commit this stage with a subject starting with
+   `Architecture NN ` followed by the change, for example
+   `Architecture 01 Delete manual expenses atomically`. Run `git push origin main`.
+   Verify the push and wait for the entire [CI workflow](../../.github/workflows/ci.yml).
+   Do not deploy or tag a release.
 
-`api/controllers/expenses.py::delete_expense_sync` deletes tags first on an
-autocommit connection. A queued Sheets job then blocks the expense delete. An
-in-memory SQLite reproduction left one expense, zero tags and one export job.
+### Verify the pushed commit
 
-Move the dependent-row deletes into `db/expenses.py`. Use the same cleanup for
-manual deletion and `db/receipts.py::_delete_receipt_expenses`, including requeue.
-The caller owns one transaction covering validation, tags, local export jobs and
-expenses. Preserve receipt-specific cleanup and the existing 404 and 409 responses.
-A local delete cannot undo an append already sent to Sheets.
+Run from the repository root. For a previous stage, set `sha` to that stage's
+full commit ID instead of using HEAD.
 
-Extend `tests/api/test_api_delete_expense.py` with a tagged expense and a pending
-job. Verify 204 and removal of all three rows. Force a failure on the final delete
-and verify rollback of all three. Exercise receipt deletion and reclassification too.
+```sh
+sha=$(git rev-parse HEAD)
+gh run list --repo andgineer/dinary --workflow ci.yml --branch main --event push \
+  --commit "$sha" --json databaseId,headSha,status,conclusion,url
+```
 
-## 2. Give each review action one owner
+If the list is empty, wait for registration and repeat the lookup. Use the
+matching run's numeric `databaseId` in place of `RUN_ID` below.
 
-**Rule editing.** In `components/ExpenseEditSheet.vue:222–228`, a rejected category
-approval can still be followed by a tag write. `stores/review.js::correct` consumes
-the error. The second request can confirm the old category across linked expenses.
-It can also fail after the first request committed. The fallback from a missing
-expense ID to a rule ID can target an unrelated expense.
+```sh
+gh run watch RUN_ID --repo andgineer/dinary --exit-status
+gh run view RUN_ID --repo andgineer/dinary --json headSha,status,conclusion,url
+```
 
-- Make the store report failure and keep the sheet open. Replace the two requests
-  with one rule-ID operation backed by `api/controllers/rules.py::approve_rule_category`.
-  Validate category and tags together. Commit the category, rule tags, linked
-  category changes and one review decision atomically. Preserve quick approval
-  when tags are omitted and distinguish an explicit empty selection.
-- **Proposed behavior change.** Edit rule tag defaults only. Leave historical
-  expense tags, including event tags, intact. Even a linked expense can have
-  extra tags. `query_rules` selects a maximum expense ID by name and chain,
-  which does not prove ownership. Never infer an expense ID from a rule ID.
-  Keep model ratings and recurrence refresh after commit.
-- Deploy backend support first. Keep the existing quick-approval request valid.
-  Keep the component responsible for form input and validation. Move request
-  construction and cache updates into the store so the component cannot submit
-  a second mutation after a failed first request.
-  Test missing and mismatched links, identical numeric IDs from different tables,
-  a linked expense with event tags, rejected approval, rollback on invalid
-  tags and one request on success in
-  `tests/api/test_api_rules_approve.py` and `webapp/tests/ExpenseEditSheet.test.js`.
+Only `headSha == sha`, `status == completed` and `conclusion == success` pass.
+If watching is unavailable, poll the run details. For failures inspect
+`gh run view RUN_ID --repo andgineer/dinary --log-failed`. Fix the current stage,
+rerun local checks, push a corrective commit with the same stage prefix and
+watch its new SHA. For a cancelled run or infrastructure failure, retry the
+same SHA when appropriate. If access or CI is blocked, report the SHA, URL if
+available and blocker. Leave the stage pending. Never advance on an older run.
 
-**Expense details.** A tag-only save sends the current category with
-`category_selected=false`. In a synthetic receipt, `_apply_edit_category` skipped
-the review record but still changed an LLM rule to user-corrected, raised confidence
-to four and cleared its tags and model call ID.
+After success report the stage, changes, local test results, full SHA, green CI
+URL and next stage number. **Stop.** Use this report and Git history for progress.
+Avoid a separate progress commit after CI. If a later push changes the stage,
+its latest SHA must also pass before the next assignment.
 
-Treat a details-only edit on an ordinary receipt as independent of classification.
-This is a proposed behavior change. Test that it preserves the rule, confidence,
-alternatives, model linkage and review history. Keep explicit same-category
-confirmation, deliberate rule edits and journal correction approval distinct.
-Preserve the existing rule upsert on an intentional single-item correction.
+## Ledger and review
 
-**Concurrent classification.** With a confidence-one rule waiting for inference,
-approving category 2 and then writing a delayed prediction for category 1
-restored category 1 and the model as the rule source. In
-`background/classification/persist.py::_write_single_item`, recheck the effective
-rule inside the write transaction before applying a delayed result. Respect
-chain precedence. A newer user correction wins over a stale match, inference
-or fallback. Apply its category and tags as an exact match, retaining event
-tags, the original prediction link and the batch's review cutoff. Pause and
-resume classification around approval in `tests/services/test_receipt_classification.py`.
-Verify the expense, rule, review and prediction history together.
+### 01. Delete an expense atomically
 
-## 3. Give the server authority over affected rows
+In `api/controllers/expenses.py::delete_expense_sync`, validate and delete in
+one transaction. Put cleanup of tags, local Sheets jobs and expenses in
+`db/expenses.py`. Reuse it from `db/receipts.py::_delete_receipt_expenses` under
+the existing caller transaction. Preserve receipt cleanup and reclassification.
 
-**Reset races.** In both `stores/income.js` and `stores/review.js`, a response
-from before reset appended obsolete rows after a new page had loaded and persisted
-them. The review count also reverted. Extract the expense feed's generation
-check into a small helper with an independent counter per list. Guard data,
-cache writes, counters, side effects, errors and loading cleanup. Keep this
-separate from `useStaleCache`'s dirty flag, which
-protects a mark made during a request. Resolve two requests in both orders and
-check the result after reload.
+**Verify** in `tests/api/test_api_delete_expense.py` that a tagged manual expense
+with an export job returns 204 and all three rows disappear. Force the last
+delete to fail and assert all three survive. Retain 404, receipt-backed 409,
+receipt deletion and requeue coverage.
 
-**Pagination.** With 21 doubtful rules, approving one of the first 20 left
-19 locally. Page two was empty because the server now had only 20. Restart
-the affected list from page one when a removal shifts an outstanding offset.
-Test that all 20 remaining rows are reachable once, including when correction
-rows precede rules. Guard the separate stuck-receipt request and its loading
-flag across reset. Implement these guards before adding more refetches.
+### 02. Accept rule tags in one approval transaction
 
-**Edit scope.** `tests/api/test_api_expenses_recent_patch.py:187–225` expects
-a rule update to propagate to all linked expenses even with the default single
-scope. `webapp/tests/store-review.test.js:615–634` expects an unchanged sibling.
-Wider scopes also match by item name, chain and date in
-`api/controllers/expense_corrections.py`.
+Extend the existing category approval in `api/rules.py` and
+`api/controllers/rules.py` with optional `tag_ids`. Omission preserves rule
+defaults. An empty list clears them. Validate category and tags before writing.
+Save rule defaults, propagate category and confidence to linked expenses and
+record one decision in one transaction. Preserve historical expense tags.
+Keep ratings and recurrence refresh after commit. Leave the PWA unchanged.
 
-Keep the tested server propagation and explain the effect of “Also update rule”
-beside the control. Let the store own reconciliation after save. For changes
-affecting multiple rows, invalidate and reload the affected feeds instead of
-replicating SQL in JavaScript. A failed refetch must leave the feed stale without
-repeating a successful write. Keep the local patch for unambiguous edits.
-Compare each scope with the checkbox on and off against a fresh server read,
-including after reload. Keep review and expense identities distinct.
+**Verify** in `tests/api/test_api_rules_approve.py` that category-only clients
+still work. Cover omitted, empty, valid and invalid tags, rollback, a rule
+without expenses, linked expenses with event tags, and at most one rating.
 
-## 4. Isolate worker recovery from receipt classification
+### 03. Save a rule from the PWA with one request
 
-A failed claim can end the only classification worker at startup or on a later
-sweep. In `db/receipts.py::claim_next_job`, comparing an ISO timestamp containing
-`T` with SQLite's space-separated cutoff also misses stale claims on the same UTC
-day. Existing stale fixtures use spaces.
+Use the approval from 02 in `api/review.js` and `stores/review.js`. In rule mode,
+`components/ExpenseEditSheet.vue` submits the category and selected rule tags by
+rule ID. Remove the follow-up expense write and ID fallback. Keep quick approval
+category-only. Report failure once, keep the sheet open and preserve the draft.
+Only update caches and close on success. Keep expense correction mode separate.
 
-1. Normalize both formats at comparison. Guard both claim paths against transient
-   SQLite contention, log the error and retry without spinning. Process or release
-   jobs already claimed before a later claim fails. Preserve cancellation.
-2. Invalidate the claim token and time on requeue. A stale release reproduced
-   an old retry count and error on a newly pending receipt. Require active
-   status and the matching token in the same transaction as each receipt-specific
-   write, including parsed items, store assignment, release and poisoning.
-   Stop processing on lost ownership. The final expense write already checks
-   both. Test an old worker resuming before and after the next claim.
-3. Leave wakeups, scheduling and retry handling in `background/classification/task.py`.
-   Move single-receipt orchestration into a sibling module. Isolate batch
-   preparation with its consistent read of rules, examples and feedback cutoff.
-   Pass the named batch through classification instead of unpacking nine values.
-   Keep broker calls outside database transactions and persistence with its
-   claim check in `persist.py`. Update importers and test patch targets directly.
-4. Share the cent-rounded journal decision between `_journal_items` and
-   `_journal_reconciliation`. Keep both reads, including the second read before
-   the write transaction. The two implementations agree today.
-5. Extend `tests/tasks/test_receipt_drain.py` with a lock on the first and a later
-   claim, a successful next wakeup, cancellation, fresh and stale timestamps on
-   both sides of midnight, and equal, short and excess journal totals. Keep the
-   existing retry schedule, parallelism, fallback and feedback behavior.
+**Verify** in `webapp/tests/ExpenseEditSheet.test.js`, `webapp/tests/api-review.test.js`
+and `webapp/tests/store-review.test.js` that a save sends one approval and zero
+expense writes.
+Replace assertions requiring two writes or a fallback ID. Cover rejection, retry,
+missing or mismatched expense IDs, numeric ID collisions and unchanged event tags.
 
-## 5. Protect monthly income exports
+### 04. Separate receipt details from category decisions
 
-`db/income.py::_enqueue_logging` resets a month to pending. In
-`background/sheet_logging/income_sheet_logging.py`, an older worker can then
-clear or poison that month after network I/O. A crashed claim also stays
-in progress indefinitely. The queue helpers reproduced a lost re-enqueue
-on success and a stale claim omitted from the next sweep.
+In `api/controllers/expenses.py`, bypass classification for ordinary receipt
+detail edits when `category_selected=false` and `update_rule=false`. Still apply
+tags, event and comment. Preserve explicit same-category confirmation, deliberate
+rule updates, pending journal corrections and manual edits. Identify pending
+journal corrections using the same criteria as `api/controllers/rules.py`.
+An intentional single-item correction keeps the current rule upsert and rating
+behavior.
 
-- Put monthly job transitions together in the database layer. Give each claim
-  an identity, invalidate it on re-enqueue and require it for completion, orphan
-  cleanup, retry and poisoning. Make one conditional transition per outcome.
-  Follow the expense queue's token pattern with an additive migration. Reclaim
-  stale work in both listing and claiming, including rows from before the upgrade.
-  Keep network calls outside transactions and monthly replacement separate from
-  expense appends.
-- Handle currency conversion before writing. A missing rate currently lets
-  100 EUR become 100 in the RSD column. Equal currencies can bypass conversion.
-  For a missing required rate, make zero worksheet writes and leave the job
-  retryable while other months continue. A generic `ValueError` reaches the
-  permanent failure path.
-- When logging is enabled, deleting one of several incomes must queue the
-  revised total even if the previous job has drained. Keep the existing
-  cleanup when deleting or moving the last row. Leave remote row removal
-  outside this change. Cover both cases in `tests/ledger/test_income_db.py`.
-- In `tests/sheets/test_income_drain.py`, re-enqueue during a mocked write, then
-  let the old attempt succeed or fail. The new job must survive and export the
-  latest total. Test stale and fresh claims, restart, missing rate followed by
-  recovery, and same-currency export.
+**Verify** the actual sheet payload including the unchanged category ID in
+`tests/api/test_api_expenses_recent_patch.py`. Assert unchanged confidence,
+rule source, alternatives, rule tags, model call ID, reviews and ratings.
+Exercise the explicit cases in `tests/api/test_expense_correction_rating.py`
+and `tests/api/test_receipt_review.py`.
 
-## 6. Separate offline storage from delivery
+### 05. Preserve a user correction during classification
 
-`composables/flushQueue.js:20–31` acquires the busy flag before an unguarded
-refresh. With the first refresh forced to reject, two flush attempts reached
-refresh only once. The receipt path already guards this operation.
+In `background/classification/persist.py`, recheck the effective rule inside the
+write transaction before committing each item. Use `db/classification_rules.py`
+for chain precedence. Apply a winning user correction as an exact match with
+its category, confidence and tags plus event tags. Preserve the original rule
+origin and batch cutoff. Leave model-versus-model behavior unchanged.
 
-1. Put refresh inside the protected sweep, clear the previous error on entry,
-   report failures and always release the flag. Keep one production expense
-   sweep. The separate `stores/queue.js::flush` is used only by tests and
-   continues after errors. Move its useful assertions to the production path.
-2. Extract the repeated connection promise, disconnect detection, reopen,
-   single retry and transaction handling from `stores/queue.js` and
-   `stores/receiptQueue.js`. Give each database its own instance. Keep database
-   names, versions, keys and queued records intact. Leave UUIDs, URL deduplication,
-   authentication, conflicts and cache effects with their respective callers.
-3. **Proposed behavior change.** A category can become hidden after enqueue.
-   On an item-specific 422 from the expense POST, retain the rejected body
-   and ID, surface the error and continue to the next item. Keep authentication
-   and transient errors as stop conditions. Preserve 409 handling. Let the
-   server recognize replays. Test a rejected item followed by a valid item,
-   then a retry with the original ID.
-4. Test failed refresh then retry without reload, stale error clearing, overlapping
-   flushes, forced close, version change and isolated reconnects. Verify that
-   records persisted before the change still flush with their original IDs.
+**Verify** in `tests/services/test_receipt_classification.py` by pausing after
+preparation, approving a rule and resuming with a stale model result, fallback
+or earlier rule hit. Check the resulting expense, rule, prediction source,
+origin and review. Include chain-specific and generic rules.
 
-## 7. Resolve category choices from the current snapshot
+## PWA feeds
 
-After hiding a category, a simulated 304 and reload left the item in quick picks
-but outside the visible list. `stores/catalog.js` updates the category and version
-while retaining a copied name and ID. `components/ExpenseForm.vue` can enqueue it.
-A new expense then receives 422, stopping the sweep before later entries.
+### 06. Ignore responses from before a list reset
 
-Use ranked IDs to look up current names and visibility for picks and defaults.
-Keep historical lookup unrestricted. Check the selected ID again before enqueue
-and prompt for reselection if it became invalid. Preserve queued items and
-server replay behavior. Test hide, rename, selection before hide, 304, offline
-reload and unhide in the catalog store and expense form. Keep the stored shape.
+Extract the generation check in `stores/review.js` into a small composable.
+Use independent generations for review, expenses, stuck receipts and
+`stores/income.js`. Invalidate on reset and allow the replacement request.
+Ignore obsolete results, errors, side effects, timestamps, cache writes and
+loading cleanup. Preserve the dirty-flag semantics of `useStaleCache`.
 
-## 8. Consolidate repeated income fields last
+**Verify** with deferred requests in `webapp/tests/store-review.test.js` and
+`webapp/tests/store-income.test.js`. Resolve old and new requests in both
+orders, including a stale rejection. Check loading, badge counts, cached rows
+after reload and a dirty mark made during the current fetch.
 
-`IncomeForm.vue` and `IncomeEditSheet.vue` duplicate the amount picker, month,
-date, comment and styles. Reuse `CurrencyAmountRow.vue` and share the income
-fields if both layouts can keep their current behavior, including the green
-focus style, input height and currency fallback. Keep initialization,
-create, edit and delete in their parents. Test the default income currency,
-the stored edit currency, the previous-month cutoff and reopening the sheet.
-Leave expense entry's last-used currency behavior intact.
+### 07. Restart pagination when removing review rows
 
-## Verification and scope
+In `stores/review.js`, restart the affected list at page one when a removal
+shifts an outstanding page offset. Cover individual approvals and corrections.
+Keep rule and correction identities distinct. Retain the existing bulk
+confirmation behavior when the list is exhausted.
 
-Run `uv run inv pre` then the full `uv run pytest` for each change. Run
-`npm test` in `webapp/` on Node 22 as in CI for PWA changes with mocked network
-calls. Test each new helper and keep the server dependency check. Use isolated
-databases, fake IndexedDB and mocked Sheets. If a cached response changes shape,
-version its key and remove the old one in the same change.
+**Verify** in `webapp/tests/store-review.test.js` that approving one of the
+first 20 of 21 rules leaves all 20 remaining rows reachable exactly once.
+Repeat with corrections sorted first and a pending page request at reset.
+
+### 08. Reconcile scoped edits with the server
+
+Let `stores/review.js` own reconciliation. Keep local patches for unambiguous
+single-row edits. Invalidate and reload affected review and expense feeds for
+broader scopes and linked-rule changes. Remove conflicting patches from
+`components/ExpenseEditSheet.vue`. Explain that “Also update rule” affects all
+linked expenses even under “Only this”. Preserve server matching and scope
+semantics. Mark failed refreshes stale without resending a successful mutation.
+
+**Verify** all four scopes with the checkbox on and off against the behavior in
+`tests/api/test_api_expenses_recent_patch.py` and `tests/api/test_receipt_review.py`.
+Replace the stale sibling expectation in `webapp/tests/store-review.test.js`.
+Check cached rows after reload, linked and unrelated siblings, one failed
+refetch, and date reordering for manual expenses.
+
+## Receipt processing
+
+Stages 09–14 use `db/receipts.py` and `background/classification/`.
+Extend `tests/tasks/test_receipt_drain.py` for worker behavior and
+`tests/tasks/test_receipt_pipeline.py` for end-to-end outcomes.
+
+### 09. Enforce receipt claim ownership
+
+Clear the token and claim time on requeue. Require active status and matching
+token for release, poisoning, parsed receipt and item writes, and store
+assignment. Check ownership in the same transaction as each write. End a lost
+attempt without changing the new job. Preserve the final persistence guard,
+manual resolution and shared store lookup.
+
+**Verify** with `tests/tasks/test_reclassify_receipts.py` and the drain tests.
+Resume an old attempt after requeue, both before and after reclaim. Assert no
+stale items, store, error, retry delay or poisoning. The current owner succeeds.
+
+### 10. Compare receipt claim times consistently
+
+In `claim_next_job`, normalize both stored timestamp formats and the cutoff to
+UTC for comparison. Retain the ten-minute default, retry count and sleeping job
+rules. Leave ledger display timestamps alone.
+
+**Verify** with a controlled clock. Seed the production ISO format with `T`
+and offset, plus the SQLite space format. Test fresh, exactly at cutoff and
+stale claims on the same UTC day and across midnight. Reclaim only older rows
+and increment the retry count once.
+
+### 11. Keep the worker alive through SQLite contention
+
+In `task.py`, handle transient lock contention at startup and later sweeps.
+Process or release work already claimed before a later failure. Log and retry
+without spinning. Preserve cancellation, unrelated errors, wakeups and current
+job concurrency. Keep blocking database operations off the event loop.
+
+**Verify** by injecting a busy or locked database on the first and a subsequent
+claim. A later wakeup must process the backlog once. Check partial batches,
+independent job failures and cancellation without a real timeout.
+
+### 12. Share the journal reconciliation decision
+
+Extract a pure cent-rounded comparison used by `task.py::_journal_items` and
+`persist.py::_journal_reconciliation`. Keep both database reads at their existing
+points. Keep claim and prior-expense checks inside the final write transaction.
+
+**Verify** equal totals, cent rounding, empty items, shortfall and excess.
+A shortfall adds only the difference. Excess discards the items and records
+the full correction. Ordinary receipts bypass journal reconciliation.
+
+### 13. Extract receipt batch preparation
+
+Move `_prepare_batch`, its named result and associated read helpers out of
+`task.py` into a sibling module. Preserve the read transaction for the feedback
+cutoff, rules, categories, tags and spelling examples. Pass the named batch
+through classification. Keep network calls outside this transaction.
+
+**Verify** with batch tests and `tests/services/test_receipt_classification.py`.
+Compare ordered inputs, normalized names, rule hits, examples, cutoff and
+fallback behavior for rule-only, model-only and mixed receipts.
+
+### 14. Separate one receipt's workflow from the scheduler
+
+Move parsing, store resolution, classification and persistence coordination
+to a sibling module. Leave wakeups, claims, scheduling, retry policy and
+cancellation in `task.py`. Keep database writes in their current owners.
+Update direct importers and test patch targets. Avoid re-exports.
+
+**Verify** unchanged wake behavior, parallel jobs, parser retries, unavailable
+broker, exhausted fallback, quality recording, post-commit notifications and
+claim loss. Run the existing pipeline and service cases with their mocks
+targeting the new call sites.
+
+## Monthly income exports
+
+### 15. Make monthly jobs recoverable and ownership-safe
+
+Add a numbered, additive migration in `db/migrations/` for a monthly claim token.
+Group queue transitions in the database layer. Invalidate ownership on enqueue.
+List and atomically claim pending or stale work, including pre-upgrade rows.
+In `background/sheet_logging/income_sheet_logging.py`, make exactly one
+owner-checked transition for success, orphan cleanup, retry or poisoning.
+Keep network I/O outside transactions and expense export independent.
+
+**Verify** in `tests/ledger/test_migrations.py` and `tests/sheets/test_income_drain.py`.
+Upgrade with existing jobs. Test restart, fresh and stale claims, and re-enqueue
+during a mocked write. Whether the old attempt succeeds or fails, the new job
+must survive and export the latest total.
+
+### 16. Retry a missing income exchange rate
+
+In `background/sheet_logging/income_sheet_logging.py`, distinguish equal
+currencies from unavailable conversion. Leave a missing-rate month pending
+without writing it or stopping other months. Preserve the existing handling
+of Sheets quota and permanent worksheet errors.
+
+**Verify** in `tests/sheets/test_income_drain.py` with different currencies,
+a missing rate followed by recovery, another eligible month in the same sweep
+and equal currencies. Assert zero writes for the missing rate and the correct
+converted amount on retry.
+
+### 17. Refresh the exported total after deleting income
+
+Pass the logging setting from `api/controllers/income.py` to the delete path
+in `db/income.py`. Within the deletion transaction, re-enqueue the revised
+month when income remains and logging is enabled. Keep local job cleanup
+for the last row and existing month moves. Leave remote rows alone.
+
+**Verify** in `tests/ledger/test_income_db.py` and `tests/api/test_api_income.py`.
+Cover a previously drained month, an active claim, disabled logging, the last
+row and a move between months.
+
+## Offline delivery and category selection
+
+### 18. Recover expense sync after a failed refresh
+
+In `composables/flushQueue.js`, clear the previous error at sweep start and
+protect refresh with the same error handling and `finally` as sending.
+Release the busy flag on every exit. Move useful tests of the test-only
+`stores/queue.js::flush` to the production composable and remove that extra path.
+
+**Verify** in `webapp/tests/composable-flush-queue.test.js` and
+`webapp/tests/store-queue.test.js`. Reject refresh after storage retry, then
+succeed without reload. Test overlapping calls, error clearing, retained
+records and last-saved state.
+
+### 19. Continue past an invalid queued expense
+
+In `composables/flushQueue.js`, handle an item-level 422 from the expense POST
+by retaining that record and its original ID, showing the error and continuing
+through the current snapshot. Keep authentication and transient failures as
+stop conditions. Preserve 409 handling and server-side replay detection.
+
+**Verify** a 422 followed by a valid item in `webapp/tests/composable-flush-queue.test.js`.
+Only the rejected item remains. Its error stays visible and its retry uses
+the original payload and ID. Check 401, network failure, 409 and duplicate success.
+
+### 20. Share IndexedDB connection and transaction handling
+
+Extract the duplicated connection promise, disconnect detection, one reopen
+retry and transaction handling from `stores/queue.js` and `stores/receiptQueue.js`.
+Use an independent instance per database. Preserve names, versions, stores, keys
+and existing records. Keep UUIDs, URL deduplication, delivery and cache effects
+in their respective callers. Update helper imports directly.
+
+**Verify** with fake IndexedDB in both store suites and
+`webapp/tests/store-receipt-queue-durability.test.js`. Seed existing records,
+force a close, version change and failed reopen. Verify isolated reconnects,
+bounded retries and original IDs on delivery.
+
+### 21. Resolve category choices from current visibility
+
+In `stores/catalog.js`, resolve ranked quick picks and defaults against current
+category names and visibility. Keep the cached shape and historical lookup.
+In `components/ExpenseForm.vue`, check the selection again before enqueue.
+Prompt for reselection when invalid. Leave already queued records intact.
+
+**Verify** in `webapp/tests/store-catalog.test.js` and
+`webapp/tests/component-expense-form.test.js`. Cover hide, rename, unhide,
+ranking, stale defaults, hiding a selection before save, 304 and offline reload.
+A hidden category stays readable in history and cannot enter a new expense.
+
+## Optional presentation cleanup
+
+### 22. Share income entry fields
+
+Only implement when assigned. Share the fields and styles in
+`components/IncomeForm.vue` and `components/IncomeEditSheet.vue`.
+Reuse `components/CurrencyAmountRow.vue` where it preserves layout and fallback.
+Keep initialization, submission, online checks, delete and reset in the parents.
+Preserve green focus styling and input height.
+
+**Verify** in `webapp/tests/IncomeEditSheet.test.js`,
+`webapp/tests/component-income-view.test.js`, `webapp/tests/CurrencyAmountRow.test.js`
+and tests for shared fields. Cover default income currency, stored edit
+currency, the fifth-to-sixth day cutoff, January rollover, reopening and
+expense entry's last-used currency.
+
+## Closing the plan
+
+When the last assigned stage of the whole plan is implemented and 22 is either
+included or explicitly declined, carry durable decisions into the relevant
+current-state specs. Retire the plan, its companion and index entry as part
+of that final stage's commit. Include the same local checks, push and CI wait.
