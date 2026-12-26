@@ -1,0 +1,1 @@
+2026-12-21 17:17:15,070 WARNING  dinary.background.classification.task — classification execution_failed attempt 1/2 receipt_id=1

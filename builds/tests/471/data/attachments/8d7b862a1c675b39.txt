@@ -1,0 +1,1 @@
+2026-12-24 08:50:46,475 WARNING  dinary.background.classification.receipt_classifier — LLM parse error (Expecting value: line 1 column 1 (char 0)): not valid json

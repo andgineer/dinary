@@ -1,0 +1,15 @@
+2026-12-22 07:47:18,954 WARNING  dinary.background.recurrence.labels — no provider for recurrence labels: none
+2026-12-22 07:47:18,976 ERROR    dinary.background.recurrence.labels — recurrence labels failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/labels.py", line 252, in recurrence_labels_task
+    answered = await label_batch(broker, batch)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/labels.py", line 224, in label_batch
+    reply = await broker.chat(
+            ^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/tests/recurrence/test_recurrence_labels.py", line 70, in chat
+    raise reply
+RuntimeError: storage

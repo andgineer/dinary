@@ -1,0 +1,1 @@
+2026-12-25 08:35:25,336 ERROR    dinary.background.sheet_logging.sheet_logging — Queue row for pk=1 has no client_expense_id; poisoning (runtime rows must carry a UUID)

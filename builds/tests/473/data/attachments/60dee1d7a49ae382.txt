@@ -1,0 +1,1 @@
+2026-12-25 08:34:30,943 INFO     dinary.adapters.rates.nbp — Got rate from NBP table A for USD

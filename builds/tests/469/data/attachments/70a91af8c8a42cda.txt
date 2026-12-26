@@ -1,0 +1,1 @@
+2026-12-22 12:07:22,229 WARNING  dinary.adapters.receipts.serbian — Empty /specifications for https://suf.purs.gov.rs/v/?vl=test

@@ -1,0 +1,2 @@
+2026-12-24 16:28:24,476 WARNING  dinary.adapters.receipts.serbian — Empty /specifications for https://suf.purs.gov.rs/v/?vl=test
+2026-12-24 16:28:24,477 WARNING  dinary.adapters.receipts.serbian — Using journal fallback for https://suf.purs.gov.rs/v/?vl=test; validation passed

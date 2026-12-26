@@ -1,0 +1,3 @@
+From /tmp/pytest-of-runner/pytest-0/test_a_branch_ref_deploys_what0/origin
+   480dbd7..8aa2ca5  main       -> origin/main
+Already on 'main'

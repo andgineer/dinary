@@ -1,0 +1,1 @@
+2026-12-21 19:05:38,752 WARNING  dinary.adapters.rates.service — NBS could not resolve BAM/EUR on 2025-02-24, falling back to NBP

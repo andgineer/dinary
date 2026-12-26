@@ -1,0 +1,110 @@
+2026-12-22 10:52:04,194 INFO     yoyo.migrations — Applying 0001_initial_schema
+2026-12-22 10:52:04,194 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,194 INFO     yoyo.migrations —  - applying step 1
+2026-12-22 10:52:04,194 INFO     yoyo.migrations —  - applying step 2
+2026-12-22 10:52:04,195 INFO     yoyo.migrations —  - applying step 3
+2026-12-22 10:52:04,195 INFO     yoyo.migrations —  - applying step 4
+2026-12-22 10:52:04,195 INFO     yoyo.migrations —  - applying step 5
+2026-12-22 10:52:04,195 INFO     yoyo.migrations —  - applying step 6
+2026-12-22 10:52:04,195 INFO     yoyo.migrations —  - applying step 7
+2026-12-22 10:52:04,196 INFO     yoyo.migrations —  - applying step 8
+2026-12-22 10:52:04,196 INFO     yoyo.migrations —  - applying step 9
+2026-12-22 10:52:04,196 INFO     yoyo.migrations —  - applying step 10
+2026-12-22 10:52:04,196 INFO     yoyo.migrations —  - applying step 11
+2026-12-22 10:52:04,196 INFO     yoyo.migrations —  - applying step 12
+2026-12-22 10:52:04,197 INFO     yoyo.migrations —  - applying step 13
+2026-12-22 10:52:04,197 INFO     yoyo.migrations —  - applying step 14
+2026-12-22 10:52:04,197 INFO     yoyo.migrations —  - applying step 15
+2026-12-22 10:52:04,197 INFO     yoyo.migrations —  - applying step 16
+2026-12-22 10:52:04,198 INFO     yoyo.migrations —  - applying step 17
+2026-12-22 10:52:04,198 INFO     yoyo.migrations —  - applying step 18
+2026-12-22 10:52:04,198 INFO     yoyo.migrations —  - applying step 19
+2026-12-22 10:52:04,198 INFO     yoyo.migrations —  - applying step 20
+2026-12-22 10:52:04,198 INFO     yoyo.migrations —  - applying step 21
+2026-12-22 10:52:04,199 INFO     yoyo.migrations —  - applying step 22
+2026-12-22 10:52:04,199 INFO     yoyo.migrations —  - applying step 23
+2026-12-22 10:52:04,199 INFO     yoyo.migrations —  - applying step 24
+2026-12-22 10:52:04,199 INFO     yoyo.migrations —  - applying step 25
+2026-12-22 10:52:04,199 INFO     yoyo.migrations —  - applying step 26
+2026-12-22 10:52:04,200 INFO     yoyo.migrations —  - applying step 27
+2026-12-22 10:52:04,200 INFO     yoyo.migrations —  - applying step 28
+2026-12-22 10:52:04,200 INFO     yoyo.migrations —  - applying step 29
+2026-12-22 10:52:04,200 INFO     yoyo.migrations —  - applying step 30
+2026-12-22 10:52:04,200 INFO     yoyo.migrations —  - applying step 31
+2026-12-22 10:52:04,201 INFO     yoyo.migrations —  - applying step 32
+2026-12-22 10:52:04,201 INFO     yoyo.migrations —  - applying step 33
+2026-12-22 10:52:04,201 INFO     yoyo.migrations —  - applying step 34
+2026-12-22 10:52:04,201 INFO     yoyo.migrations —  - applying step 35
+2026-12-22 10:52:04,203 INFO     yoyo.migrations — Marking 0001_initial_schema applied
+2026-12-22 10:52:04,204 INFO     yoyo.migrations — Applying 0002_llmbroker_1_3_0_upgrade
+2026-12-22 10:52:04,204 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 1
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 2
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 3
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 4
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 5
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 6
+2026-12-22 10:52:04,205 INFO     yoyo.migrations —  - applying step 7
+2026-12-22 10:52:04,207 INFO     yoyo.migrations — Marking 0002_llmbroker_1_3_0_upgrade applied
+2026-12-22 10:52:04,216 INFO     yoyo.migrations — Applying 0003_llmbroker_1_9_0_upgrade
+2026-12-22 10:52:04,217 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,217 INFO     yoyo.migrations —  - applying step 1
+2026-12-22 10:52:04,217 INFO     yoyo.migrations —  - applying step 2
+2026-12-22 10:52:04,218 INFO     yoyo.migrations —  - applying step 3
+2026-12-22 10:52:04,218 INFO     yoyo.migrations —  - applying step 4
+2026-12-22 10:52:04,219 INFO     yoyo.migrations —  - applying step 5
+2026-12-22 10:52:04,220 INFO     yoyo.migrations —  - applying step 6
+2026-12-22 10:52:04,221 INFO     yoyo.migrations — Marking 0003_llmbroker_1_9_0_upgrade applied
+2026-12-22 10:52:04,222 INFO     yoyo.migrations — Applying 0004_classification_feedback
+2026-12-22 10:52:04,223 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,223 INFO     yoyo.migrations —  - applying step 1
+2026-12-22 10:52:04,223 INFO     yoyo.migrations —  - applying step 2
+2026-12-22 10:52:04,223 INFO     yoyo.migrations —  - applying step 3
+2026-12-22 10:52:04,223 INFO     yoyo.migrations —  - applying step 4
+2026-12-22 10:52:04,224 INFO     yoyo.migrations —  - applying step 5
+2026-12-22 10:52:04,224 INFO     yoyo.migrations —  - applying step 6
+2026-12-22 10:52:04,224 INFO     yoyo.migrations —  - applying step 7
+2026-12-22 10:52:04,224 INFO     yoyo.migrations —  - applying step 8
+2026-12-22 10:52:04,225 INFO     yoyo.migrations —  - applying step 9
+2026-12-22 10:52:04,225 INFO     yoyo.migrations —  - applying step 10
+2026-12-22 10:52:04,225 INFO     yoyo.migrations —  - applying step 11
+2026-12-22 10:52:04,225 INFO     yoyo.migrations —  - applying step 12
+2026-12-22 10:52:04,227 INFO     yoyo.migrations — Marking 0004_classification_feedback applied
+2026-12-22 10:52:04,228 INFO     yoyo.migrations — Applying 0005_recurrence
+2026-12-22 10:52:04,228 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,229 INFO     yoyo.migrations —  - applying step 1
+2026-12-22 10:52:04,229 INFO     yoyo.migrations —  - applying step 2
+2026-12-22 10:52:04,229 INFO     yoyo.migrations —  - applying step 3
+2026-12-22 10:52:04,231 INFO     yoyo.migrations — Marking 0005_recurrence applied
+2026-12-22 10:52:04,231 INFO     yoyo.migrations — Applying 0006_recurrence_hidden
+2026-12-22 10:52:04,232 INFO     yoyo.migrations —  - applying step 0
+2026-12-22 10:52:04,234 INFO     yoyo.migrations — Marking 0006_recurrence_hidden applied
+2026-12-22 10:52:04,248 INFO     yoyo.migrations — Rolling back 0006_recurrence_hidden
+2026-12-22 10:52:04,249 INFO     yoyo.migrations —  - rolling back step 0
+2026-12-22 10:52:04,251 INFO     yoyo.migrations — Rolling back 0005_recurrence
+2026-12-22 10:52:04,252 INFO     yoyo.migrations —  - rolling back step 3
+2026-12-22 10:52:04,252 INFO     yoyo.migrations —  - rolling back step 2
+2026-12-22 10:52:04,253 INFO     yoyo.migrations —  - rolling back step 1
+2026-12-22 10:52:04,253 INFO     yoyo.migrations —  - rolling back step 0
+2026-12-22 10:52:04,258 INFO     yoyo.migrations — Rolling back 0004_classification_feedback
+2026-12-22 10:52:04,259 INFO     yoyo.migrations —  - rolling back step 12
+2026-12-22 10:52:04,259 INFO     yoyo.migrations —  - rolling back step 11
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 10
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 9
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 8
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 7
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 6
+2026-12-22 10:52:04,260 INFO     yoyo.migrations —  - rolling back step 5
+2026-12-22 10:52:04,261 INFO     yoyo.migrations —  - rolling back step 4
+2026-12-22 10:52:04,261 INFO     yoyo.migrations —  - rolling back step 3
+2026-12-22 10:52:04,261 INFO     yoyo.migrations —  - rolling back step 2
+2026-12-22 10:52:04,261 INFO     yoyo.migrations —  - rolling back step 1
+2026-12-22 10:52:04,262 INFO     yoyo.migrations —  - rolling back step 0
+2026-12-22 10:52:04,266 INFO     yoyo.migrations — Rolling back 0003_llmbroker_1_9_0_upgrade
+2026-12-22 10:52:04,267 INFO     yoyo.migrations —  - rolling back step 6
+2026-12-22 10:52:04,267 INFO     yoyo.migrations —  - rolling back step 5
+2026-12-22 10:52:04,267 INFO     yoyo.migrations —  - rolling back step 4
+2026-12-22 10:52:04,267 INFO     yoyo.migrations —  - rolling back step 3
+2026-12-22 10:52:04,268 INFO     yoyo.migrations —  - rolling back step 2
+2026-12-22 10:52:04,268 INFO     yoyo.migrations —  - rolling back step 1
+2026-12-22 10:52:04,269 INFO     yoyo.migrations —  - rolling back step 0

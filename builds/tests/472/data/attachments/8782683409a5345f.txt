@@ -1,0 +1,100 @@
+2026-12-24 16:28:18,121 ERROR    dinary.background.recurrence.compute — recurrence rule 2 cannot be evaluated
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 111, in compute
+    return _compute(inputs, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 136, in _compute
+    overview = _review(groups, rules, hidden_keys, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 90, in _review
+    return review_groups(groups, today, payment_rules, not_ranked)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/overview.py", line 66, in review_groups
+    review = review_payments(group.evidence, today, group.type, group_rules, settings)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 749, in review_payments
+    expectations = _check(targets, matched, history, today, _paid_elsewhere(claimed, patterns))
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 579, in _check
+    occurrence = current_occurrence(target, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 499, in current_occurrence
+    return occurrences(target, max(first, month), max(first, month) + target.every_months)[0]
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 82, in occurrences
+    Occurrence(target, month, day_in_month(month, target.day))
+                              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 76, in day_in_month
+    return date(year, month_zero + 1, min(day, monthrange(year, month_zero + 1)[1]))
+ValueError: year 10000 is out of range
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 123, in _evaluates
+    _compute(replace(inputs, rules=(rule,)), today)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 136, in _compute
+    overview = _review(groups, rules, hidden_keys, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 90, in _review
+    return review_groups(groups, today, payment_rules, not_ranked)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/overview.py", line 66, in review_groups
+    review = review_payments(group.evidence, today, group.type, group_rules, settings)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 749, in review_payments
+    expectations = _check(targets, matched, history, today, _paid_elsewhere(claimed, patterns))
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 579, in _check
+    occurrence = current_occurrence(target, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 499, in current_occurrence
+    return occurrences(target, max(first, month), max(first, month) + target.every_months)[0]
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 82, in occurrences
+    Occurrence(target, month, day_in_month(month, target.day))
+                              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 76, in day_in_month
+    return date(year, month_zero + 1, min(day, monthrange(year, month_zero + 1)[1]))
+ValueError: year 10000 is out of range
+2026-12-24 16:28:18,124 WARNING  dinary.background.recurrence.compute — recurrence rules [2] are left out
+2026-12-24 16:28:18,126 ERROR    dinary.background.recurrence.compute — recurrence rule 2 cannot be evaluated
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 111, in compute
+    return _compute(inputs, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 136, in _compute
+    overview = _review(groups, rules, hidden_keys, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 90, in _review
+    return review_groups(groups, today, payment_rules, not_ranked)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/overview.py", line 66, in review_groups
+    review = review_payments(group.evidence, today, group.type, group_rules, settings)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 749, in review_payments
+    expectations = _check(targets, matched, history, today, _paid_elsewhere(claimed, patterns))
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 579, in _check
+    occurrence = current_occurrence(target, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 499, in current_occurrence
+    return occurrences(target, max(first, month), max(first, month) + target.every_months)[0]
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 82, in occurrences
+    Occurrence(target, month, day_in_month(month, target.day))
+                              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 76, in day_in_month
+    return date(year, month_zero + 1, min(day, monthrange(year, month_zero + 1)[1]))
+ValueError: year 10000 is out of range
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 123, in _evaluates
+    _compute(replace(inputs, rules=(rule,)), today)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 136, in _compute
+    overview = _review(groups, rules, hidden_keys, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/compute.py", line 90, in _review
+    return review_groups(groups, today, payment_rules, not_ranked)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/overview.py", line 66, in review_groups
+    review = review_payments(group.evidence, today, group.type, group_rules, settings)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 749, in review_payments
+    expectations = _check(targets, matched, history, today, _paid_elsewhere(claimed, patterns))
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 579, in _check
+    occurrence = current_occurrence(target, today)
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/payments.py", line 499, in current_occurrence
+    return occurrences(target, max(first, month), max(first, month) + target.every_months)[0]
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 82, in occurrences
+    Occurrence(target, month, day_in_month(month, target.day))
+                              ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/recurrence/matching.py", line 76, in day_in_month
+    return date(year, month_zero + 1, min(day, monthrange(year, month_zero + 1)[1]))
+ValueError: year 10000 is out of range
+2026-12-24 16:28:18,128 WARNING  dinary.background.recurrence.compute — recurrence rules [2] are left out

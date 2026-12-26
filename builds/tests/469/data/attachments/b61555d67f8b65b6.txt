@@ -1,0 +1,3 @@
+2026-12-22 12:07:21,656 WARNING  dinary.background.classification.task — classification execution_failed attempt 1/3 receipt_id=1
+2026-12-22 12:07:21,657 WARNING  dinary.background.classification.task — classification execution_failed attempt 2/3 receipt_id=1
+2026-12-22 12:07:21,657 WARNING  dinary.background.classification.task — classification execution_failed attempt 3/3 receipt_id=1

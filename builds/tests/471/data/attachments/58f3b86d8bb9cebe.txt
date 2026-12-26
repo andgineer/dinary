@@ -1,0 +1,1 @@
+2026-12-24 08:50:46,786 WARNING  dinary.adapters.receipts.serbian — Token not found in HTML for https://suf.purs.gov.rs/v/?vl=test

@@ -1,0 +1,1 @@
+2026-12-21 15:51:52,361 ERROR    dinary.background.sheet_logging.sheet_logging — Logging projection: unknown category_id=1 for expense pk=1

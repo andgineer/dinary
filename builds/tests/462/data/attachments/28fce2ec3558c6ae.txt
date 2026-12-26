@@ -1,0 +1,89 @@
+2026-12-21 18:53:34,559 INFO     yoyo.migrations — Applying 0001_initial_schema
+2026-12-21 18:53:34,559 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,559 INFO     yoyo.migrations —  - applying step 1
+2026-12-21 18:53:34,559 INFO     yoyo.migrations —  - applying step 2
+2026-12-21 18:53:34,559 INFO     yoyo.migrations —  - applying step 3
+2026-12-21 18:53:34,560 INFO     yoyo.migrations —  - applying step 4
+2026-12-21 18:53:34,560 INFO     yoyo.migrations —  - applying step 5
+2026-12-21 18:53:34,560 INFO     yoyo.migrations —  - applying step 6
+2026-12-21 18:53:34,560 INFO     yoyo.migrations —  - applying step 7
+2026-12-21 18:53:34,560 INFO     yoyo.migrations —  - applying step 8
+2026-12-21 18:53:34,561 INFO     yoyo.migrations —  - applying step 9
+2026-12-21 18:53:34,561 INFO     yoyo.migrations —  - applying step 10
+2026-12-21 18:53:34,561 INFO     yoyo.migrations —  - applying step 11
+2026-12-21 18:53:34,561 INFO     yoyo.migrations —  - applying step 12
+2026-12-21 18:53:34,562 INFO     yoyo.migrations —  - applying step 13
+2026-12-21 18:53:34,562 INFO     yoyo.migrations —  - applying step 14
+2026-12-21 18:53:34,562 INFO     yoyo.migrations —  - applying step 15
+2026-12-21 18:53:34,562 INFO     yoyo.migrations —  - applying step 16
+2026-12-21 18:53:34,562 INFO     yoyo.migrations —  - applying step 17
+2026-12-21 18:53:34,563 INFO     yoyo.migrations —  - applying step 18
+2026-12-21 18:53:34,563 INFO     yoyo.migrations —  - applying step 19
+2026-12-21 18:53:34,563 INFO     yoyo.migrations —  - applying step 20
+2026-12-21 18:53:34,563 INFO     yoyo.migrations —  - applying step 21
+2026-12-21 18:53:34,563 INFO     yoyo.migrations —  - applying step 22
+2026-12-21 18:53:34,564 INFO     yoyo.migrations —  - applying step 23
+2026-12-21 18:53:34,564 INFO     yoyo.migrations —  - applying step 24
+2026-12-21 18:53:34,564 INFO     yoyo.migrations —  - applying step 25
+2026-12-21 18:53:34,564 INFO     yoyo.migrations —  - applying step 26
+2026-12-21 18:53:34,564 INFO     yoyo.migrations —  - applying step 27
+2026-12-21 18:53:34,565 INFO     yoyo.migrations —  - applying step 28
+2026-12-21 18:53:34,565 INFO     yoyo.migrations —  - applying step 29
+2026-12-21 18:53:34,565 INFO     yoyo.migrations —  - applying step 30
+2026-12-21 18:53:34,565 INFO     yoyo.migrations —  - applying step 31
+2026-12-21 18:53:34,565 INFO     yoyo.migrations —  - applying step 32
+2026-12-21 18:53:34,566 INFO     yoyo.migrations —  - applying step 33
+2026-12-21 18:53:34,566 INFO     yoyo.migrations —  - applying step 34
+2026-12-21 18:53:34,566 INFO     yoyo.migrations —  - applying step 35
+2026-12-21 18:53:34,568 INFO     yoyo.migrations — Marking 0001_initial_schema applied
+2026-12-21 18:53:34,568 INFO     yoyo.migrations — Applying 0002_llmbroker_1_3_0_upgrade
+2026-12-21 18:53:34,569 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,569 INFO     yoyo.migrations —  - applying step 1
+2026-12-21 18:53:34,569 INFO     yoyo.migrations —  - applying step 2
+2026-12-21 18:53:34,569 INFO     yoyo.migrations —  - applying step 3
+2026-12-21 18:53:34,570 INFO     yoyo.migrations —  - applying step 4
+2026-12-21 18:53:34,570 INFO     yoyo.migrations —  - applying step 5
+2026-12-21 18:53:34,570 INFO     yoyo.migrations —  - applying step 6
+2026-12-21 18:53:34,570 INFO     yoyo.migrations —  - applying step 7
+2026-12-21 18:53:34,574 INFO     yoyo.migrations — Marking 0002_llmbroker_1_3_0_upgrade applied
+2026-12-21 18:53:34,574 INFO     yoyo.migrations — Applying 0003_llmbroker_1_9_0_upgrade
+2026-12-21 18:53:34,575 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,575 INFO     yoyo.migrations —  - applying step 1
+2026-12-21 18:53:34,575 INFO     yoyo.migrations —  - applying step 2
+2026-12-21 18:53:34,575 INFO     yoyo.migrations —  - applying step 3
+2026-12-21 18:53:34,575 INFO     yoyo.migrations —  - applying step 4
+2026-12-21 18:53:34,576 INFO     yoyo.migrations —  - applying step 5
+2026-12-21 18:53:34,577 INFO     yoyo.migrations —  - applying step 6
+2026-12-21 18:53:34,578 INFO     yoyo.migrations — Marking 0003_llmbroker_1_9_0_upgrade applied
+2026-12-21 18:53:34,579 INFO     yoyo.migrations — Applying 0004_classification_feedback
+2026-12-21 18:53:34,579 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,579 INFO     yoyo.migrations —  - applying step 1
+2026-12-21 18:53:34,580 INFO     yoyo.migrations —  - applying step 2
+2026-12-21 18:53:34,580 INFO     yoyo.migrations —  - applying step 3
+2026-12-21 18:53:34,580 INFO     yoyo.migrations —  - applying step 4
+2026-12-21 18:53:34,580 INFO     yoyo.migrations —  - applying step 5
+2026-12-21 18:53:34,580 INFO     yoyo.migrations —  - applying step 6
+2026-12-21 18:53:34,581 INFO     yoyo.migrations —  - applying step 7
+2026-12-21 18:53:34,581 INFO     yoyo.migrations —  - applying step 8
+2026-12-21 18:53:34,581 INFO     yoyo.migrations —  - applying step 9
+2026-12-21 18:53:34,581 INFO     yoyo.migrations —  - applying step 10
+2026-12-21 18:53:34,581 INFO     yoyo.migrations —  - applying step 11
+2026-12-21 18:53:34,582 INFO     yoyo.migrations —  - applying step 12
+2026-12-21 18:53:34,583 INFO     yoyo.migrations — Marking 0004_classification_feedback applied
+2026-12-21 18:53:34,584 INFO     yoyo.migrations — Applying 0005_recurrence
+2026-12-21 18:53:34,584 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,585 INFO     yoyo.migrations —  - applying step 1
+2026-12-21 18:53:34,585 INFO     yoyo.migrations —  - applying step 2
+2026-12-21 18:53:34,585 INFO     yoyo.migrations —  - applying step 3
+2026-12-21 18:53:34,587 INFO     yoyo.migrations — Marking 0005_recurrence applied
+2026-12-21 18:53:34,587 INFO     yoyo.migrations — Applying 0006_recurrence_hidden
+2026-12-21 18:53:34,588 INFO     yoyo.migrations —  - applying step 0
+2026-12-21 18:53:34,590 INFO     yoyo.migrations — Marking 0006_recurrence_hidden applied
+2026-12-21 18:53:34,601 ERROR    dinary.background.classification.task — Unhandled exception in _process_job for receipt_id=1
+Traceback (most recent call last):
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 2338, in _execute_mock_call
+    result = await effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/tasks/test_receipt_drain.py", line 1950, in mixed_job
+    raise RuntimeError("simulated failure")
+RuntimeError: simulated failure

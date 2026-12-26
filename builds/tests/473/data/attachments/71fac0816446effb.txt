@@ -1,0 +1,1 @@
+2026-12-25 08:35:27,191 INFO     dinary.background.classification.task — Receipt classification drain started

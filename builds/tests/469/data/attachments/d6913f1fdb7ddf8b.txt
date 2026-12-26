@@ -1,0 +1,2 @@
+OK: journal validation failures, all time: 1
+OK: last journal validation failure older than alert window — 2026-12-20T11:07:34.088822+00:00 | invoice: XYZ | reason: item total mismatch

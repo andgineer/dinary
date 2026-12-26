@@ -1,0 +1,3 @@
+2026-12-22 12:07:35,825 WARNING  llmbroker.broker — preset freetier: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2026-12-22 12:07:35,842 ERROR    llmbroker.broker — pool degraded, no failover left: 1 of 1 providers usable
+2026-12-22 12:07:35,860 INFO     dinary.api.controllers.correction_ratings — no rateable call no-such-call — correction stands unrated

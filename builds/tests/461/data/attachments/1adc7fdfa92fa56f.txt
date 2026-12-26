@@ -1,0 +1,20 @@
+2026-12-21 18:15:38,705 ERROR    dinary.background.recurrence.task — recurrence refresh failed, keeping the last result
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/task.py", line 129, in recurrence_refresh_task
+    await refresh(today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/task.py", line 103, in refresh
+    result = await run_compute(today)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/recurrence/test_recurrence_refresh.py", line 154, in run_compute
+    raise task.RefreshError("broken")
+dinary.background.recurrence.task.RefreshError: broken
+2026-12-21 18:15:38,718 ERROR    dinary.background.recurrence.task — recurrence refresh failed, keeping the last result
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/task.py", line 129, in recurrence_refresh_task
+    await refresh(today)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/recurrence/task.py", line 103, in refresh
+    result = await run_compute(today)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/recurrence/test_recurrence_refresh.py", line 154, in run_compute
+    raise task.RefreshError("broken")
+dinary.background.recurrence.task.RefreshError: broken

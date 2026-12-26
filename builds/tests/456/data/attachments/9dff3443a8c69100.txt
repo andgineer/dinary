@@ -1,0 +1,1 @@
+2026-12-21 15:37:57,278 ERROR    llmbroker.broker — pool degraded, no failover left: 1 of 1 providers usable
