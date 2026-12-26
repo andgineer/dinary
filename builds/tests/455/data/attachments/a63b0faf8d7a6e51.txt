@@ -1,1 +1,0 @@
-2026-12-21 15:24:54,364 INFO     dinary.api.controllers.catalog_writer — catalog_writer edit_event(id=1): bumped catalog_version

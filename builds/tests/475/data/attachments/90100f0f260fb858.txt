@@ -1,0 +1,1 @@
+2026-12-26 12:17:19,425 WARNING  dinary.sheets.sheet_mapping — events.auto_tags for event_id=1 is not valid JSON ('not-json'); treating as empty

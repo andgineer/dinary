@@ -1,1 +1,0 @@
-2026-12-21 15:26:24,235 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 7 for month 12 (Food/Essentials)
