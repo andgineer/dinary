@@ -1,8 +1,9 @@
 """Tests for the reclassify-receipts operator task (requeue_receipts)."""
 
 import allure
+import pytest
 
-from dinary.db.receipts import requeue_receipts
+from dinary.db.receipts import claim_next_job, poison_job, release_job, requeue_receipts
 from dinary.db import storage
 
 
@@ -300,15 +301,42 @@ class TestRequeuReceipts:
             conn.execute("COMMIT")
 
             row = conn.execute(
-                "SELECT status, retry_count FROM receipt_classification_jobs WHERE receipt_id = ?",
+                "SELECT status, retry_count, claim_token, claimed_at"
+                " FROM receipt_classification_jobs WHERE receipt_id = ?",
                 [r1],
             ).fetchone()
         finally:
             conn.close()
 
-        assert row is not None
-        assert row[0] == "pending"
-        assert row[1] == 0
+        assert tuple(row) == ("pending", 0, None, None)
+
+    @pytest.mark.parametrize("reclaimed", [False, True])
+    @pytest.mark.parametrize(
+        "finish",
+        [
+            lambda conn, job: release_job(
+                conn, job.receipt_id, job.claim_token, 7, "2099-01-01 00:00:00", "old error"
+            ),
+            lambda conn, job: poison_job(conn, job.receipt_id, job.claim_token, "old error"),
+        ],
+        ids=["release", "poison"],
+    )
+    def test_old_attempt_cannot_change_requeued_job(self, db, finish, reclaimed):  # noqa: ARG002
+        with storage.connection() as conn:
+            r1, _ = _seed(conn)
+            conn.execute("INSERT INTO receipt_classification_jobs (receipt_id) VALUES (?)", [r1])
+            old_job = claim_next_job(conn)
+            assert old_job is not None
+            with storage.transaction(conn):
+                requeue_receipts(conn, [r1])
+            if reclaimed:
+                assert claim_next_job(conn) is not None
+            query = "SELECT * FROM receipt_classification_jobs WHERE receipt_id = ?"
+            before = tuple(conn.execute(query, [r1]).fetchone())
+
+            finish(conn, old_job)
+
+            assert tuple(conn.execute(query, [r1]).fetchone()) == before
 
     def test_empty_ids_is_noop(self, db):  # noqa: ARG002
         conn = storage.get_connection()

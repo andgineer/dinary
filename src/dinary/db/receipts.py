@@ -3,7 +3,7 @@
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from dinary.adapters.receipts.types import ParsedReceipt
 from dinary.db.expenses import delete_expenses
@@ -69,11 +69,12 @@ def insert_job(conn: sqlite3.Connection, receipt_id: int) -> None:
 
 def claim_next_job(conn: sqlite3.Connection, stale_minutes: int = 10) -> ReceiptJobRow | None:
     """Claim the oldest pending (or stale in_progress) job. Returns None if none available."""
-    stale_cutoff = f"datetime('now', '-{stale_minutes} minutes')"
     conn.execute("BEGIN IMMEDIATE")
     try:
+        now = datetime.now(UTC)
+        stale_cutoff = now - timedelta(minutes=stale_minutes)
         row = conn.execute(
-            f"""
+            """
             SELECT r.id, r.url, r.store_name_raw, r.store_pib_raw,
                    r.invoice_number, r.parsed_at, r.used_journal_fallback, j.retry_count,
                    j.status
@@ -82,11 +83,12 @@ def claim_next_job(conn: sqlite3.Connection, stale_minutes: int = 10) -> Receipt
              WHERE (
                      (j.status = 'pending'
                       AND (j.retry_after IS NULL OR j.retry_after <= datetime('now')))
-                  OR (j.status = 'in_progress' AND j.claimed_at < {stale_cutoff})
+                  OR (j.status = 'in_progress' AND datetime(j.claimed_at) < datetime(?))
                    )
              ORDER BY r.created_at
              LIMIT 1
-            """,  # noqa: S608
+            """,
+            [stale_cutoff],
         ).fetchone()
         if row is None:
             conn.execute("COMMIT")
@@ -94,7 +96,6 @@ def claim_next_job(conn: sqlite3.Connection, stale_minutes: int = 10) -> Receipt
 
         receipt_id = int(row[0])
         token = str(uuid.uuid4())
-        now = datetime.now(UTC).isoformat()
         # Stale reclaims count as a retry so crash-looping jobs back off like explicit failures.
         was_stale = str(row[8]) == "in_progress"
         retry_count = int(row[7]) + (1 if was_stale else 0)
@@ -104,7 +105,7 @@ def claim_next_job(conn: sqlite3.Connection, stale_minutes: int = 10) -> Receipt
                SET status = 'in_progress', claim_token = ?, claimed_at = ?, retry_count = ?
              WHERE receipt_id = ?
             """,
-            [token, now, retry_count, receipt_id],
+            [token, now.isoformat(), retry_count, receipt_id],
         )
         result = ReceiptJobRow(
             receipt_id=receipt_id,
@@ -128,10 +129,18 @@ def save_parsed_receipt(
     conn: sqlite3.Connection,
     receipt_id: int,
     parsed: ParsedReceipt,
-) -> None:
-    """Store parsed receipt metadata and items atomically."""
+) -> bool:
+    """Store parsed receipt metadata and items atomically.
+
+    Returns False and writes nothing when the receipt is already parsed.
+    """
     now = datetime.now(UTC).isoformat()
     with transaction(conn):
+        if conn.execute(
+            "SELECT 1 FROM receipts WHERE id = ? AND parsed_at IS NOT NULL",
+            [receipt_id],
+        ).fetchone():
+            return False
         conn.execute(
             """
             UPDATE receipts
@@ -167,6 +176,7 @@ def save_parsed_receipt(
                     item.tax_label,
                 ],
             )
+    return True
 
 
 def get_receipt_items(conn: sqlite3.Connection, receipt_id: int) -> list[ReceiptItemRow]:
@@ -218,14 +228,19 @@ def complete_job(conn: sqlite3.Connection, receipt_id: int) -> None:
     )
 
 
-def poison_job(conn: sqlite3.Connection, receipt_id: int, error: str) -> None:
+def poison_job(
+    conn: sqlite3.Connection,
+    receipt_id: int,
+    claim_token: str,
+    error: str,
+) -> None:
     conn.execute(
         """
         UPDATE receipt_classification_jobs
            SET status = 'poisoned', last_error = ?
-         WHERE receipt_id = ?
+         WHERE receipt_id = ? AND claim_token = ?
         """,
-        [error[:2000], receipt_id],
+        [error[:2000], receipt_id, claim_token],
     )
 
 
@@ -296,7 +311,8 @@ def requeue_receipts(
         INSERT INTO receipt_classification_jobs (receipt_id)
              SELECT id FROM receipts WHERE id IN ({placeholders})
         ON CONFLICT(receipt_id) DO UPDATE
-               SET status = 'pending', retry_count = 0, retry_after = NULL
+               SET status = 'pending', claim_token = NULL, claimed_at = NULL,
+                   retry_count = 0, retry_after = NULL
         """,  # noqa: S608
         receipt_ids,
     )

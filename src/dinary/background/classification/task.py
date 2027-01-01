@@ -82,11 +82,13 @@ _TRANSIENT_ERROR_REASONS: tuple[tuple[type[Exception], str], ...] = (
 )
 
 
-def _describe_transient_error(exc: Exception) -> str:
+def _transient_error_reason(exc: Exception) -> str | None:
+    if storage.is_lock_error(exc):
+        return "Database is busy, retrying"
     for exc_type, reason in _TRANSIENT_ERROR_REASONS:
         if isinstance(exc, exc_type):
             return reason
-    return "Temporary error, retrying"
+    return None
 
 
 def _describe_permanent_error(exc: Exception) -> str:
@@ -183,14 +185,20 @@ async def receipt_classification_task(broker: AsyncBroker) -> None:
 
 
 def _claim_all_pending() -> list[ReceiptJobRow]:
-    with storage.connection() as conn:
-        jobs: list[ReceiptJobRow] = []
-        while True:
-            job = claim_next_job(conn)
-            if job is None:
-                break
-            jobs.append(job)
-        return jobs
+    jobs: list[ReceiptJobRow] = []
+    try:
+        with storage.connection() as conn:
+            while (job := claim_next_job(conn)) is not None:
+                jobs.append(job)
+    except sqlite3.OperationalError as exc:
+        if not storage.is_lock_error(exc):
+            raise
+        logger.warning(
+            "Receipt claim sweep stopped after %d jobs (%s) — retrying on the next sweep",
+            len(jobs),
+            exc,
+        )
+    return jobs
 
 
 async def _drain_all_pending(broker: AsyncBroker) -> None:
@@ -262,59 +270,66 @@ async def _process_job(job: ReceiptJobRow, broker: AsyncBroker) -> None:
         await _classify_and_persist(broker, job, items, store_id, chain_id)
         logger.info("Receipt drain: completed receipt_id=%s", job.receipt_id)
 
-    except (
-        ParserRequestError,
-        ParserNotIndexedError,
-        httpx.HTTPError,
-        ConnectionError,
-        RateMissingError,
-        InsufficientCategoriesError,
-    ) as exc:
-        # These are transient: retries until the condition clears.
-        # delay uses the pre-increment count: retry_count=0 → delay=0 → one free immediate retry.
-        delay = _transient_retry_delay(exc, job.retry_count)
-        new_retry_count = job.retry_count + 1
-        retry_after = (
-            None
-            if delay == 0
-            else (datetime.now(UTC) + timedelta(seconds=delay)).strftime("%Y-%m-%d %H:%M:%S")
-        )
-        logger.warning(
-            "Transient error for receipt_id=%s (%s) — releasing for retry in %ds (attempt %d)",
-            job.receipt_id,
-            exc,
-            delay,
-            new_retry_count,
-        )
-        try:
-            await asyncio.to_thread(
-                _release,
-                job.receipt_id,
-                job.claim_token,
-                new_retry_count,
-                retry_after,
-                _describe_transient_error(exc),
-            )
-        except Exception:
-            logger.exception(
-                "Failed to release receipt_id=%s — stale timeout will recover",
-                job.receipt_id,
-            )
-            return
-        if delay == 0:
-            notify_new_receipt()
-        else:
-            _schedule_wakeup(delay)
     except ParserParseError as exc:
         logger.error(
             "Permanent parse error for receipt_id=%s — poisoning: %s",
             job.receipt_id,
             exc,
         )
-        await asyncio.to_thread(_poison, job.receipt_id, _describe_permanent_error(exc))
+        await _poison_claimed(job, exc)
     except Exception as exc:
+        reason = _transient_error_reason(exc)
+        if reason is not None:
+            await _release_for_retry(job, exc, reason)
+            return
         logger.exception("Permanent error for receipt_id=%s — poisoning", job.receipt_id)
-        await asyncio.to_thread(_poison, job.receipt_id, _describe_permanent_error(exc))
+        await _poison_claimed(job, exc)
+
+
+async def _poison_claimed(job: ReceiptJobRow, exc: Exception) -> None:
+    await asyncio.to_thread(
+        _poison,
+        job.receipt_id,
+        job.claim_token,
+        _describe_permanent_error(exc),
+    )
+
+
+async def _release_for_retry(job: ReceiptJobRow, exc: Exception, reason: str) -> None:
+    # delay uses the pre-increment count: retry_count=0 → delay=0 → one free immediate retry.
+    delay = _transient_retry_delay(exc, job.retry_count)
+    new_retry_count = job.retry_count + 1
+    retry_after = (
+        None
+        if delay == 0
+        else (datetime.now(UTC) + timedelta(seconds=delay)).strftime("%Y-%m-%d %H:%M:%S")
+    )
+    logger.warning(
+        "Transient error for receipt_id=%s (%s) — releasing for retry in %ds (attempt %d)",
+        job.receipt_id,
+        exc,
+        delay,
+        new_retry_count,
+    )
+    try:
+        await asyncio.to_thread(
+            _release,
+            job.receipt_id,
+            job.claim_token,
+            new_retry_count,
+            retry_after,
+            reason,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to release receipt_id=%s — stale timeout will recover",
+            job.receipt_id,
+        )
+        return
+    if delay == 0:
+        notify_new_receipt()
+    else:
+        _schedule_wakeup(delay)
 
 
 def _release(
@@ -328,14 +343,15 @@ def _release(
         release_job(conn, receipt_id, claim_token, retry_count, retry_after, last_error)
 
 
-def _poison(receipt_id: int, error: str) -> None:
+def _poison(receipt_id: int, claim_token: str, error: str) -> None:
     with storage.connection() as conn:
-        poison_job(conn, receipt_id, error)
+        poison_job(conn, receipt_id, claim_token, error)
 
 
 def _save_parsed(receipt_id: int, parsed: ParsedReceipt) -> None:
     with storage.connection() as conn:
-        save_parsed_receipt(conn, receipt_id, parsed)
+        if not save_parsed_receipt(conn, receipt_id, parsed):
+            return
         if parsed.used_journal_fallback:
             validation_errors = parsed.journal_validation_errors
             if not parsed.total_ok:

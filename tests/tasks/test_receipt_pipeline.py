@@ -530,6 +530,12 @@ class _Chaos:
     patches: list[tuple[str, dict]]
 
 
+def _database_locked() -> sqlite3.OperationalError:
+    error = sqlite3.OperationalError("database is locked")
+    error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    return error
+
+
 _SCENARIOS: list[_Chaos] = [
     # parse stage
     _Chaos(
@@ -614,7 +620,7 @@ _SCENARIOS: list[_Chaos] = [
         [
             (_PARSE, {"return_value": _PARSED}),
             (_CLASSIFY, {"return_value": _GOOD}),
-            (_PERSIST, {"side_effect": sqlite3.OperationalError("database is locked")}),
+            (_PERSIST, {"side_effect": _database_locked()}),
         ],
     ),
     _Chaos(

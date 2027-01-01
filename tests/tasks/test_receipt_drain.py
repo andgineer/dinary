@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import shutil
 import sqlite3
@@ -14,6 +15,7 @@ import allure
 import pytest
 
 import dinary.background.classification.task as drain_mod
+import dinary.db.receipts as receipts_mod
 from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
     ClassifyOutcome,
@@ -44,6 +46,8 @@ from dinary.db.receipts import (
     claim_next_job,
     classification_job_counts,
     count_pending_classification_jobs,
+    insert_job,
+    insert_receipt,
     release_job,
 )
 
@@ -110,19 +114,11 @@ class TestProcessJobEdgeCases:
             conn.execute(
                 "INSERT INTO receipt_classification_jobs (receipt_id) VALUES (?)", [receipt_id]
             )
+            job = claim_next_job(conn)
         finally:
             conn.close()
 
-        job = ReceiptJobRow(
-            receipt_id=receipt_id,
-            url="https://x",
-            store_name_raw="",
-            store_pib_raw="",
-            invoice_number="",
-            parsed_at="2026-05-01 10:00:00",
-            used_journal_fallback=False,
-            claim_token="tok",
-        )
+        assert job is not None
         asyncio.run(_process_job(job, _make_broker()))
 
         conn = storage.get_connection()
@@ -1331,6 +1327,279 @@ class TestReceiptSheetLogging:
 
         assert len(exp_ids) == 2, "two items → two individual expenses (one per item)"
         assert set(queued) == set(exp_ids), "every receipt expense must be queued for sheet logging"
+
+
+def _freeze_now(monkeypatch, now: datetime) -> None:
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(receipts_mod, "datetime", FrozenDatetime)
+
+
+def _space_separated(value: datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+@allure.epic("Receipts")
+@allure.feature("Background tasks")
+@allure.story("Receipt drain")
+class TestStaleClaims:
+    @pytest.mark.parametrize("age_minutes,reclaimed", [(9, False), (11, True)])
+    @pytest.mark.parametrize("stored_format", [_space_separated, datetime.isoformat])
+    @pytest.mark.parametrize(
+        "now",
+        [
+            datetime(2026, 5, 2, 12, 0, tzinfo=UTC),
+            datetime(2026, 5, 2, 0, 5, tzinfo=UTC),
+            datetime(2026, 5, 2, 0, 10, 30, tzinfo=UTC),
+        ],
+        ids=["same-day", "claim-and-cutoff-yesterday", "midnight-between-claim-and-cutoff"],
+    )
+    def test_claim_is_reclaimed_after_ten_minutes(
+        self,
+        drain_db,  # noqa: ARG002
+        monkeypatch,
+        now,
+        stored_format,
+        age_minutes,
+        reclaimed,
+    ):
+        _freeze_now(monkeypatch, now)
+        receipt_id = _queue_receipt("stale-claim")
+        with storage.connection() as conn:
+            conn.execute(
+                "UPDATE receipt_classification_jobs"
+                " SET status = 'in_progress', claim_token = 'old-tok', claimed_at = ?",
+                [stored_format(now - timedelta(minutes=age_minutes))],
+            )
+            job = claim_next_job(conn)
+
+        assert (job is not None) is reclaimed
+        if job is not None:
+            assert job.receipt_id == receipt_id
+            assert job.claim_token != "old-tok"
+
+
+# ---------------------------------------------------------------------------
+# Locked database
+# ---------------------------------------------------------------------------
+
+
+def _queue_receipt(client_receipt_id: str) -> int:
+    with storage.connection() as conn:
+        receipt_id = insert_receipt(conn, client_receipt_id, "https://x")
+        insert_job(conn, receipt_id)
+    return receipt_id
+
+
+def _job_row(receipt_id: int) -> sqlite3.Row | None:
+    with storage.connection() as conn:
+        return conn.execute(
+            "SELECT status, retry_count, last_error FROM receipt_classification_jobs"
+            " WHERE receipt_id = ?",
+            [receipt_id],
+        ).fetchone()
+
+
+@contextlib.contextmanager
+def _locked_database():
+    with storage.connection() as blocker:
+        blocker.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        finally:
+            blocker.execute("ROLLBACK")
+
+
+_ONE_ITEM_RECEIPT = ParsedReceipt(
+    store_name="",
+    store_pib="",
+    total_amount=50.0,
+    invoice_number="INV-LOCK",
+    items=[
+        ReceiptItem(
+            name_raw="MLEKO", unit_price=50.0, quantity=1.0, total_price=50.0, tax_label="E"
+        )
+    ],
+    items_total=50.0,
+    total_ok=True,
+    used_journal_fallback=False,
+)
+
+
+@allure.epic("Receipts")
+@allure.feature("Background tasks")
+@allure.story("Receipt drain")
+class TestLockedDatabase:
+    @pytest.fixture(autouse=True)
+    def _short_lock_wait(self, drain_db, monkeypatch):
+        monkeypatch.setattr(
+            storage,
+            "get_connection",
+            lambda: storage.connect(str(drain_db), timeout=0.01),
+        )
+
+    @pytest.fixture
+    def processed(self, monkeypatch):
+        receipt_ids: list[int] = []
+
+        async def process(job: ReceiptJobRow, _broker) -> None:
+            receipt_ids.append(job.receipt_id)
+
+        monkeypatch.setattr(drain_mod, "_process_job", process)
+        return receipt_ids
+
+    def test_worker_survives_lock_on_first_claim(self, monkeypatch, processed):
+        monkeypatch.setattr(settings, "receipt_classification_enabled", True)
+        receipt_id = _queue_receipt("lock-first")
+        sweeps = 0
+        real_drain = drain_mod._drain_all_pending
+
+        async def counting_drain(broker):
+            nonlocal sweeps
+            await real_drain(broker)
+            sweeps += 1
+
+        monkeypatch.setattr(drain_mod, "_drain_all_pending", counting_drain)
+
+        async def wait_for_sweeps(count: int, task: asyncio.Task) -> None:
+            async with asyncio.timeout(5):
+                while sweeps < count and not task.done():
+                    await asyncio.sleep(0.005)
+
+        async def run():
+            with _locked_database():
+                task = asyncio.create_task(receipt_classification_task(_make_broker()))
+                await wait_for_sweeps(1, task)
+            assert not task.done(), "a locked claim must not end the worker"
+            assert processed == []
+            notify_new_receipt()
+            await wait_for_sweeps(2, task)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+        asyncio.run(run())
+        assert processed == [receipt_id]
+
+    def test_lock_on_later_claim_processes_jobs_already_claimed(self, monkeypatch, processed):
+        first, second = _queue_receipt("lock-later-1"), _queue_receipt("lock-later-2")
+        calls = 0
+
+        def claim_with_lock_on_second_call(conn):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                with _locked_database():
+                    return claim_next_job(conn)
+            return claim_next_job(conn)
+
+        monkeypatch.setattr(drain_mod, "claim_next_job", claim_with_lock_on_second_call)
+
+        asyncio.run(_drain_all_pending(_make_broker()))
+        assert processed == [first]
+        row = _job_row(second)
+        assert row is not None and row["status"] == "pending"
+
+        asyncio.run(_drain_all_pending(_make_broker()))
+        assert processed == [first, second]
+
+    def test_other_operational_error_during_claim_is_raised(self, monkeypatch):
+        monkeypatch.setattr(
+            drain_mod,
+            "claim_next_job",
+            lambda conn: conn.execute("SELECT * FROM no_such_table"),
+        )
+        with pytest.raises(sqlite3.OperationalError, match="no such table"):
+            asyncio.run(_drain_all_pending(_make_broker()))
+
+    @pytest.mark.parametrize("stage", ["_save_parsed", "persist_classification_results"])
+    def test_lock_during_processing_is_retried(self, monkeypatch, stage):
+        with storage.connection() as conn:
+            _seed_drain_db(conn)
+        receipt_id = _queue_receipt("lock-processing")
+        real_stage = getattr(drain_mod, stage)
+
+        def locked_stage(*args):
+            with _locked_database():
+                real_stage(*args)
+
+        with (
+            patch.object(drain_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT),
+            patch.object(
+                drain_mod,
+                "classify_receipt",
+                return_value=_make_classify_outcome([ClassificationResult("mleko", 1, 4)]),
+            ),
+        ):
+            with patch.object(drain_mod, stage, side_effect=locked_stage):
+                asyncio.run(_drain_all_pending(_make_broker()))
+            row = _job_row(receipt_id)
+            assert row is not None
+            assert tuple(row) == ("pending", 1, "Database is busy, retrying")
+
+            asyncio.run(_drain_all_pending(_make_broker()))
+
+        assert _job_row(receipt_id) is None
+        with storage.connection() as conn:
+            for table in ("receipt_items", "expenses"):
+                assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 1
+
+    def test_other_operational_error_during_processing_poisons(self, monkeypatch):
+        receipt_id = _queue_receipt("bad-sql")
+
+        def broken_save(*_args):
+            with storage.connection() as conn:
+                conn.execute("SELECT * FROM no_such_table")
+
+        monkeypatch.setattr(drain_mod, "_save_parsed", broken_save)
+        with patch.object(drain_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT):
+            asyncio.run(_drain_all_pending(_make_broker()))
+
+        row = _job_row(receipt_id)
+        assert row is not None and row["status"] == "poisoned"
+
+    @pytest.mark.parametrize(
+        "code,expected",
+        [
+            (sqlite3.SQLITE_BUSY, True),
+            (sqlite3.SQLITE_BUSY_SNAPSHOT, True),
+            (sqlite3.SQLITE_LOCKED, True),
+            (sqlite3.SQLITE_LOCKED_SHAREDCACHE, True),
+            (sqlite3.SQLITE_ERROR, False),
+            (sqlite3.SQLITE_IOERR, False),
+        ],
+    )
+    def test_only_busy_and_locked_count_as_lock_errors(self, code, expected):
+        error = sqlite3.OperationalError("message")
+        error.sqlite_errorcode = code
+        assert storage.is_lock_error(error) is expected
+
+
+@allure.epic("Receipts")
+@allure.feature("Background tasks")
+@allure.story("Receipt drain")
+def test_saving_an_already_parsed_receipt_changes_nothing(drain_db):  # noqa: ARG001
+    receipt_id = _queue_receipt("parsed-twice")
+    _save_parsed(receipt_id, _ONE_ITEM_RECEIPT)
+    _save_parsed(
+        receipt_id,
+        dataclasses.replace(
+            _ONE_ITEM_RECEIPT, invoice_number="INV-SECOND", used_journal_fallback=True
+        ),
+    )
+
+    with storage.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM receipt_items").fetchone()[0] == 1
+        assert conn.execute("SELECT invoice_number FROM receipts").fetchone()[0] == "INV-LOCK"
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM app_metadata WHERE key = 'receipt_fetch_fallback_count'"
+            ).fetchone()[0]
+            == 0
+        )
 
 
 # ---------------------------------------------------------------------------

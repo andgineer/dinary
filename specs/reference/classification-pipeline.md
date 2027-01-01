@@ -41,7 +41,8 @@ Network/parse errors on receipt fetch are treated differently:
 - Transient errors — network failures, a not-yet-indexed receipt (SUF
   returns no items via either fetch path), and a recent Serbian receipt whose
   structured item list is not ready yet — release the job for retry later,
-  with no retry ceiling.
+  with no retry ceiling. A busy or locked database at any stage of processing is
+  handled the same way; every other database error is a defect and poisons the job.
 - Structural parse errors (the response itself is malformed, not just empty):
   poison the job.
 
@@ -49,6 +50,15 @@ This distinction matters because the government fiscal APIs are unreliable;
 treating all failures as permanent would silently discard valid receipts. See
 [receipt-fetching.md](receipt-fetching.md) for the fetch strategy and
 reliability characteristics of the Serbian and Montenegrin fiscal services.
+
+A job interrupted by a restart is picked up again by the first sweep that runs more than
+ten minutes after it was claimed, and the interruption counts as one retry. A locked
+database while jobs are being claimed never stops the worker: jobs already claimed are
+processed, and the rest wait for the next sweep.
+
+Reclassifying a receipt withdraws the attempt in progress. That attempt can no longer
+release, poison or complete the new job. A receipt's items are stored only once, by the
+first attempt that parses it.
 
 A poisoned job — or one stuck retrying indefinitely — is not a dead end; see
 "Manual resolution" below.

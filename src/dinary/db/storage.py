@@ -137,6 +137,12 @@ def best_effort_rollback(con: sqlite3.Connection, *, context: str) -> None:
         logger.exception("Best-effort ROLLBACK failed (context: %s)", context)
 
 
+def is_lock_error(exc: BaseException) -> bool:
+    """Return True when SQLite reported SQLITE_BUSY or SQLITE_LOCKED, extended codes included."""
+    primary_code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+    return primary_code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 # ---------------------------------------------------------------------------
 # Row types shared by catalog, expense, and sheet-logging callers
 # ---------------------------------------------------------------------------
