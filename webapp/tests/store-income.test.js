@@ -74,6 +74,34 @@ describe("income store: add()", () => {
   });
 });
 
+describe("income store: add() that may have been stored", () => {
+  it("has the list read again when the answer is lost", async () => {
+    vi.spyOn(incomeApi, "createIncome").mockRejectedValueOnce(new Error("no answer"));
+    const store = useIncomeStore();
+    await expect(store.add({})).rejects.toThrow("no answer");
+    expect(store.dirtyFlag).toBe(true);
+  });
+
+  it("leaves the list alone when the server refuses the income", async () => {
+    vi.spyOn(incomeApi, "createIncome").mockRejectedValueOnce(Object.assign(new Error("no rate"), { status: 422 }));
+    const store = useIncomeStore();
+    await expect(store.add({})).rejects.toThrow("no rate");
+    expect(store.dirtyFlag).toBe(false);
+  });
+
+  it("shows the income the server already has, and says so wherever the user is by then", async () => {
+    const conflict = Object.assign(new Error("already saved"), { status: 409, detail: { income: ITEM_A } });
+    vi.spyOn(incomeApi, "createIncome").mockRejectedValueOnce(conflict);
+    vi.spyOn(incomeApi, "listIncomes").mockResolvedValueOnce({ items: [ITEM_A], has_more: false });
+    const store = useIncomeStore();
+    await expect(store.add({})).rejects.toBe(conflict);
+    await flushPromises();
+    expect(store.items).toEqual([ITEM_A]);
+    expect(useToastStore().message).toBe("already saved");
+    expect(useAnalyticsStore().dirtyFlag).toBe(true);
+  });
+});
+
 describe("income store: patch()", () => {
   it("resets and reloads on success", async () => {
     vi.spyOn(incomeApi, "updateIncome").mockResolvedValueOnce({ ...ITEM_A, amount: 600 });

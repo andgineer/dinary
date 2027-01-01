@@ -24,6 +24,11 @@ describe("followingDefault", () => {
 
     field.restart();
     expect(field.value.value).toBe("c");
+
+    field.hold();
+    current = "d";
+    expect(field.follow()).toBe(false);
+    expect(field.value.value).toBe("c");
   });
 });
 

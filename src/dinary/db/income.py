@@ -61,6 +61,7 @@ def insert_income(
     con: sqlite3.Connection,
     data: IncomeData,
     *,
+    client_income_id: str | None = None,
     enqueue_logging: bool = True,
 ) -> IncomeRow:
     """Insert a new income row and return it."""
@@ -76,6 +77,7 @@ def insert_income(
             data.amount_original,
             data.currency_original,
             data.comment,
+            client_income_id,
         ],
     )
     if enqueue_logging:
@@ -171,6 +173,19 @@ def get_income_by_id(
         "SELECT id, year, month, income_date, amount, amount_original, currency_original, comment"
         " FROM income WHERE id = ?",
         [income_id],
+    )
+
+
+def get_income_by_client_id(
+    con: sqlite3.Connection,
+    client_income_id: str,
+) -> IncomeRow | None:
+    return fetchone_as(
+        IncomeRow,
+        con,
+        "SELECT id, year, month, income_date, amount, amount_original, currency_original, comment"
+        " FROM income WHERE client_income_id = ?",
+        [client_income_id],
     )
 
 

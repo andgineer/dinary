@@ -13,6 +13,8 @@ import { incomeDatesError } from "../composables/dateInput.js";
 const props = defineProps({
   open: { type: Boolean, default: false },
   income: { type: Object, default: null },
+  // Values entered for an income that turned out to be saved already, to start from.
+  changes: { type: Object, default: null },
 });
 const emit = defineEmits(["close"]);
 
@@ -29,6 +31,14 @@ const submitting = ref(false);
 const confirmingDelete = ref(false);
 const deleting = ref(false);
 
+function showChanges(changes) {
+  amount.value = changes.amount;
+  selectedCurrency.value = changes.currency;
+  monthValue.value = changes.month;
+  dateValue.value = changes.date;
+  comment.value = changes.comment;
+}
+
 watch(
   () => props.open,
   (isOpen) => {
@@ -43,6 +53,7 @@ watch(
     monthValue.value = y && m ? `${y}-${String(m).padStart(2, "0")}` : "";
     dateValue.value = props.income?.income_date ?? "";
     comment.value = props.income?.comment ?? "";
+    if (props.changes) showChanges(props.changes);
     submitting.value = false;
   },
   { immediate: true },
@@ -114,6 +125,10 @@ async function confirmDelete() {
       <span class="sheet-eyebrow">EDIT INCOME</span>
     </template>
 
+    <p v-if="changes && income" class="already-saved" role="alert" data-testid="already-saved">
+      This income was already saved as {{ income.amount_original }} {{ income.currency_original }} for
+      {{ monthLabel(income) }}. Save to apply your changes to it, or close to keep it as it is.
+    </p>
     <CurrencyAmountRow
       v-model:amount="amount"
       v-model:currency="selectedCurrency"
@@ -175,6 +190,12 @@ async function confirmDelete() {
   letter-spacing: 0.08em;
   color: var(--muted);
   text-transform: uppercase;
+}
+
+.already-saved {
+  margin: 0 0 0.75rem;
+  color: var(--warning);
+  font-size: 0.85rem;
 }
 
 .income-fields {

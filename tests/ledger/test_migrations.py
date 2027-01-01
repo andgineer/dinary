@@ -776,3 +776,54 @@ class TestRecurrenceTables:
             ("[]",),
         ]
         con.close()
+
+
+@allure.epic("Infrastructure")
+@allure.feature("Migrations")
+class TestIncomeClientId:
+    _INSERT = (
+        "INSERT INTO income (year, month, income_date, amount, amount_original,"
+        " currency_original, comment) VALUES (2026, ?, '2026-05-15', 540, 540, 'EUR', 'salary')"
+    )
+    _ROWS = (
+        "SELECT id, year, month, income_date, amount, amount_original, currency_original,"
+        " comment FROM income ORDER BY id"
+    )
+
+    @pytest.fixture
+    def with_incomes(self, tmp_path):
+        db = tmp_path / "dinary.db"
+        _apply_through(db, "0006")
+        con = _connect(db)
+        con.execute(self._INSERT, [4])
+        con.execute(self._INSERT, [5])
+        con.commit()
+        rows = con.execute(self._ROWS).fetchall()
+        con.close()
+        return db, rows
+
+    def test_keeps_existing_incomes_and_makes_new_ids_unique(self, with_incomes):
+        db, rows = with_incomes
+        db_migrations.migrate_db(db)
+        con = _connect(db)
+        try:
+            assert con.execute(self._ROWS).fetchall() == rows
+            ids = con.execute("SELECT client_income_id FROM income").fetchall()
+            assert ids == [(None,), (None,)]
+            con.execute(self._INSERT, [6])
+            con.execute("UPDATE income SET client_income_id = 'a' WHERE id = 1")
+            with pytest.raises(sqlite3.IntegrityError):
+                con.execute("UPDATE income SET client_income_id = 'a' WHERE id = 2")
+        finally:
+            con.close()
+
+    def test_rollback_keeps_incomes(self, with_incomes):
+        db, rows = with_incomes
+        db_migrations.migrate_db(db)
+        _rollback_to(db, "0006")
+        con = _connect(db)
+        try:
+            assert con.execute(self._ROWS).fetchall() == rows
+            assert "client_income_id" not in _column_names(con, "income")
+        finally:
+            con.close()

@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { mayHaveSucceeded } from "../api/_request.js";
 import { createIncome, deleteIncome, listIncomes, updateIncome } from "../api/income.js";
 import { reportReloads, usePagedList } from "../composables/usePagedList.js";
 import { useStaleCache } from "../composables/useStaleCache.js";
@@ -9,6 +10,11 @@ import { useToastStore } from "./toast.js";
 const CACHE_KEY = "dinary:income:v2";
 const DIRTY_KEY = "dinary:income:dirty";
 const FETCHED_KEY = "dinary:income:fetchedAt";
+
+/** The income the server already holds for a repeated save with other data, if that is the error. */
+export function storedIncome(err) {
+  return err?.status === 409 ? (err.detail?.income ?? null) : null;
+}
 
 export const useIncomeStore = defineStore("income", () => {
   const { dirtyFlag, lastFetchedAt, markDirty, beginFetch, stampFresh, isStale, readCache, writeCache, clearCache } =
@@ -50,7 +56,18 @@ export const useIncomeStore = defineStore("income", () => {
   }
 
   async function add(payload) {
-    await _save(() => createIncome(payload), "Failed to save income");
+    try {
+      await _save(() => createIncome(payload), "Failed to save income");
+    } catch (err) {
+      if (storedIncome(err)) {
+        useAnalyticsStore().markDirty();
+        markDirty();
+        void list.reload();
+      } else if (mayHaveSucceeded(err)) {
+        markDirty();
+      }
+      throw err;
+    }
     void reportReloads([list.reload()], markDirty);
   }
 

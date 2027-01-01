@@ -13,6 +13,9 @@ from dinary.db import storage
 from _api_helpers import db  # noqa: F401
 
 
+_CONVERT = "dinary.api.controllers.income.convert_to_accounting_amount"
+
+
 def _mock_get_rate(con, rate_date, source, target, *, offline=False):
     return Decimal("120")
 
@@ -183,6 +186,97 @@ class TestIncomeApi:
 
     def test_delete_404_if_missing(self, client):
         assert client.delete("/api/incomes/9999").status_code == 404
+
+
+_REPLAYED = {
+    "client_income_id": "draft-1",
+    "year": 2026,
+    "month": 5,
+    "income_date": "2026-05-15",
+    "amount_original": 540.5,
+    "currency_original": "EUR",
+    "comment": None,
+}
+
+
+def _items(client):
+    return client.get("/api/incomes?page=1&page_size=20").json()["items"]
+
+
+@allure.epic("Income")
+@allure.feature("API")
+@allure.story("Repeated POST /api/incomes")
+class TestIncomeReplay:
+    @pytest.fixture(autouse=True)
+    def accounting_currency(self, monkeypatch):
+        monkeypatch.setattr(settings, "accounting_currency", "EUR")
+
+    def test_replay_answers_as_the_first_did_and_stores_one_income(self, client):
+        first = client.post("/api/incomes", json=_REPLAYED)
+        second = client.post("/api/incomes", json=_REPLAYED)
+        assert (first.status_code, first.content) == (204, b"")
+        assert (second.status_code, second.content) == (204, b"")
+        assert len(_items(client)) == 1
+
+    def test_replay_needs_no_exchange_rate(self, client):
+        body = {**_REPLAYED, "currency_original": "usd"}
+        with patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate):
+            assert client.post("/api/incomes", json=body).status_code == 204
+        with patch("dinary.adapters.rates.service.get_rate", side_effect=ValueError("no rate")):
+            assert client.post("/api/incomes", json=body).status_code == 204
+        assert len(_items(client)) == 1
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"year": 2025},
+            {"month": 4},
+            {"income_date": "2026-05-16"},
+            {"amount_original": 541},
+            {"currency_original": "USD"},
+            {"comment": "salary"},
+        ],
+    )
+    def test_changed_replay_is_refused_with_the_stored_income(self, client, change):
+        assert client.post("/api/incomes", json=_REPLAYED).status_code == 204
+        resp = client.post("/api/incomes", json={**_REPLAYED, **change})
+        assert resp.status_code == 409
+        detail = resp.json()["detail"]
+        assert detail["message"] == "This income is already saved with different data"
+        assert [detail["income"]] == _items(client)
+        assert detail["income"]["amount_original"] == 540.5
+
+    def test_replay_after_an_edit_does_not_undo_it(self, client):
+        client.post("/api/incomes", json=_REPLAYED)
+        (item,) = _items(client)
+        client.patch(f"/api/incomes/{item['id']}", json={"amount_original": 600})
+        assert client.post("/api/incomes", json=_REPLAYED).status_code == 409
+        assert [i["amount_original"] for i in _items(client)] == [600]
+
+    def test_two_requests_at_once_store_one_income(self, client):
+        def convert(con, amount, *_):
+            with patch(_CONVERT, return_value=amount):
+                assert client.post("/api/incomes", json=_REPLAYED).status_code == 204
+            return amount
+
+        with patch(_CONVERT, side_effect=convert):
+            assert client.post("/api/incomes", json=_REPLAYED).status_code == 204
+        assert len(_items(client)) == 1
+
+    def test_requests_with_another_id_or_none_are_separate_incomes(self, client):
+        without_id = {k: v for k, v in _REPLAYED.items() if k != "client_income_id"}
+        for body in (
+            _REPLAYED,
+            {**_REPLAYED, "client_income_id": "draft-2"},
+            without_id,
+            without_id,
+        ):
+            assert client.post("/api/incomes", json=body).status_code == 204
+        assert len(_items(client)) == 4
+
+    def test_empty_id_is_rejected(self, client):
+        resp = client.post("/api/incomes", json={**_REPLAYED, "client_income_id": ""})
+        assert resp.status_code == 422
 
 
 def _income_ids(client, *dates):

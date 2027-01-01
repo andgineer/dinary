@@ -4,10 +4,18 @@ export function listIncomes({ page = 1, pageSize = 20 } = {}) {
   return apiRequest(`/api/incomes?page=${page}&page_size=${pageSize}`);
 }
 
-export function createIncome({ year, month, income_date, amount_original, currency_original, comment }) {
+export function createIncome({
+  client_income_id,
+  year,
+  month,
+  income_date,
+  amount_original,
+  currency_original,
+  comment,
+}) {
   return apiRequest("/api/incomes", {
     method: "POST",
-    body: { year, month, income_date, amount_original, currency_original, comment },
+    body: { client_income_id, year, month, income_date, amount_original, currency_original, comment },
   });
 }
 

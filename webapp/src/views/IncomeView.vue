@@ -17,6 +17,7 @@ const { keyboardVisible, keyboardBottom } = useKeyboardVisible();
 const incomeForm = ref(null);
 const editSheetOpen = ref(false);
 const editingIncome = ref(null);
+const unsavedChanges = ref(null);
 
 const groupedByYear = computed(() => {
   const groups = new Map();
@@ -43,8 +44,9 @@ function yearTotal(yearItems) {
   return `+${sum.toFixed(2)} ${cur}`;
 }
 
-function openEdit(income) {
+function openEdit(income, changes = null) {
   editingIncome.value = income;
+  unsavedChanges.value = changes;
   editSheetOpen.value = true;
 }
 
@@ -82,7 +84,7 @@ onMounted(async () => {
   <KeyboardSaveBar v-if="keyboardVisible" :bottom="keyboardBottom" accent-color="var(--success)" @save="saveIncome" />
 
   <div class="income-view">
-    <IncomeForm ref="incomeForm" />
+    <IncomeForm ref="incomeForm" @already-saved="openEdit($event.income, $event.changes)" />
 
     <div class="section-header">
       <span class="section-label">INCOMES</span>
@@ -142,7 +144,12 @@ onMounted(async () => {
     </div>
   </footer>
 
-  <IncomeEditSheet :open="editSheetOpen" :income="editingIncome" @close="closeEdit" />
+  <IncomeEditSheet
+    :open="editSheetOpen"
+    :income="editingIncome"
+    :changes="unsavedChanges"
+    @close="closeEdit"
+  />
 </template>
 
 <style scoped>

@@ -63,10 +63,10 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 
 | Component | File | Contract |
 |---|---|---|
-| `IncomeForm` | `components/IncomeForm.vue` | Card-shell entry form. `CurrencyAmountRow` with a green focus underline, then `IncomeFields`. Starts on the default currency. Exposes `save()`. |
+| `IncomeForm` | `components/IncomeForm.vue` | Card-shell entry form. `CurrencyAmountRow` with a green focus underline, then `IncomeFields`. Starts on the default currency. Exposes `save()`. Emits `already-saved` with the stored income and the entered values when a changed retry meets an income that was stored before. |
 | `IncomeFields` | `components/IncomeFields.vue` | Shared body of the income form and edit sheet. Date row: two columns — `For month` (`<input type="month">`) and `Received date` (`<input type="date">`), both transparent with bottom-border underlines. Single-line comment input below. Green focus underlines. `v-model:month` + `v-model:date` + `v-model:comment`. |
 | `IncomeRow` | `components/IncomeRow.vue` | Receipt-line-style row with green 4-px left border (`--success`). Top row: month label + `+amount currency` (mono, green num + muted code). Bottom row: received-date · comment OR received-date · original-amount fallback. Left-swipe reveals an `Edit` panel (`--success` fill); panel uses `--surface-2` muted variant when offline. Props: `income`. Emits: `tap`. |
-| `IncomeEditSheet` | `components/IncomeEditSheet.vue` | Bottom-sheet edit. Same body as `IncomeForm`, starting from the saved income; green Save in the footer + ghost-danger Delete. Delete opens `ConfirmDeleteSheet` (`kind="income"`). Props: `open`, `income`. Emits: `close`. |
+| `IncomeEditSheet` | `components/IncomeEditSheet.vue` | Bottom-sheet edit. Same body as `IncomeForm`, starting from the saved income; green Save in the footer + ghost-danger Delete. Delete opens `ConfirmDeleteSheet` (`kind="income"`). Props: `open`, `income`, `changes` (entered values to start from, with a notice that the income is already saved). Emits: `close`. |
 
 ## Review view
 
@@ -117,6 +117,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 | `useExpenseDraft` | `composables/useExpenseDraft.js` | State of the expense entered in `ExpenseForm`: defaults, the picks that beat them (see `screens.md#category-card-replaces-the-v07-groupcategory-dropdowns`), and the validated entry to queue. |
 | `queuedExpense` | `composables/queuedExpense.js` | Currency and day of a queued expense, also of one queued by an early version, as `QueueModal`, the correction form and the queue sweep read them. |
 | `followingDefault` | `composables/followingDefault.js` | A form value that follows its default until the user picks one, and the hook that tells a form the user has returned to the app. Used for the dates of `ExpenseForm` and `IncomeForm` (see [timestamps.md](../reference/timestamps.md#client-supplied-timestamps)). |
+| `clientId` | `composables/clientId.js` | Identifier of an expense or income created on the device, sent with every retry of it. |
 | `dateInput` | `composables/dateInput.js` | Whether a date or month input holds a usable value. The expense and income forms and their edit sheets refuse to save without one. |
 | `useStaleCache` | `composables/useStaleCache.js` | localStorage-backed cache with dirty + last-fetched timestamps. Used by review, income, recurring and comment-suggestion stores. |
 | `commentSuggestions` | `composables/commentSuggestions.js` | Comment normalisation, decayed use weights and the ranking behind `CommentField`. |

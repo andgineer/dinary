@@ -238,6 +238,7 @@ describe("IncomeView — saving", () => {
       await flushPromises();
 
       expect(add).toHaveBeenCalledWith({
+        client_income_id: expect.any(String),
         year: 2026,
         month: 4,
         income_date: "2026-05-05",
@@ -330,6 +331,120 @@ describe("IncomeView — repeated taps on Save", () => {
     await flushPromises();
     expect(add).toHaveBeenCalledTimes(2);
     wrapper.unmount();
+  });
+});
+
+describe("IncomeView — saving again after a lost answer", () => {
+  const STORED = {
+    id: 7,
+    year: 2026,
+    month: 5,
+    income_date: "2026-05-15",
+    amount: 540,
+    currency: "EUR",
+    amount_original: 540,
+    currency_original: "EUR",
+    comment: "salary",
+  };
+  const lostAnswer = () => new Error("The server isn't answering.");
+  const conflict = () => Object.assign(new Error("already saved"), { status: 409, detail: { income: STORED } });
+
+  let wrapper;
+
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-05T21:50:00Z") });
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const field = (root, name) => root.find(`[aria-label="${name}"]`);
+  const sheet = () => wrapper.find('[data-testid="income-edit-sheet"]');
+
+  async function mountWithAmount(...answers) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    const add = vi.spyOn(income, "add");
+    for (const answer of answers) add.mockImplementationOnce(answer);
+    add.mockResolvedValue();
+    wrapper = mount(IncomeView, {
+      global: { plugins: [pinia], stubs: { teleport: true, transition: true } },
+    });
+    await flushPromises();
+    await field(wrapper, "Amount").setValue("540");
+    return { add, patch: vi.spyOn(income, "patch").mockResolvedValue() };
+  }
+
+  async function save() {
+    await wrapper.find(".btn-save-income").trigger("click");
+    await flushPromises();
+  }
+
+  it("sends the same income under the same id, also after midnight, and the next one under another", async () => {
+    const { add } = await mountWithAmount(() => Promise.reject(lostAnswer()));
+    await save();
+    expect(field(wrapper, "Amount").element.value).toBe("540");
+    vi.setSystemTime(new Date("2026-07-05T22:10:00Z"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await save();
+    const [[first], [retry]] = add.mock.calls;
+    expect(first).toMatchObject({ month: 6, income_date: "2026-07-05" });
+    expect(retry).toEqual(first);
+
+    expect(field(wrapper, "Received date").element.value).toBe("2026-07-06");
+    await field(wrapper, "Amount").setValue("540");
+    await save();
+    expect(add.mock.calls[2][0].client_income_id).not.toBe(first.client_income_id);
+  });
+
+  it("offers a change to the income that was stored after all", async () => {
+    const { add, patch } = await mountWithAmount(
+      () => Promise.reject(lostAnswer()),
+      () => Promise.reject(conflict()),
+    );
+    await save();
+    await field(wrapper, "Amount").setValue("600");
+    await field(wrapper, "Accounting month").setValue("2026-05");
+    await field(wrapper, "Received date").setValue("2026-05-16");
+    await save();
+
+    expect(sheet().find('[data-testid="already-saved"]').text()).toContain("540 EUR");
+    expect(field(sheet(), "Amount").element.value).toBe("600");
+    expect(field(sheet(), "Received date").element.value).toBe("2026-05-16");
+    expect(field(sheet(), "Comment").element.value).toBe("");
+    expect(field(wrapper, "Amount").element.value).toBe("");
+
+    await sheet().find('[data-testid="save-btn"]').trigger("click");
+    await flushPromises();
+    expect(patch).toHaveBeenCalledWith(7, {
+      year: 2026,
+      month: 5,
+      income_date: "2026-05-16",
+      amount_original: 600,
+      currency_original: "RSD",
+      comment: "",
+    });
+    expect(sheet().exists()).toBe(false);
+
+    await field(wrapper, "Amount").setValue("5");
+    await save();
+    const ids = add.mock.calls.map(([income]) => income.client_income_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("leaves the stored income alone when the offer is closed", async () => {
+    const { patch } = await mountWithAmount(() => Promise.reject(conflict()));
+    await save();
+    await sheet().find('[aria-label="Close"]').trigger("click");
+    expect(sheet().exists()).toBe(false);
+    expect(patch).not.toHaveBeenCalled();
   });
 });
 

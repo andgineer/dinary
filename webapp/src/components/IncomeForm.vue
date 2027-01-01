@@ -2,9 +2,11 @@
 import { ref, onMounted } from "vue";
 import CurrencyAmountRow from "./CurrencyAmountRow.vue";
 import IncomeFields from "./IncomeFields.vue";
+import { mayHaveSucceeded } from "../api/_request.js";
 import { useCurrencyStore } from "../stores/currency.js";
-import { useIncomeStore } from "../stores/income.js";
+import { storedIncome, useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";
+import { newClientId } from "../composables/clientId.js";
 import { incomeDatesError } from "../composables/dateInput.js";
 import { followingDefault, onReturnToApp } from "../composables/followingDefault.js";
 import { localIsoDay } from "../composables/recurringFormat.js";
@@ -16,7 +18,7 @@ const toast = useToastStore();
 const props = defineProps({
   disabled: { type: Boolean, default: false },
 });
-const emit = defineEmits(["saved"]);
+const emit = defineEmits(["saved", "already-saved"]);
 
 function defaultIncomeMonth() {
   const now = new Date();
@@ -34,6 +36,15 @@ const monthValue = month.value;
 const dateValue = day.value;
 const comment = ref("");
 const submitting = ref(false);
+let clientIncomeId = newClientId();
+
+function startNext() {
+  clientIncomeId = newClientId();
+  amount.value = "";
+  comment.value = "";
+  month.restart();
+  day.restart();
+}
 
 onMounted(async () => {
   try {
@@ -50,6 +61,25 @@ function followToday() {
 }
 
 onReturnToApp(followToday);
+
+function onSaveError(err) {
+  const income = storedIncome(err);
+  if (income) {
+    const changes = {
+      amount: String(amount.value),
+      currency: selectedCurrency.value,
+      month: monthValue.value,
+      date: dateValue.value,
+      comment: comment.value,
+    };
+    startNext();
+    emit("already-saved", { income, changes });
+  } else if (mayHaveSucceeded(err)) {
+    // A retry has to repeat the same income, also after midnight.
+    month.hold();
+    day.hold();
+  }
+}
 
 async function save() {
   if (props.disabled || submitting.value) return;
@@ -75,6 +105,7 @@ async function save() {
   submitting.value = true;
   try {
     await incomeStore.add({
+      client_income_id: clientIncomeId,
       year: parseInt(yearStr, 10),
       month: parseInt(monthStr, 10),
       income_date: dateValue.value,
@@ -83,14 +114,11 @@ async function save() {
       comment: comment.value || null,
     });
     currency.setLastUsed(code);
-    amount.value = "";
-    comment.value = "";
-    month.restart();
-    day.restart();
+    startNext();
     window.dispatchEvent(new Event("online"));
     emit("saved");
-  } catch {
-    // errors handled by store
+  } catch (err) {
+    onSaveError(err);
   } finally {
     submitting.value = false;
   }

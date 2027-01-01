@@ -14,6 +14,7 @@ from dinary.db.income import (
     IncomeData,
     IncomeRow,
     delete_income,
+    get_income_by_client_id,
     get_income_by_id,
     insert_income,
     list_incomes,
@@ -23,6 +24,8 @@ from dinary.db.storage import transaction
 
 
 class IncomeCreateRequest(BaseModel):
+    # An app version still cached on a phone sends none.
+    client_income_id: str | None = Field(default=None, min_length=1)
     year: int
     month: int
     income_date: date
@@ -71,7 +74,34 @@ def _row_to_response(row: IncomeRow) -> IncomeResponse:
     )
 
 
+def _is_replay(con: sqlite3.Connection, req: IncomeCreateRequest) -> bool:
+    """Whether the income is already stored. Raises 409 when it is stored with other data."""
+    if req.client_income_id is None:
+        return False
+    stored = get_income_by_client_id(con, req.client_income_id)
+    if stored is None:
+        return False
+    same = (
+        (stored.year, stored.month, stored.income_date) == (req.year, req.month, req.income_date)
+        and float(stored.amount_original) == float(req.amount_original)
+        and stored.currency_original == req.currency_original.upper()
+        and (stored.comment or "") == (req.comment or "")
+    )
+    if not same:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "This income is already saved with different data",
+                "income": _row_to_response(stored).model_dump(mode="json"),
+            },
+        )
+    return True
+
+
 def create_income_sync(req: IncomeCreateRequest, con: sqlite3.Connection) -> None:
+    # Checked before the conversion too: a replay must not fail for want of a rate.
+    if _is_replay(con, req):
+        return
     with value_error_as_422():
         amount = float(
             convert_to_accounting_amount(
@@ -91,7 +121,14 @@ def create_income_sync(req: IncomeCreateRequest, con: sqlite3.Connection) -> Non
         comment=req.comment,
     )
     with transaction(con):
-        insert_income(con, data, enqueue_logging=settings.sheet_logging_enabled)
+        if _is_replay(con, req):
+            return
+        insert_income(
+            con,
+            data,
+            client_income_id=req.client_income_id,
+            enqueue_logging=settings.sheet_logging_enabled,
+        )
 
 
 def update_income_sync(

@@ -20,12 +20,17 @@ export function followingDefault(makeDefault) {
     return shown.value !== before;
   }
 
+  /** Stops following, as if the user had picked the value shown. */
+  function hold() {
+    picked = true;
+  }
+
   function restart() {
     picked = false;
     follow();
   }
 
-  return { value, follow, restart };
+  return { value, follow, hold, restart };
 }
 
 /** Calls back when the user returns to the app or to its window. */

@@ -125,6 +125,19 @@ reminder need the server, like the other user-initiated actions above. Each new
 reminder carries an identifier generated once per opened sheet and reused for every
 retry, so a retry after a lost answer never creates a second reminder.
 
+Incomes are not queued either. Each entered income carries an identifier that stays the
+same for every retry and is renewed once the income is saved, so a retry after a lost
+answer stores one income and succeeds like the first attempt would have. The dates of
+the form stay as they were sent until then, also past midnight.
+
+When the user changed the income before retrying and the first attempt had been stored,
+the server refuses the changed one and returns what it holds. The app then opens the
+stored income for editing, says what is saved, and has the new values filled in: saving
+applies them to that income, closing keeps it as it is. The app does not apply them by
+itself, because it cannot tell a correction from a different income typed into the same
+form. An income sent without an identifier, by an app version still cached on a phone,
+is always stored as a new one.
+
 The Add screen's Last saved card survives a reload, as the queue does. For an
 expense still in the queue it shows **Pending sync**. The rule sheet can be opened
 at once and filled from the expense; it can be saved only after that expense

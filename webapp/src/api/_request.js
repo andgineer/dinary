@@ -4,6 +4,11 @@ import { noteAnswer, noteFailure } from "./serverReach.js";
 // it, and the app never sends one itself: a 502 means the VM is up and dinary is not.
 const APP_DOWN = 502;
 
+/** False only when the server answered that it refused the request. */
+export function mayHaveSucceeded(error) {
+  return !(error?.status < 500);
+}
+
 function unreached(error) {
   if (error?.name === "AbortError") return noteFailure("no-answer");
   if (error instanceof TypeError) {

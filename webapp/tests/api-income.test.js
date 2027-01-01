@@ -41,11 +41,12 @@ describe("income API URLs", () => {
 
   it("createIncome POSTs to /api/incomes with body", async () => {
     globalThis.fetch = vi.fn(async () => ({ ...okJson({ id: 1, year: 2026, month: 5, amount: 540 }), status: 201 }));
-    await createIncome({ year: 2026, month: 5, income_date: "2026-05-15", amount_original: 540, currency_original: "EUR", comment: null });
+    await createIncome({ client_income_id: "draft-1", year: 2026, month: 5, income_date: "2026-05-15", amount_original: 540, currency_original: "EUR", comment: null });
     const [url, opts] = globalThis.fetch.mock.calls[0];
     expect(url).toBe("/api/incomes");
     expect(opts.method).toBe("POST");
     expect(JSON.parse(opts.body)).toEqual({
+      client_income_id: "draft-1",
       year: 2026,
       month: 5,
       income_date: "2026-05-15",

@@ -356,6 +356,8 @@ Owned by `views/IncomeView.vue`.
 
 Saving, in the form or the edit sheet, with a cleared month or received date shows a toast and keeps the form.
 
+Saving a changed income whose first attempt had been stored without an answer opens the stored one in `IncomeEditSheet` with the new values and a notice of what is saved (see [pwa-offline.md](../reference/pwa-offline.md#recurring-screen-and-reminders-offline)).
+
 ### Section header
 
 - `INCOMES` label in `--success` (the only screen where green is used for an eyebrow).
