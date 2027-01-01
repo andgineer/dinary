@@ -9,7 +9,7 @@ import {
 } from "../src/stores/receiptQueue.js";
 
 vi.mock("../src/api/_request.js", () => ({
-  apiRequest: vi.fn(async () => ({ version: "test" })),
+  apiRequest: vi.fn(async () => ({ version: "1.2.3+gabc1234" })),
 }));
 
 import { apiRequest } from "../src/api/_request.js";
@@ -161,7 +161,7 @@ describe("QueueModal", () => {
 
   describe("when the version check fails", () => {
     afterEach(() => {
-      apiRequest.mockResolvedValue({ version: "test" });
+      apiRequest.mockResolvedValue({ version: "1.2.3+gabc1234" });
     });
 
     it("asks for the server version with a time limit", async () => {

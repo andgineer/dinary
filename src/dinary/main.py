@@ -46,7 +46,7 @@ _STATIC_DIR = _PROJECT_ROOT / "_static"
 
 
 def _read_deployed_version() -> str:
-    """Return the deployed git hash if available, else the package version."""
+    """Return the version recorded by the last static build, else the package version."""
     ver_file = _PROJECT_ROOT / "data" / ".deployed_version"
     if ver_file.exists():
         v = ver_file.read_text().strip()

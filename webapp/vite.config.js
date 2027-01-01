@@ -1,31 +1,9 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
-import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-function readBuildVersion() {
-  try {
-    return execSync("git describe --exact-match --tags HEAD", {
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString()
-      .trim()
-      .replace(/^v/, "");
-  } catch {
-    try {
-      return execSync("git rev-parse --short HEAD", {
-        stdio: ["ignore", "pipe", "ignore"],
-      })
-        .toString()
-        .trim();
-    } catch {
-      return "dev";
-    }
-  }
-}
-
-const APP_VERSION = readBuildVersion();
+const APP_VERSION = process.env.APP_VERSION || "dev";
 
 // Workbox PWA strategy:
 //

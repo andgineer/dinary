@@ -24,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 # install``, even though the resulting image never references them at
 # runtime.
 COPY LICENSE README.md ./
-COPY src/dinary/__about__.py src/dinary/__about__.py
+COPY src/dinary/version.py src/dinary/version.py
 COPY src/dinary/__init__.py src/dinary/__init__.py
 RUN uv pip install --system .
 

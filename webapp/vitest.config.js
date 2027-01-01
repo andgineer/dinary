@@ -5,7 +5,7 @@ import AllureReporter from "allure-vitest/reporter";
 export default defineConfig({
   plugins: [vue()],
   define: {
-    __APP_VERSION__: JSON.stringify("test"),
+    __APP_VERSION__: JSON.stringify("1.2.3+gabc1234"),
   },
   test: {
     environment: "happy-dom",

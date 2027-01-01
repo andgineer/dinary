@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -15,49 +14,17 @@ import tasks  # noqa: F401 — loads tasks/__init__.py which imports tasks.dev
 _dev = sys.modules["tasks.devtools.dev"]
 
 
-@allure.epic("Infrastructure")
-@allure.feature("Deploy")
-@allure.story("Build static")
-class TestBuildVersion:
-    def test_returns_tag_with_v_prefix_stripped(self, monkeypatch):
-        def fake_check_output(args, **_kwargs):
-            if "describe" in args:
-                return "v1.2.3\n"
-            pytest.fail(f"unexpected subprocess call: {args}")
-
-        monkeypatch.setattr(_dev.subprocess, "check_output", fake_check_output)
-        assert _dev._build_version() == "1.2.3"
-
-    def test_tag_without_v_prefix_passed_through(self, monkeypatch):
-        def fake_check_output(args, **_kwargs):
-            if "describe" in args:
-                return "1.2.3\n"
-            pytest.fail(f"unexpected subprocess call: {args}")
-
-        monkeypatch.setattr(_dev.subprocess, "check_output", fake_check_output)
-        assert _dev._build_version() == "1.2.3"
-
-    def test_falls_back_to_commit_hash_when_no_tag(self, monkeypatch):
-        def fake_check_output(args, **_kwargs):
-            if "describe" in args:
-                raise subprocess.CalledProcessError(128, "git")
-            if "rev-parse" in args:
-                return "abc1234\n"
-            pytest.fail(f"unexpected subprocess call: {args}")
-
-        monkeypatch.setattr(_dev.subprocess, "check_output", fake_check_output)
-        assert _dev._build_version() == "abc1234"
-
-
 class _FakeContext:
     """Minimal stand-in for an Invoke ``Context`` in build_static tests."""
 
     def __init__(self, *, build_writer=None) -> None:
         self.commands: list[str] = []
+        self.env: dict[str, str] = {}
         self._build_writer = build_writer
 
-    def run(self, cmd, **_kwargs):
+    def run(self, cmd, env=None, **_kwargs):
         self.commands.append(cmd)
+        self.env.update(env or {})
         if self._build_writer is not None and ("vite" in cmd or "run build" in cmd):
             self._build_writer()
 
@@ -74,7 +41,7 @@ class TestBuildStatic:
         """Run build_static against a writable scratch repo."""
         (tmp_path / "webapp").mkdir()
         monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr(_dev, "_build_version", lambda: "abc1234")
+        monkeypatch.setattr(_dev, "__version__", "1.2.3+gabc1234")
         return tmp_path
 
     def test_runs_npm_ci_then_build_and_writes_version(self, fake_repo):
@@ -91,9 +58,10 @@ class TestBuildStatic:
             "npm --prefix webapp ci --no-audit --no-fund",
             "npm --prefix webapp run build",
         ]
-        assert (fake_repo / "data" / ".deployed_version").read_text() == "abc1234"
+        assert (fake_repo / "data" / ".deployed_version").read_text() == "1.2.3+gabc1234"
+        assert ctx.env == {"APP_VERSION": "1.2.3+gabc1234"}
         version_json = json.loads((static_dir / "version.json").read_text())
-        assert version_json == {"version": "abc1234"}
+        assert version_json == {"version": "1.2.3+gabc1234"}
 
     def test_omits_npm_ci_when_node_modules_up_to_date(self, fake_repo):
         (fake_repo / "webapp" / "node_modules").mkdir()

@@ -9,6 +9,8 @@ from pathlib import Path
 
 from invoke import task
 
+from dinary.version import __version__
+
 _WEBAPP_DIR = Path("webapp")
 _STATIC_DIR = Path("_static")
 
@@ -16,20 +18,16 @@ _STATIC_DIR = Path("_static")
 @task
 def version(_c):
     """Show the current version."""
-    with open("src/dinary/__about__.py") as f:
-        version_line = f.readline()
-        version_num = version_line.split('"')[1]
-        print(version_num)
-        return version_num
+    print(__version__)
 
 
 def ver_task_factory(version_type: str):
     @task
-    def ver(c):
-        """Bump the version."""
-        c.run(f"./scripts/verup.sh {version_type}")
+    def ver(c, dry_run=False):
+        suffix = " --dry-run" if dry_run else ""
+        c.run(f"python scripts/release.py {version_type}{suffix}")
 
-    ver.__doc__ = f"Bump the {version_type} version component."
+    ver.__doc__ = f"Tag the pushed commit as the next {version_type}; --dry-run only previews it."
     return ver
 
 
@@ -172,22 +170,6 @@ def dev(c, port=8000, sheet_logging=False, reset=False, rebuild=False):
         _tailscale_serve_stop()
 
 
-def _build_version() -> str:
-    """Return the git tag on HEAD (v-prefix stripped), or the short commit hash."""
-    try:
-        tag = subprocess.check_output(
-            ["git", "describe", "--exact-match", "--tags", "HEAD"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        return tag.lstrip("v")
-    except subprocess.CalledProcessError:
-        return subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            text=True,
-        ).strip()
-
-
 def _run_build(c, dev_mode: bool = False) -> None:
     if not _WEBAPP_DIR.is_dir():
         msg = (
@@ -196,7 +178,6 @@ def _run_build(c, dev_mode: bool = False) -> None:
         )
         raise RuntimeError(msg)
 
-    version = _build_version()
     data = Path("data")
 
     lock = _WEBAPP_DIR / "package-lock.json"
@@ -211,8 +192,9 @@ def _run_build(c, dev_mode: bool = False) -> None:
         c.run("npm --prefix webapp ci --no-audit --no-fund")
 
     env_prefix = "VITE_DEV_MODE=true " if dev_mode else ""
-    print(f"=== Building _static/ via Vite (version {version}) ===")
-    c.run(f"{env_prefix}npm --prefix webapp run build")
+    print(f"=== Building _static/ via Vite (version {__version__}) ===")
+    # The PWA offers an update when its version differs from the one the server reports.
+    c.run(f"{env_prefix}npm --prefix webapp run build", env={"APP_VERSION": __version__})
 
     index = _STATIC_DIR / "index.html"
     if not index.is_file():
@@ -223,9 +205,9 @@ def _run_build(c, dev_mode: bool = False) -> None:
         raise RuntimeError(msg)
 
     data.mkdir(exist_ok=True)
-    (data / ".deployed_version").write_text(version)
-    (_STATIC_DIR / "version.json").write_text(f'{{"version": "{version}"}}\n')
-    print(f"Built _static/ with version {version}")
+    (data / ".deployed_version").write_text(__version__)
+    (_STATIC_DIR / "version.json").write_text(f'{{"version": "{__version__}"}}\n')
+    print(f"Built _static/ with version {__version__}")
 
 
 def _ensure_static_built(c) -> None:

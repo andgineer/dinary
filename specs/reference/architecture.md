@@ -212,6 +212,11 @@ For implementation detail on each subsystem see `specs/reference/`:
 SFTP. Accessible via Cloudflare Tunnel or Tailscale. No Docker in production —
 saves RAM. See `docs/src/en/operations.md` for the ops runbook.
 
+**Version:** a release is a Git tag on a tested commit, and no committed file repeats it. The
+server runs from a Git checkout, so it reports the release it was deployed from, or the last
+release followed by the commit hash when it was deployed from any other commit. The PWA and the
+server take this version from the same build: the app offers an update whenever the two differ.
+
 **Offsite backups:** `dinary.db` and `analytics.db` snapshots are pushed to
 Yandex.Disk via rclone over WebDAV with an app-password, not rclone's OAuth
 wizard — the replica VM is headless, and OAuth's laptop-authorize/copy-token

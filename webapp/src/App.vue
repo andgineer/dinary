@@ -52,7 +52,7 @@ const offlineMessage = computed(() => {
 const queueModalOpen = ref(false);
 
 const queueCount = computed(() => queue.items.length + receiptQueue.items.length);
-const headerVersionLabel = computed(() => `v${APP_VERSION}`);
+const [RELEASE, COMMIT] = `v${APP_VERSION}`.split(/(?=\+)/);
 const showReviewBadge = computed(() => {
   const q = reviewStore.receiptsQueue;
   return reviewStore.dirtyFlag
@@ -143,10 +143,11 @@ onBeforeUnmount(() => {
       <div class="header-row">
         <h1>
           Dinary
-          <span class="header-version">{{ headerVersionLabel }}</span>
+          <span class="header-version">{{ RELEASE }}<template v-if="COMMIT"><wbr>{{ COMMIT }}</template></span>
         </h1>
         <HeaderSegmented
           v-model:tab="tab"
+          class="header-tabs"
           :show-badge="showReviewBadge"
           :show-recurring-badge="recurringStore.hasMissedPayment"
         />
@@ -276,6 +277,12 @@ onBeforeUnmount(() => {
   .header-version {
     display: block;
     margin-left: 0;
+    white-space: normal;
+  }
+
+  /* The version wraps before its commit part; the tabs are already at their smallest. */
+  .header-tabs {
+    flex-shrink: 0;
   }
 }
 

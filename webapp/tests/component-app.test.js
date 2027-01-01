@@ -61,7 +61,7 @@ beforeEach(async () => {
     ok: true,
     status: 200,
     headers: { get: () => null },
-    json: async () => ({ version: "test" }),
+    json: async () => ({ version: "1.2.3+gabc1234" }),
   }));
   vi.spyOn(catalogApi, "fetchCatalog").mockResolvedValue({
     catalog_version: 0,
@@ -93,7 +93,13 @@ describe("App shell", () => {
   it("shows the app version in the header", async () => {
     const wrapper = mount(App, { global: { plugins: [createPinia()] } });
     await flushPromises();
-    expect(wrapper.find(".app-header .header-version").text()).toMatch(/^v\S+$/);
+    expect(wrapper.find(".app-header .header-version").text()).toBe("v1.2.3+gabc1234");
+  });
+
+  it("lets the version of an unreleased commit wrap before the commit hash", async () => {
+    const wrapper = mount(App, { global: { plugins: [createPinia()] } });
+    await flushPromises();
+    expect(wrapper.find(".header-version").element.innerHTML).toMatch(/v1\.2\.3<wbr[^>]*>\+gabc1234/);
   });
 
   it("hides the queue strip when the queue is empty", async () => {

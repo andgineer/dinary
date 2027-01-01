@@ -26,7 +26,11 @@ Everything an agent should remember across sessions — a correction from the ma
 | Build Vue PWA into `_static/` | `uv run inv build-static` |
 | Apply DB migrations (local) | `uv run inv migrate` |
 | Frontend tests | `cd webapp && npm test` |
+| Show the version | `uv run inv version` |
+| Release the current commit | `uv run inv ver-release` / `ver-feature` / `ver-bug` (`--dry-run` only previews) |
 | List all tasks | `uv run inv --list` |
+
+**The Git tag `vX.Y.Z` is the version; no committed file holds it.** `inv ver-*` tags the current pushed commit and pushes only the tag, so a release has no commit or test run of its own. The publish workflow looks up the CI run of that exact commit on `main`, waits for it if needed, and publishes only if it passed. After a failed or cancelled run, rerun CI, then the failed publish job. Any other commit builds as `<last release>+g<hash>`, which PyPI refuses. A release changes nothing on the server; `inv deploy --ref=…` does.
 
 **Never call ruff directly.** Always use `inv pre` — it runs ruff, ruff-format, pyrefly, and pre-commit hygiene hooks in the correct order.
 
@@ -122,7 +126,7 @@ Fix `inv pre` errors in the same change even when they look pre-existing or unre
 - No host-side patches in the meantime: no extra request parameters, bypassed context managers, re-implemented llmbroker logic, or suppressed llmbroker errors "until upstream is fixed".
 - llmbroker issues are filed in `andgineer/llmbroker`, not in dinary.
 - Call statistics over a time window come from llmbroker's `stats(since=…)`; dinary never computes them from raw journal records. dinary owns only the policy: the 7-day window, a 429 counts as a failure, and "no calls" is not "no failures".
-- When changing llmbroker, never edit its version by hand (`src/llmbroker/__about__.py`). The maintainer bumps it with `invoke ver-*` at release time, so a missing bump is not a review finding.
+- When changing llmbroker, never release it. Its version is a Git tag that the maintainer sets with `invoke ver-*`, so a missing bump is not a review finding.
 
 ---
 

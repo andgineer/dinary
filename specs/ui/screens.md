@@ -47,7 +47,7 @@ Each tab button: inactive = `color-mix(in srgb, <tabColor> 14%, transparent)` bg
 
 ### Header chrome
 
-- **Brand** (`Dinary`) on the left, with a muted version string that is always visible: beside the brand on screens 440 px and wider, under it on narrower ones.
+- **Brand** (`Dinary`) on the left, with a muted version string that is always visible: beside the brand on screens 440 px and wider, under it on narrower ones. Where an unreleased version is still too wide, it wraps before the commit hash so that the tabs keep their size.
 - **Queue strip** — full-width amber strip below the header row, renders only when `queue.items.length + receiptQueue.items.length > 0`. Shows count + "tap to review →". Tap → `QueueModal`, where an expense the server rejected can be corrected or removed. Stacks above the other strips when present.
 - **Out-of-set nudge banner** — full-width strip below the queue strip, shown when the out-of-set nudge has triggered (see [patterns.md#category-set-search-manage-and-switch](patterns.md#category-set-search-manage-and-switch)). "Switch category set" opens the template switcher; `✕` dismisses. Stays until the user acts.
 - **Offline notice strip** — warning-color strip below the other strips when `!isOnline`. Copy adapts by view: `Offline — expenses will be queued` on Add, `Offline — incomes can't be added or edited` on Income, generic `Offline — changes not available` elsewhere.
