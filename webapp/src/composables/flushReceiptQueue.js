@@ -16,6 +16,17 @@ import { reportNetworkFailure, reportNetworkSuccess } from "./swHealth.js";
 
 let _inFlight = false;
 
+async function readQueue(queue) {
+  try {
+    await queue.refresh();
+  } catch (err) {
+    const reason = err?.message || err;
+    throw new Error(`Queued receipts could not be read and will be sent later: ${reason}`, {
+      cause: err,
+    });
+  }
+}
+
 export async function flushReceiptQueue() {
   if (_inFlight) return;
   _inFlight = true;
@@ -23,7 +34,7 @@ export async function flushReceiptQueue() {
   const toast = useToastStore();
   queue.lastFlushError = null;
   try {
-    await queue.refresh();
+    await readQueue(queue);
     for (const item of [...queue.items]) {
       try {
         const body = await postReceipt({ client_receipt_id: item.client_receipt_id, url: item.url });

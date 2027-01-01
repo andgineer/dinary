@@ -24,6 +24,11 @@ the change. When the queue cannot be read back right after that, the list on scr
 brought up to date from the change itself, and the next read replaces it. Reporting a
 failure there would make the user save the same expense a second time.
 
+A scanned receipt that the device cannot store is reported to the user as not saved,
+and it can be scanned again at once. Looking for the receipt in the queue and adding it
+is one step, so however often it is scanned, it waits in the queue once. A queue that
+cannot be read when it is to be sent is reported as waiting, not as lost.
+
 ## One bad entry does not hold up the others
 
 Expenses are sent one at a time, oldest first. What happens after a failure depends

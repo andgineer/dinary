@@ -69,7 +69,8 @@ export function createPendingDb(dbName, storeName) {
       const tx = db.transaction(storeName, mode);
       const req = work(tx.objectStore(storeName));
       tx.oncomplete = () => resolve(req.result);
-      tx.onerror = () => reject(tx.error);
+      // The transaction has no error of its own until it has aborted.
+      tx.onerror = (event) => reject(event.target.error ?? tx.error);
       tx.onabort = () => reject(tx.error || new Error("transaction aborted"));
     });
   }
@@ -96,6 +97,22 @@ export function createPendingDb(dbName, storeName) {
     return run("readwrite", (store) => store.add(entry));
   }
 
+  /** Stores the entry unless one it duplicates waits already. Resolves to its id, or null. */
+  function addUnlessSame(entry, isSame) {
+    return run("readwrite", (store) => {
+      const added = { result: null };
+      const rows = store.getAll();
+      rows.onsuccess = () => {
+        if (rows.result.some(isSame)) return;
+        const req = store.add(entry);
+        req.onsuccess = () => {
+          added.result = req.result;
+        };
+      };
+      return added;
+    });
+  }
+
   function update(id, changes) {
     return run("readwrite", (store) => {
       const req = store.get(id);
@@ -117,7 +134,7 @@ export function createPendingDb(dbName, storeName) {
     db?.close();
   }
 
-  return { readAll, read, add, update, remove, close };
+  return { readAll, read, add, addUnlessSame, update, remove, close };
 }
 
 /** The entries of a pending database as a list that follows every write to it. */
@@ -145,6 +162,14 @@ export function pendingItems(db) {
     await showWrite((rows) => [...without(rows, id), { ...entry, id }]);
   }
 
+  /** False when an entry it duplicates waits already. */
+  async function addUnlessSame(entry, isSame) {
+    const id = await db.addUnlessSame(entry, isSame);
+    if (id === null) return false;
+    await showWrite((rows) => [...without(rows, id), { ...entry, id }]);
+    return true;
+  }
+
   async function update(id, changes) {
     await db.update(id, changes);
     await showWrite((rows) => rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
@@ -155,5 +180,5 @@ export function pendingItems(db) {
     await showWrite((rows) => without(rows, id));
   }
 
-  return { items, refresh, add, update, remove };
+  return { items, refresh, add, addUnlessSame, update, remove };
 }

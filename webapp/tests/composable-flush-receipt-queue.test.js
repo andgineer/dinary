@@ -156,8 +156,9 @@ describe("flushReceiptQueue", () => {
 
     expect(post).not.toHaveBeenCalled();
     expect(queue.items).toHaveLength(2);
-    expect(queue.lastFlushError?.message).toBe(err.message);
-    expect(show).toHaveBeenCalledWith(err.message, "error");
+    const reported = `Queued receipts could not be read and will be sent later: ${err.message}`;
+    expect(queue.lastFlushError?.message).toBe(reported);
+    expect(show).toHaveBeenCalledWith(reported, "error");
 
     await flushReceiptQueue();
 

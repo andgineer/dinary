@@ -44,7 +44,13 @@ async function onScan(text) {
     toast.show(`Not a fiscal QR: ${preview}`, "error");
     return;
   }
-  const status = await receiptQueue.enqueue(text);
+  let status;
+  try {
+    status = await receiptQueue.enqueue(text);
+  } catch (err) {
+    toast.show(`Receipt not saved, scan it again: ${err?.message || err}`, "error");
+    return;
+  }
   if (status === "in-queue") {
     toast.show("Already queued", "info");
     void flushReceiptQueue();

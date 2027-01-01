@@ -21,15 +21,16 @@ async function urlToReceiptId(url) {
 }
 
 export const useReceiptQueueStore = defineStore("receiptQueue", () => {
-  const { items, refresh, add, remove } = pendingItems(db);
+  const { items, refresh, addUnlessSame, remove } = pendingItems(db);
   const lastFlushError = ref(null);
 
   async function enqueue(url) {
     const clientReceiptId = await urlToReceiptId(url);
-    const existing = await db.readAll();
-    if (existing.some((item) => item.url === url)) return "in-queue";
-    await add({ client_receipt_id: clientReceiptId, url, queued_at: Date.now() });
-    return "queued";
+    const added = await addUnlessSame(
+      { client_receipt_id: clientReceiptId, url, queued_at: Date.now() },
+      (item) => item.url === url,
+    );
+    return added ? "queued" : "in-queue";
   }
 
   async function count() {
