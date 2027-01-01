@@ -17,7 +17,7 @@ Checklist for adding a new screen so it feels like part of Dinary. Read this bef
 - [ ] **Does it work offline / show a sensible state when offline?** Use `useOnline` + the `requireOnline()` pattern. Pick offline copy that matches the action ("will be queued" if it queues, "can't be edited" if it doesn't).
 - [ ] **Have I added safe-area padding to anything bottom-fixed?** `env(safe-area-inset-bottom, 0px)`.
 - [ ] **Is there a refresh story for any list?** Manual refresh button (muted RefreshCw via `IconBtn`) + optional polling. Both call the same store action.
-- [ ] **Does the view need swipe-to-act on its rows?** Use `useSwipeRow` and follow the rules in `patterns.md#swipe-to-act`. Don't roll your own swipe.
+- [ ] **Does the view need swipe-to-act on its rows?** Build the row on `SwipeRow` and follow the rules in `patterns.md#swipe-to-act`. Don't roll your own swipe.
 - [ ] **Am I queuing toasts?** Don't — replace.
 - [ ] **Am I introducing a modal where a bottom sheet would work?** Bottom sheet, always, for any new flow. Default to `BaseSheet`.
 
