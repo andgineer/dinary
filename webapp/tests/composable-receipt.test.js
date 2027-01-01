@@ -70,6 +70,11 @@ describe("parseReceiptUrl", () => {
     expect(parseReceiptUrl(`https://suf.purs.gov.rs/v/?vl=${vl}`).date).toBe("2026-05-05");
   });
 
+  it("throws when the purchase time is not a valid date", () => {
+    const vl = buildVlPayload(1234500, Number.MAX_SAFE_INTEGER);
+    expect(() => parseReceiptUrl(`https://suf.purs.gov.rs/v/?vl=${vl}`)).toThrow(/purchase time/);
+  });
+
   it("throws when the vl parameter is missing", () => {
     expect(() => parseReceiptUrl("https://suf.purs.gov.rs/v/")).toThrow(
       /No vl parameter/,

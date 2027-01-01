@@ -43,8 +43,9 @@ function parseSerbianReceiptUrl(url) {
   const msLo = view.getUint32(37, false);
   const ms = msHi * 0x100000000 + msLo;
 
-  const date = localIsoDay(new Date(ms));
-  return { amount, date, currency: "RSD" };
+  const purchasedAt = new Date(ms);
+  if (Number.isNaN(purchasedAt.getTime())) throw new Error("Invalid purchase time in vl");
+  return { amount, date: localIsoDay(purchasedAt), currency: "RSD" };
 }
 
 function montenegrinParams(url) {
