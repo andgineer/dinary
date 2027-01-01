@@ -109,6 +109,8 @@ Owned by `views/AddView.vue` + `components/ExpenseForm.vue`.
 - **Amount input** — center, right-aligned, 2-rem mono weight 500, transparent with a bottom-line underline that turns `--accent` on focus.
 - **Date** — right, compact `<input type="date">` (12.5 px, muted), bottom-line treatment with a leading `Calendar` glyph.
 
+Saving with a cleared date shows a toast and keeps the form, also when a queued expense is being corrected.
+
 Three fields compressed into one line because each is self-explanatory by content and position.
 
 ### Category card (replaces the v0.7 group→category dropdowns)
@@ -351,6 +353,8 @@ The income-tracking view. Accessed via the inline `income` tab.
 ```
 
 Owned by `views/IncomeView.vue`.
+
+Saving, in the form or the edit sheet, with a cleared month or received date shows a toast and keeps the form.
 
 ### Section header
 

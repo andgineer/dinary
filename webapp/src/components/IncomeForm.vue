@@ -5,6 +5,7 @@ import IncomeFields from "./IncomeFields.vue";
 import { useCurrencyStore } from "../stores/currency.js";
 import { useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";
+import { incomeDatesError } from "../composables/dateInput.js";
 import { localIsoDay } from "../composables/recurringFormat.js";
 
 const currency = useCurrencyStore();
@@ -50,6 +51,11 @@ async function save() {
   const parsed = Number.parseFloat(rawAmount);
   if (!rawAmount || Number.isNaN(parsed) || parsed <= 0) {
     toast.show("Enter a valid amount", "error");
+    return;
+  }
+  const datesError = incomeDatesError(monthValue.value, dateValue.value);
+  if (datesError) {
+    toast.show(datesError, "error");
     return;
   }
   const code = selectedCurrency.value || currency.defaultCode || "EUR";

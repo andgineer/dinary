@@ -2,6 +2,7 @@ import { ref, watch } from "vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { isActive } from "../stores/catalog/selectors.js";
 import { useCurrencyStore } from "../stores/currency.js";
+import { isDayEntered } from "./dateInput.js";
 import { queuedCurrency, queuedDay } from "./queuedExpense.js";
 import { localIsoDay } from "./recurringFormat.js";
 
@@ -108,6 +109,7 @@ export function useExpenseDraft() {
   function buildEntry() {
     const parsedAmount = Number.parseFloat(String(amount.value).replace(",", "."));
     if (!(parsedAmount > 0)) return { error: "Enter a valid amount" };
+    if (!isDayEntered(date.value)) return { error: "Enter a valid date" };
     if (!categoryId.value) return { error: "Select a category" };
     const category = catalog.findVisibleCategory(categoryId.value);
     if (!category) {

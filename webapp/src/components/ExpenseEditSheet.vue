@@ -6,6 +6,7 @@ import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 import { useCurrencyStore } from "../stores/currency.js";
 import { useCommentsStore } from "../stores/comments.js";
+import { isDayEntered } from "../composables/dateInput.js";
 import { parseDay } from "../composables/recurringFormat.js";
 import { useExpenseDeleteFlow } from "../composables/useExpenseDeleteFlow.js";
 import BaseSheet from "./BaseSheet.vue";
@@ -180,7 +181,7 @@ async function save() {
       return;
     }
   }
-  if (showDate.value && !/^\d{4}-\d{2}-\d{2}$/.test(dateValue.value)) {
+  if (showDate.value && !isDayEntered(dateValue.value)) {
     toast.show("Enter a valid date", "error");
     return;
   }

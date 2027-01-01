@@ -8,6 +8,7 @@ import IncomeFields from "./IncomeFields.vue";
 import { useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";
 import { useCurrencyStore } from "../stores/currency.js";
+import { incomeDatesError } from "../composables/dateInput.js";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -60,6 +61,11 @@ async function save() {
   const parsed = Number.parseFloat(String(amount.value).replace(",", "."));
   if (!amount.value || Number.isNaN(parsed) || parsed <= 0) {
     toast.show("Enter a valid amount", "error");
+    return;
+  }
+  const datesError = incomeDatesError(monthValue.value, dateValue.value);
+  if (datesError) {
+    toast.show(datesError, "error");
     return;
   }
   const [yearStr, monthStr] = monthValue.value.split("-");

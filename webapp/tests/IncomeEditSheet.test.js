@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import IncomeEditSheet from "../src/components/IncomeEditSheet.vue";
 import { useIncomeStore } from "../src/stores/income.js";
 import { useCurrencyStore } from "../src/stores/currency.js";
+import { useToastStore } from "../src/stores/toast.js";
 import { currencyColor } from "../src/data/currency-colors.js";
 
 beforeEach(async () => {
@@ -76,5 +77,18 @@ describe("IncomeEditSheet — fields", () => {
       income_date: "2026-05-17",
       comment: "bonus",
     });
+  });
+  it.each([
+    ["Received date", "Enter a valid date"],
+    ["Accounting month", "Enter a valid month"],
+  ])("refuses a cleared %s", async (label, message) => {
+    const wrapper = mountSheet();
+    const patch = vi.spyOn(useIncomeStore(), "patch").mockResolvedValue();
+    const toast = vi.spyOn(useToastStore(), "show");
+    await wrapper.find(`[aria-label="${label}"]`).setValue("");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    expect(patch).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(message, "error");
+    expect(wrapper.emitted("close")).toBeUndefined();
   });
 });

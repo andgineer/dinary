@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import IncomeView from "../src/views/IncomeView.vue";
 import { useIncomeStore } from "../src/stores/income.js";
+import { useToastStore } from "../src/stores/toast.js";
 import { currencyColor } from "../src/data/currency-colors.js";
 
 beforeEach(async () => {
@@ -191,6 +192,42 @@ describe("IncomeView — saving", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("IncomeView — cleared date or month", () => {
+  it.each([
+    ["Received date", "", "2026-05-05", "Enter a valid date"],
+    ["Accounting month", "", "2026-04", "Enter a valid month"],
+    ["Accounting month", "2026-13", "2026-04", "Enter a valid month"],
+  ])("refuses %s %j, keeps the draft and saves it once it is set", async (label, bad, good, message) => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    const add = vi.spyOn(income, "add").mockResolvedValue();
+    const toast = vi.spyOn(useToastStore(pinia), "show");
+    const wrapper = mountView(pinia);
+    await flushPromises();
+    const field = (name) => wrapper.find(`[aria-label="${name}"]`);
+    await field("Amount").setValue("5");
+    await field("Accounting month").setValue("2026-04");
+    await field("Received date").setValue("2026-05-05");
+    field(label).element.type = "text";
+    await field(label).setValue(bad);
+    await wrapper.find(".btn-save-income").trigger("click");
+    await flushPromises();
+    expect(add).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(message, "error");
+    expect(field("Amount").element.value).toBe("5");
+
+    await field(label).setValue(good);
+    await wrapper.find(".btn-save-income").trigger("click");
+    await flushPromises();
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2026, month: 4, income_date: "2026-05-05", amount_original: 5 }),
+    );
+    wrapper.unmount();
   });
 });
 

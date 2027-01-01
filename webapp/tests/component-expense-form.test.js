@@ -269,6 +269,31 @@ describe("ExpenseForm: save flow", () => {
     expect(queue.items[0]).toMatchObject({ amount: 5, category_id: 10 });
   });
 
+  it("refuses a cleared date, keeps the draft and saves it once a date is set", async () => {
+    seedCatalog();
+    const queue = useQueueStore();
+    const toast = vi.spyOn(useToastStore(), "show");
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find("[data-testid='amount-input']").setValue("5");
+    await wrapper.find("#comment").setValue("lunch");
+    await wrapper.find("#date").setValue("");
+    await wrapper.vm.save();
+    await flushPromises();
+
+    expect(await queue.refresh()).toHaveLength(0);
+    expect(toast).toHaveBeenCalledWith("Enter a valid date", "error");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("5");
+    expect(wrapper.find("#comment").element.value).toBe("lunch");
+
+    await wrapper.find("#date").setValue("2026-05-04");
+    await wrapper.vm.save();
+    await flushPromises();
+    expect(queue.items).toHaveLength(1);
+    expect(queue.items[0]).toMatchObject({ amount: 5, comment: "lunch" });
+    expect(queue.items[0].expense_datetime).toMatch(/^2026-05-04T/);
+  });
+
   it("adds the saved comment to the suggestions under its category", async () => {
     seedCatalog();
     const comments = useCommentsStore();

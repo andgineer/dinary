@@ -168,6 +168,22 @@ describe("a rejected entry in the queue window", () => {
     expect(flush).not.toHaveBeenCalled();
   });
 
+  it("stays as it was, with the sheet open, until a cleared date is set again", async () => {
+    const wrapper = await openEdit(REJECTED);
+    const before = { ...queue.items[0] };
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 11);
+    await wrapper.find("#queued-date").setValue("");
+    await byId(wrapper, "queued-save").trigger("click");
+    await flushPromises();
+    expect(toast).toHaveBeenCalledWith("Enter a valid date", "error");
+    expect(byId(wrapper, "queued-expense-sheet").exists()).toBe(true);
+    expect(await queue.refresh()).toEqual([before]);
+
+    await wrapper.find("#queued-date").setValue("2026-05-05");
+    await pickCafeAndSave(wrapper);
+    expect(queue.items[0].expense_datetime).toMatch(/^2026-05-05T/);
+  });
+
   it("updates the last saved card only when the card shows it", async () => {
     const lastSaved = useLastSavedStore();
     lastSaved.record(REJECTED, { synced: false });
