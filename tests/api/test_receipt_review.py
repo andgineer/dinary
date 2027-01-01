@@ -962,8 +962,9 @@ class TestScopedCorrections:
         assert exp3[0] == 1, "old expense outside 30-day window must not be updated"
 
     def test_scope_year_only_updates_this_year(self, client, db):  # noqa: ARG002
-        this_year_date = (datetime.now(UTC) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%S")
-        last_year_date = f"{datetime.now(UTC).year - 1}-06-15T10:00:00"
+        now = datetime.now(UTC)
+        this_year_date = now.isoformat()
+        last_year_date = f"{now.year - 1}-06-15T10:00:00"
         conn = storage.get_connection()
         try:
             self._seed(conn, this_year_date, expense_id=1)
