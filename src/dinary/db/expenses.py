@@ -225,7 +225,8 @@ def _incoming_values(payload: ExpensePayload) -> dict[str, object]:
         "category_id": payload.category_id,
         "event_id": payload.event_id,
         "comment": payload.comment,
-        "datetime": payload.expense_datetime,
+        # Python calls a time repeated or skipped by a clock change unequal to any stored offset.
+        "datetime": datetime.fromisoformat(payload.expense_datetime.isoformat()),
         "sheet_category": payload.sheet_category,
         "sheet_group": payload.sheet_group,
         "tag_ids": sorted(int(t) for t in payload.tag_ids),
