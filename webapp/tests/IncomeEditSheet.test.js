@@ -91,4 +91,12 @@ describe("IncomeEditSheet — fields", () => {
     expect(toast).toHaveBeenCalledWith(message, "error");
     expect(wrapper.emitted("close")).toBeUndefined();
   });
+
+  it("clears the saved comment", async () => {
+    const wrapper = mountSheet({ income: { ...INCOME, comment: "salary" } });
+    const patch = vi.spyOn(useIncomeStore(), "patch").mockResolvedValue();
+    await wrapper.find('[aria-label="Comment"]').setValue("");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+    expect(patch).toHaveBeenCalledWith(7, expect.objectContaining({ comment: "" }));
+  });
 });

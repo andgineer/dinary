@@ -150,6 +150,15 @@ class TestIncomeApi:
         item = client.get("/api/incomes?page=1&page_size=20").json()["items"][0]
         assert item["comment"] == "bonus"
 
+    def test_patch_clears_comment(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "accounting_currency", "EUR")
+        (income_id,) = _income_ids(client, "2026-05-15")
+        url = f"/api/incomes/{income_id}"
+        assert client.patch(url, json={"comment": "bonus"}).status_code == 204
+        assert client.patch(url, json={"comment": ""}).status_code == 204
+        item = client.get("/api/incomes?page=1&page_size=20").json()["items"][0]
+        assert item["comment"] is None
+
     def test_patch_404_if_missing(self, client):
         resp = client.patch(
             "/api/incomes/9999", json={"amount_original": 600.0, "currency_original": "EUR"}

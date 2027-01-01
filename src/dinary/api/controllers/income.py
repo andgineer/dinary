@@ -109,7 +109,7 @@ def update_income_sync(
     new_amount_original = (
         req.amount_original if req.amount_original is not None else existing.amount_original
     )
-    new_comment = req.comment if req.comment is not None else existing.comment
+    new_comment = (req.comment if req.comment is not None else existing.comment) or None
     with value_error_as_422():
         amount = float(
             convert_to_accounting_amount(con, new_amount_original, new_currency, new_income_date),

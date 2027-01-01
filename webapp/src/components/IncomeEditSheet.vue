@@ -77,7 +77,7 @@ async function save() {
       amount_original: parsed,
       currency_original: selectedCurrency.value,
       income_date: dateValue.value,
-      comment: comment.value || null,
+      comment: comment.value,
     });
     emit("close");
   } catch {
