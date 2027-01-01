@@ -326,11 +326,11 @@ At rest                          Mid-swipe                       Past commit
 |---|---|
 | Tap the row | Emits `tap` (opens edit sheet). |
 | Tap an inline action chip (RuleRow approve chips) | `@click.stop` + emits `approve`. Never bubbles. |
-| Swipe left ~`commitOver` px (default 80, IncomeRow + ExpenseRow use 60) | Row slides left, reveals action panel docked right. |
-| Continue past `panelWidth` | `isCommit` flips true — primary panel button widens to ~2× and brightens; secondary collapses. |
+| Swipe left | Row slides left, reveals the action panel docked right. |
+| Continue past `commitOver` | `isCommit` flips true — primary panel button widens to ~2× and brightens; secondary collapses. |
 | Tap a panel button | Acts and closes the row. |
-| Release inside revealed zone | Snaps fully open. User can tap a panel button or tap the row to close. |
-| Release past commit zone | The primary action fires: Approve on rule rows, edit sheet on expense / income rows. Row snaps closed. |
+| Release past half the panel, before `commitOver` | Snaps fully open and stays open. User can tap a panel button or tap the row to close. |
+| Release past `commitOver` | The primary action fires: Approve on rule rows, edit sheet on expense / income rows. Row snaps closed. |
 | Vertical scroll | 8-px axis-lock detects vertical intent and disables horizontal drag for the gesture. |
 | Open another row | The row that was open closes itself. |
 
@@ -343,6 +343,7 @@ At rest                          Mid-swipe                       Past commit
 - **Don't replace row content during commit.** The commit cue lives on the *panel button* (widens + brightens). The user keeps reading what they're acting on.
 - **Single open row** in the whole app — opening any swipe row closes the currently-open one. No multi-open state to reason about.
 - **A drag is never a tap** — the click a browser sends after a horizontal drag reaches neither the row nor a control inside it, however short the drag was. A press that never becomes a horizontal drag clicks whatever is under it, with a mouse as with a finger.
+- **`commitOver` lies well past half of `panelWidth`**, the point where the panel snaps open, so that a medium swipe has room to leave the panel open: 140 of 168 px on rule rows, 60 of 84 px on expense and income rows.
 
 References: `components/SwipeRow.vue`, `composables/useSwipeRow.js`, `components/RuleRow.vue`, `components/ExpenseRow.vue`, `components/IncomeRow.vue`.
 

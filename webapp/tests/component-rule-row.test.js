@@ -121,6 +121,22 @@ describe("RuleRow — swipe", () => {
     expect(w.emitted("approve")).toEqual([[{ item, categoryId: 11 }]]);
   });
 
+  it.each([
+    [90, false],
+    [130, false],
+    [150, true],
+  ])("swiped by %i px approves: %s, otherwise the panel stays open", async (distance, approves) => {
+    const { item, w } = mountSwipe();
+    const slider = w.find(".row-slider");
+    for (const [type, x] of [["pointerdown", 300], ["pointermove", 290], ["pointermove", 300 - distance], ["pointerup", 300 - distance]]) {
+      const event = new Event(type, { bubbles: true });
+      slider.element.dispatchEvent(Object.assign(event, { clientX: x, clientY: 50, pointerId: 1, buttons: 1 }));
+    }
+    await w.vm.$nextTick();
+    expect(w.emitted("approve")).toEqual(approves ? [[{ item, categoryId: 11 }]] : undefined);
+    expect(slider.element.style.transform).toBe(approves ? "" : "translateX(-168px)");
+  });
+
   it("offers Edit and Approve in the panel", async () => {
     const { item, w } = mountSwipe();
     const [edit, approve] = w.findAll(".panel-btn");

@@ -57,7 +57,7 @@ function approve(catId) {
 <template>
   <SwipeRow
     :panel-width="168"
-    :commit-over="80"
+    :commit-over="140"
     warning
     class="rule-row"
     :class="`row-wrap--c${confidenceTier}`"
