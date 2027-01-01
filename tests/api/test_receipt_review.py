@@ -461,6 +461,27 @@ class TestCategoryCorrection:
         assert rule_count == 0
         assert feed["doubtful_count"] == 0
 
+    def test_saving_a_journal_correction_without_picking_a_category_confirms_it(
+        self,
+        client,
+        db,  # noqa: ARG002
+    ):
+        with storage.connection() as conn:
+            _seed_pending_journal_correction(conn)
+
+        response = client.patch(
+            "/api/expenses/90",
+            json={"category_id": 1, "category_selected": False, "comment": "checked"},
+        )
+
+        assert response.status_code == 204
+        with storage.connection() as conn:
+            expense = conn.execute(
+                "SELECT category_id, confidence_level, comment FROM expenses WHERE id = 90"
+            ).fetchone()
+        assert tuple(expense) == (1, 4, "checked")
+        assert client.get("/api/rules/feed").json()["doubtful_count"] == 0
+
     def test_correction_unknown_expense_returns_404(self, client, db):  # noqa: ARG002
         resp = client.patch("/api/expenses/9999/category", json={"category_id": 1})
         assert resp.status_code == 404

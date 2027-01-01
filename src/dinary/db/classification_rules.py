@@ -8,6 +8,7 @@ import dataclasses
 import json
 import logging
 import sqlite3
+from collections import Counter
 from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ class RuleHit:
     category_id: int
     confidence_level: int
     tag_ids: list[int]
+    source: str
     alternatives_json: str = "[]"
 
 
@@ -57,6 +59,26 @@ def list_example_rules(conn: sqlite3.Connection) -> list[ExampleRule]:
     return [ExampleRule(*row) for row in rows]
 
 
+def _decode_rule_tag_ids(rule_id: int, raw: str | None) -> list[int]:
+    if not raw:
+        return []
+    try:
+        return [int(t) for t in json.loads(raw)]
+    except (json.JSONDecodeError, ValueError, TypeError):
+        logger.warning("corrupt tag_ids for rule %s: %r", rule_id, raw)
+        return []
+
+
+def count_rule_tag_references(conn: sqlite3.Connection) -> Counter[int]:
+    """Number of rules that carry each tag."""
+    counts: Counter[int] = Counter()
+    for rule_id, raw in conn.execute(
+        "SELECT id, tag_ids FROM classification_rules WHERE tag_ids <> '[]'",
+    ):
+        counts.update(set(_decode_rule_tag_ids(rule_id, raw)))
+    return counts
+
+
 def classify_by_rules(
     conn: sqlite3.Connection,
     chain_id: int | None,
@@ -70,7 +92,7 @@ def classify_by_rules(
     """
     row = conn.execute(
         """
-        SELECT id, category_id, confidence_level, tag_ids, alternative_category_ids
+        SELECT id, category_id, confidence_level, source, tag_ids, alternative_category_ids
           FROM classification_rules
          WHERE (chain_id = ? OR chain_id IS NULL)
            AND item_name_normalized = ?
@@ -81,20 +103,69 @@ def classify_by_rules(
     ).fetchone()
     if row is None:
         return None
-    tag_ids: list[int] = []
-    if row["tag_ids"]:
-        try:
-            raw = json.loads(row["tag_ids"])
-            tag_ids = [int(t) for t in raw]
-        except (json.JSONDecodeError, ValueError):
-            logger.warning("corrupt tag_ids for rule %s: %r", row["id"], row["tag_ids"])
     return RuleHit(
         rule_id=int(row["id"]),
         category_id=int(row["category_id"]),
         confidence_level=int(row["confidence_level"]),
-        tag_ids=tag_ids,
+        tag_ids=_decode_rule_tag_ids(row["id"], row["tag_ids"]),
+        source=str(row["source"]),
         alternatives_json=row["alternative_category_ids"] or "[]",
     )
+
+
+def _find_rule_id(
+    conn: sqlite3.Connection,
+    chain_id: int | None,
+    item_name_normalized: str,
+) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM classification_rules WHERE chain_id IS ? AND item_name_normalized = ?",
+        [chain_id, item_name_normalized],
+    ).fetchone()
+    return None if row is None else int(row["id"])
+
+
+def confirm_rule(
+    conn: sqlite3.Connection,
+    rule_id: int,
+    category_id: int,
+    tag_ids: list[int] | None = None,
+) -> None:
+    """Record the user's category on a rule. ``tag_ids=None`` keeps the rule's tags."""
+    conn.execute(
+        """
+        UPDATE classification_rules
+           SET category_id = ?, confidence_level = 4, source = 'user_correction',
+               alternative_category_ids = '[]', llm_call_id = NULL,
+               tag_ids = COALESCE(?, tag_ids), updated_at = ?
+         WHERE id = ?
+        """,
+        [
+            category_id,
+            None if tag_ids is None else json.dumps(list(dict.fromkeys(tag_ids))),
+            datetime.now(UTC).isoformat(),
+            rule_id,
+        ],
+    )
+
+
+def confirm_rule_for_item(
+    conn: sqlite3.Connection,
+    chain_id: int | None,
+    item_name_normalized: str,
+    category_id: int,
+) -> int:
+    """Record the user's category for a product, creating its rule when there is none."""
+    rule_id = _find_rule_id(conn, chain_id, item_name_normalized)
+    if rule_id is None:
+        return create_or_update_rule(
+            conn,
+            chain_id,
+            item_name_normalized,
+            RuleSpec(category_id, 4, "user_correction"),
+        )
+    confirm_rule(conn, rule_id, category_id)
+    return rule_id
 
 
 def create_or_update_rule(
@@ -117,16 +188,8 @@ def create_or_update_rule(
 
     now = datetime.now(UTC).isoformat()
 
-    existing = conn.execute(
-        """
-        SELECT id, alternative_category_ids FROM classification_rules
-         WHERE (chain_id IS ? OR (chain_id IS NULL AND ? IS NULL))
-           AND item_name_normalized = ?
-        """,
-        [chain_id, chain_id, item_name_normalized],
-    ).fetchone()
-
-    if existing:
+    existing_id = _find_rule_id(conn, chain_id, item_name_normalized)
+    if existing_id is not None:
         conn.execute(
             """
             UPDATE classification_rules
@@ -142,10 +205,10 @@ def create_or_update_rule(
                 json.dumps(list(spec.tag_ids)),
                 spec.llm_call_id,
                 now,
-                existing["id"],
+                existing_id,
             ],
         )
-        return int(existing["id"])
+        return existing_id
     conn.execute(
         """
             INSERT INTO classification_rules

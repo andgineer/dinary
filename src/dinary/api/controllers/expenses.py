@@ -19,12 +19,12 @@ from dinary.api.controllers.catalog import (
     most_used_category_per_group,
     most_used_group,
 )
-from dinary.api.controllers.correction_ratings import pending_rating_for_rule
 from dinary.api.controllers.expense_corrections import (
     CategoryCorrectionRequest,
     CorrectionScope,
     apply_category_correction,
 )
+from dinary.api.controllers.rule_decisions import apply_rule_decision
 from dinary.api.http_errors import value_error_as_422
 from dinary.config import settings
 from dinary.db.catalog import activate_category, get_catalog_version
@@ -36,6 +36,7 @@ from dinary.db.expenses import (
     insert_expense,
     lookup_existing_expense,
 )
+from dinary.db.receipts import PENDING_CORRECTION_PREDICATE
 from dinary.db.storage import transaction
 from dinary.sheets import sheet_mapping
 
@@ -331,7 +332,7 @@ def edit_expense_sync(
     amount_update = _plan_amount_update(con, expense_id, req, receipt_id)
 
     with transaction(con):
-        if req.category_id is not None:
+        if _decides_category(con, expense_id, req):
             _apply_edit_category(con, expense_id, req, pending_ratings)
         if amount_update is not None:
             _apply_amount_update(con, expense_id, amount_update)
@@ -365,6 +366,22 @@ def _apply_expense_details(
             "UPDATE expenses SET event_id = ? WHERE id = ?",
             [req.event_id, expense_id],
         )
+
+
+def _decides_category(
+    con: sqlite3.Connection,
+    expense_id: int,
+    req: ExpenseEditRequest,
+) -> bool:
+    if req.category_id is None:
+        return False
+    if req.category_selected or req.update_rule:
+        return True
+    pending = con.execute(
+        f"SELECT 1 FROM expenses e WHERE e.id = ? AND {PENDING_CORRECTION_PREDICATE}",  # noqa: S608
+        [expense_id],
+    ).fetchone()
+    return pending is not None
 
 
 def _apply_edit_category(
@@ -418,23 +435,7 @@ def _apply_rule_update(
         )
         return
     effective_category_id = category_id if category_id is not None else int(row[1])
-    rule_id = int(row[0])
-    # This write is what flips the rule away from its llm origin, so the model
-    # verdict has to be read here — ``apply_category_correction`` ran in skip_rule
-    # mode and left the rule untouched.
-    rating = pending_rating_for_rule(con, rule_id, effective_category_id)
-    if rating is not None and pending_ratings is not None:
-        pending_ratings.append(rating)
-    con.execute(
-        "UPDATE classification_rules"
-        " SET category_id=?, confidence_level=4, source='user_correction', tag_ids=?"
-        " WHERE id=?",
-        [effective_category_id, json.dumps(tag_ids), rule_id],
-    )
-    con.execute(
-        "UPDATE expenses SET category_id=?, confidence_level=4 WHERE rule_id=?",
-        [effective_category_id, rule_id],
-    )
+    apply_rule_decision(con, int(row[0]), effective_category_id, tag_ids, pending_ratings)
 
 
 def _is_replay(con: sqlite3.Connection, client_expense_id: str) -> bool:

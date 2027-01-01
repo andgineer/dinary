@@ -158,6 +158,59 @@ class TestAdminDelete:
         assert row is not None
         assert str(tid) in (row[0] or "")
 
+    def test_tag_used_only_by_a_rule_is_kept(self, client):
+        tid = client.post("/api/catalog/tags", json={"name": "rule-only"}).json()["tag"]["id"]
+        with storage.connection() as con:
+            con.execute(
+                "INSERT INTO categories (id, name, group_id)"
+                " SELECT 1, 'food', MIN(id) FROM category_groups"
+            )
+            con.execute(
+                "INSERT INTO classification_rules"
+                " (item_name_normalized, category_id, confidence_level, source, tag_ids)"
+                " VALUES ('hleb', 1, 4, 'llm', ?)",
+                [f"[{tid}]"],
+            )
+
+        def in_snapshot():
+            tags = client.get("/api/catalog").json()["tags"]
+            return next(t for t in tags if t["id"] == tid)
+
+        assert in_snapshot()["removable"] is False
+        data = client.delete(f"/api/catalog/tags/{tid}").json()
+        assert (data["delete_status"], data["usage_count"]) == ("soft", 0)
+        assert in_snapshot()["is_active"] is False
+
+    def test_single_tag_answer_counts_event_and_rule_references(self, client):
+        names = ("event-tag", "rule-tag")
+        ids = [
+            client.post("/api/catalog/tags", json={"name": name}).json()["tag"]["id"]
+            for name in names
+        ]
+        client.post(
+            "/api/catalog/events",
+            json={
+                "name": "trip",
+                "date_from": "2026-01-01",
+                "date_to": "2026-12-31",
+                "auto_tags": [ids[0]],
+            },
+        )
+        with storage.connection() as con:
+            con.execute(
+                "INSERT INTO categories (id, name, group_id)"
+                " SELECT 1, 'food', MIN(id) FROM category_groups"
+            )
+            con.execute(
+                "INSERT INTO classification_rules"
+                " (item_name_normalized, category_id, confidence_level, source, tag_ids)"
+                " VALUES ('hleb', 1, 4, 'llm', ?)",
+                [f"[{ids[1]}]"],
+            )
+        for name in names:
+            tag = client.post("/api/catalog/tags", json={"name": name}).json()["tag"]
+            assert tag["removable"] is False, name
+
     def test_delete_event_referenced_by_sheet_mapping_is_soft(self, client):
         ev = client.post(
             "/api/catalog/events",

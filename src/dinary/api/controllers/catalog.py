@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from dinary.api.controllers.catalog_writer_errors import CatalogWriteError
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE, get_catalog_version
+from dinary.db.classification_rules import count_rule_tag_references
 from dinary.sheets.sheet_mapping import decode_auto_tags_value
 
 # ---------------------------------------------------------------------------
@@ -191,6 +192,21 @@ def _auto_tag_refs_by_tag_id(con: sqlite3.Connection) -> Counter[int]:
     return id_refs
 
 
+def tag_reference_counts(con: sqlite3.Connection) -> Counter[int]:
+    """Everything that stops a tag from being deleted outright."""
+    refs = _sum_counts_by_id(
+        con,
+        (
+            ("expense_tags", "tag_id"),
+            ("sheet_mapping_tags", "tag_id"),
+            ("import_mapping_tags", "tag_id"),
+        ),
+    )
+    refs.update(_auto_tag_refs_by_tag_id(con))
+    refs.update(count_rule_tag_references(con))
+    return refs
+
+
 def reference_counts(
     con: sqlite3.Connection,
 ) -> tuple[dict[int, int], dict[int, int], dict[int, int], dict[int, int]]:
@@ -210,21 +226,12 @@ def reference_counts(
             ("import_mapping", "event_id"),
         ),
     )
-    tag_refs = _sum_counts_by_id(
-        con,
-        (
-            ("expense_tags", "tag_id"),
-            ("sheet_mapping_tags", "tag_id"),
-            ("import_mapping_tags", "tag_id"),
-        ),
-    )
-    tag_refs.update(_auto_tag_refs_by_tag_id(con))
     group_child_counts: dict[int, int] = {}
     for row_id, n in con.execute(
         "SELECT group_id, COUNT(*) FROM categories WHERE group_id IS NOT NULL GROUP BY group_id",
     ).fetchall():
         group_child_counts[int(row_id)] = int(n)
-    return dict(cat_refs), dict(event_refs), dict(tag_refs), group_child_counts
+    return dict(cat_refs), dict(event_refs), dict(tag_reference_counts(con)), group_child_counts
 
 
 def _ref_count(
@@ -249,11 +256,6 @@ _EVENT_REF_TABLES = (
     ("expenses", "event_id"),
     ("sheet_mapping", "event_id"),
     ("import_mapping", "event_id"),
-)
-_TAG_REF_TABLES = (
-    ("expense_tags", "tag_id"),
-    ("sheet_mapping_tags", "tag_id"),
-    ("import_mapping_tags", "tag_id"),
 )
 
 
@@ -317,7 +319,7 @@ def _tag_item(con: sqlite3.Connection, tag_id: int) -> TagItem:
         id=int(row[0]),
         name=str(row[1]),
         is_active=bool(row[2]),
-        removable=_ref_count(con, tag_id, _TAG_REF_TABLES) == 0,
+        removable=tag_reference_counts(con)[tag_id] == 0,
     )
 
 

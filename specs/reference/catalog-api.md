@@ -36,7 +36,8 @@ the conflict check itself.
 ## Soft vs hard delete
 
 Delete auto-degrades to soft-deactivation when a row is still referenced by
-expenses or mapping tables. The response reports which mode happened so the UI
+expenses or mapping tables. For a tag, event auto-tags and classification rules count
+as references too. The response reports which mode happened so the UI
 can distinguish "gone" from "hidden but still used in history".
 
 Group deletion is intentionally stricter — it rejects the request if any child

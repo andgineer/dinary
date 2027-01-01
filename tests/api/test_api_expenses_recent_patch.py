@@ -7,6 +7,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import allure
+import pytest
 
 from dinary.db import storage
 
@@ -331,6 +332,74 @@ class TestPatchExpense:
         assert len(rows) == 1, "exactly one rule row — no duplicate upsert"
         assert rows[0][0] == 2, "rule must reflect the new category"
         assert json.loads(rows[0][1]) == [1], "rule must carry the supplied tag_ids"
+
+
+@allure.epic("Expenses")
+@allure.feature("API")
+@allure.story("PATCH /api/expenses/{id}")
+class TestPatchExpenseKeepsTheRule:
+    def _seed(self, con):
+        TestPatchExpense()._seed_receipt_expense(con)
+        con.execute(
+            "INSERT INTO classification_rules"
+            " (id, item_name_normalized, chain_id, category_id, confidence_level, source,"
+            "  tag_ids, alternative_category_ids, llm_call_id)"
+            " VALUES (5, 'hleb', 1, 1, 3, 'llm', '[2]', '[2]', 'call-1')"
+        )
+        con.execute("UPDATE expenses SET rule_id = 5 WHERE id = 1")
+
+    def _sheet_payload(self, **changes):
+        return {
+            "category_id": 1,
+            "category_selected": False,
+            "tag_ids": [1],
+            "event_id": None,
+            "clear_event": True,
+            "scope": "single",
+            "update_rule": False,
+            "comment": "for the picnic",
+            **changes,
+        }
+
+    def test_comment_and_tag_edit_leaves_rule_and_category_alone(self, client, db):  # noqa: ARG002
+        with storage.connection() as con:
+            self._seed(con)
+            before = tuple(con.execute("SELECT * FROM classification_rules").fetchone())
+
+        resp = client.patch("/api/expenses/1", json=self._sheet_payload())
+
+        assert resp.status_code == 204
+        with storage.connection() as con:
+            assert tuple(con.execute("SELECT * FROM classification_rules").fetchone()) == before
+            expense = con.execute(
+                "SELECT category_id, confidence_level, comment FROM expenses WHERE id = 1"
+            ).fetchone()
+            tags = con.execute("SELECT tag_id FROM expense_tags WHERE expense_id = 1").fetchall()
+            reviews = con.execute("SELECT COUNT(*) FROM classification_reviews").fetchone()[0]
+        assert tuple(expense) == (1, 3, "for the picnic")
+        assert [row[0] for row in tags] == [1]
+        assert reviews == 0
+
+    @pytest.mark.parametrize("category_id", [1, 2])
+    def test_picked_category_teaches_the_rule_and_keeps_its_tags(self, client, db, category_id):  # noqa: ARG002
+        with storage.connection() as con:
+            self._seed(con)
+
+        resp = client.patch(
+            "/api/expenses/1",
+            json=self._sheet_payload(category_id=category_id, category_selected=True),
+        )
+
+        assert resp.status_code == 204
+        with storage.connection() as con:
+            rule = con.execute(
+                "SELECT category_id, confidence_level, source, tag_ids FROM classification_rules"
+            ).fetchone()
+            review = con.execute(
+                "SELECT previous_category_id, chosen_category_id FROM classification_reviews"
+            ).fetchall()
+        assert tuple(rule) == (category_id, 4, "user_correction", "[2]")
+        assert [tuple(row) for row in review] == [(1, category_id)]
 
 
 def _rate_by_day(_con, amount: Decimal, currency: str, expense_date: date) -> Decimal:

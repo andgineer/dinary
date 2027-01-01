@@ -101,6 +101,7 @@ SCOPE
 
 - 4 options: `single` / `month` / `year` / `all`. Default `single` — the safest scope.
 - Native radio inputs with `accent-color: var(--accent)`. Wraps with `gap: 0.5 rem`.
+- The scope applies to a category picked in the sheet, or to the current one when **Also update rule** is ticked. A scope chosen without either changes nothing.
 - Uppercase 11-px `SCOPE` label above (`.field-block` + `.field-label` recipe).
 - Sits at the bottom of the sheet body, separated from the rest by a 1-px `--border` line on top of the block (`scope-block` adds `border-top + padding-top`).
 - When `has_rule === true`, render a sibling **"Also update rule"** checkbox below — applying a `scope > single` and ticking the box updates the rule's mapping too.

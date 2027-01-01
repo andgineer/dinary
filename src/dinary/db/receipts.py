@@ -11,6 +11,13 @@ from dinary.db.storage import transaction
 
 JOURNAL_CORRECTION_COMMENT = "Коррекция в результате ошибки обработки чека"
 
+#: A receipt-total adjustment the user has not confirmed yet.
+#: Assumes the expenses table is aliased ``e`` in the enclosing query.
+PENDING_CORRECTION_PREDICATE = (
+    "e.receipt_id IS NOT NULL AND e.confidence_level < 4 AND e.rule_id IS NULL"
+    " AND NOT EXISTS (SELECT 1 FROM receipt_items ri WHERE ri.expense_id = e.id)"
+)
+
 
 @dataclass(slots=True)
 class ReceiptJobRow:

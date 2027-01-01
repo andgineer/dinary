@@ -339,6 +339,100 @@ class TestClassifyAndPersist:
         ):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
+    @pytest.mark.parametrize("initial_rule", [False, True], ids=["new product", "model rule"])
+    def test_correction_made_while_classifying_wins(self, conn, initial_rule):
+        _seed_catalog(conn)
+        conn.execute("INSERT INTO tags (id, name, is_active) VALUES (7, 'picnic', 1)")
+        receipt_id = _seed_receipt(conn)
+        conn.execute(
+            "INSERT INTO receipt_items (receipt_id, name_raw, total_price) VALUES (?, 'sir', 10)",
+            [receipt_id],
+        )
+        if initial_rule:
+            create_or_update_rule(conn, None, "hleb", RuleSpec(1, 3, "llm"))
+        job = claim_next_job(conn)
+        items = get_receipt_items(conn, receipt_id)
+        results = [
+            ClassificationResult(
+                item_name_normalized=name,
+                category_id=1,
+                confidence_level=3,
+                alternative_category_ids=[],
+            )
+            for name in (["sir"] if initial_rule else ["hleb", "sir"])
+        ]
+
+        async def correct_then_answer(*_args, **_kwargs):
+            create_or_update_rule(
+                conn, None, "hleb", RuleSpec(2, 4, "user_correction", tag_ids=(7,))
+            )
+            return ClassifyOutcome(
+                results=results,
+                broker_unavailable=False,
+                execution_failed=False,
+                execution=_make_execution(),
+            )
+
+        with patch(
+            "dinary.background.classification.task.classify_receipt",
+            side_effect=correct_then_answer,
+        ):
+            asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
+
+        rule = conn.execute(
+            "SELECT id, category_id, source, tag_ids FROM classification_rules"
+            " WHERE item_name_normalized = 'hleb'"
+        ).fetchone()
+        assert tuple(rule)[1:] == (2, "user_correction", "[7]")
+        expense = conn.execute(
+            "SELECT e.category_id, e.confidence_level, e.rule_id, et.tag_id"
+            "  FROM expenses e JOIN receipt_items ri ON ri.expense_id = e.id"
+            "  LEFT JOIN expense_tags et ON et.expense_id = e.id"
+            " WHERE ri.name_raw = 'hleb'"
+        ).fetchone()
+        assert tuple(expense) == (2, 4, rule["id"], 7)
+        predictions = conn.execute(
+            "SELECT product, source, category_id FROM classification_predictions ORDER BY id"
+        )
+        assert [tuple(row) for row in predictions] == [
+            ("hleb", "exact", 2),
+            ("sir", "inference", 1),
+        ]
+
+    def test_rule_tags_that_are_missing_or_inactive_are_ignored(self, conn):
+        _seed_catalog(conn)
+        conn.execute(
+            "INSERT INTO tags (id, name, is_active) VALUES (7, 'picnic', 1), (8, 'old', 0)"
+        )
+        receipt_id = _seed_receipt(conn)
+        create_or_update_rule(conn, None, "hleb", RuleSpec(1, 4, "llm", tag_ids=(999, 8, 7)))
+        job = claim_next_job(conn)
+
+        asyncio.run(
+            _classify_and_persist(_broker(), job, get_receipt_items(conn, receipt_id), None, None)
+        )
+
+        assert [r[0] for r in conn.execute("SELECT tag_id FROM expense_tags")] == [7]
+
+    def test_tag_deleted_while_classifying_is_dropped_from_expense_and_rule(self, conn):
+        _seed_catalog(conn)
+        conn.execute("INSERT INTO tags (id, name, is_active) VALUES (7, 'picnic', 1)")
+        receipt_id = _seed_receipt(conn)
+        job = claim_next_job(conn)
+        answer = ClassificationResult(
+            item_name_normalized="hleb", category_id=1, confidence_level=3, tag_ids=[999, 7]
+        )
+
+        with _classify_patch([answer]):
+            asyncio.run(
+                _classify_and_persist(
+                    _broker(), job, get_receipt_items(conn, receipt_id), None, None
+                )
+            )
+
+        assert [r[0] for r in conn.execute("SELECT tag_id FROM expense_tags")] == [7]
+        assert conn.execute("SELECT tag_ids FROM classification_rules").fetchone()[0] == "[7]"
+
     def test_replaced_claim_cannot_commit_a_prediction(self, conn, monkeypatch):
         refreshes = []
         monkeypatch.setattr(refresh_signal, "request", lambda: refreshes.append(1))

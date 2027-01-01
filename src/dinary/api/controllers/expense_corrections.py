@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from dinary.api.controllers.correction_ratings import pending_rating_for_item
 from dinary.db.catalog import activate_category_in_transaction
 from dinary.db.classification_feedback import Decision, record_expense_decisions
-from dinary.db.classification_rules import RuleSpec, create_or_update_rule
+from dinary.db.classification_rules import confirm_rule_for_item
 from dinary.db.storage import transaction
 
 logger = logging.getLogger(__name__)
@@ -159,7 +159,7 @@ def apply_category_correction(
     batch_count = 0
     for (name_norm,) in items:
         if not skip_rule:
-            # Read the model verdict before the upsert flips source to
+            # Read the model verdict before the confirmation flips source to
             # 'user_correction'; that flip is what dedups a second correction.
             rating = pending_rating_for_item(
                 con,
@@ -169,12 +169,7 @@ def apply_category_correction(
             )
             if rating is not None and pending_ratings is not None:
                 pending_ratings.append(rating)
-            rule_id = create_or_update_rule(
-                con,
-                chain_id,
-                name_norm,
-                RuleSpec(req.category_id, 4, "user_correction"),
-            )
+            rule_id = confirm_rule_for_item(con, chain_id, name_norm, req.category_id)
             if review_id := missing_rule_links.get(name_norm):
                 con.execute(
                     "UPDATE classification_reviews SET rule_id = ? WHERE id = ?",

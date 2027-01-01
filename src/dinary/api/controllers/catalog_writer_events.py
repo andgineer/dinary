@@ -9,6 +9,7 @@ import re
 import sqlite3
 from datetime import date
 
+from dinary.api.controllers.catalog import tag_reference_counts
 from dinary.api.controllers.catalog_writer import commit_with_bump, hash_state
 from dinary.api.controllers.catalog_writer_errors import (
     AddResult,
@@ -19,7 +20,6 @@ from dinary.api.controllers.catalog_writer_errors import (
     DeleteResult,
 )
 from dinary.db import storage
-from dinary.sheets.sheet_mapping import decode_auto_tags_value
 
 # ---------------------------------------------------------------------------
 # Tag-name validation
@@ -89,31 +89,6 @@ def _event_mapping_reference_count(con: sqlite3.Connection, event_id: int) -> in
         [event_id, event_id],
     ).fetchone()
     return int(row[0]) if row else 0
-
-
-def _events_auto_tags_reference_count(con: sqlite3.Connection, tag_id: int) -> int:
-    rows = con.execute(
-        "SELECT id, auto_tags FROM events"
-        " WHERE auto_tags IS NOT NULL AND auto_tags != '' AND auto_tags != '[]'",
-    ).fetchall()
-    count = 0
-    for event_id, raw in rows:
-        decoded = decode_auto_tags_value(raw, context=f"event_id={int(event_id)}")
-        if tag_id in decoded:
-            count += 1
-    return count
-
-
-def _tag_mapping_reference_count(con: sqlite3.Connection, tag_id: int) -> int:
-    auto_tag_refs = _events_auto_tags_reference_count(con, tag_id)
-    row = con.execute(
-        "SELECT "
-        " (SELECT COUNT(*) FROM sheet_mapping_tags WHERE tag_id = ?) "
-        " + (SELECT COUNT(*) FROM import_mapping_tags WHERE tag_id = ?)",
-        [tag_id, tag_id],
-    ).fetchone()
-    mapping_refs = int(row[0]) if row else 0
-    return mapping_refs + auto_tag_refs
 
 
 # ---------------------------------------------------------------------------
@@ -397,8 +372,7 @@ def delete_tag(
     con: sqlite3.Connection,
     tag_id: int,
 ) -> DeleteResult:
-    """Hard-delete iff nothing references this tag (``expense_tags``,
-    ``sheet_mapping_tags``, ``import_mapping_tags``); otherwise flip ``is_active=FALSE``."""
+    """Hard-delete iff nothing references this tag; otherwise flip ``is_active=FALSE``."""
     con.execute("BEGIN IMMEDIATE")
     try:
         before = hash_state(con)
@@ -408,9 +382,7 @@ def delete_tag(
         ).fetchone()
         if row is None:
             raise CatalogNotFoundError(f"tag id={tag_id} not found")
-        usage = _tag_usage_count(con, tag_id)
-        mapping_refs = _tag_mapping_reference_count(con, tag_id)
-        if usage == 0 and mapping_refs == 0:
+        if tag_reference_counts(con)[tag_id] == 0:
             con.execute("DELETE FROM tags WHERE id = ?", [tag_id])
             commit_with_bump(con, before, context=f"delete_tag(hard id={tag_id})")
             return DeleteResult(status="hard", usage_count=0)
@@ -418,6 +390,7 @@ def delete_tag(
             "UPDATE tags SET is_active = FALSE WHERE id = ?",
             [tag_id],
         )
+        usage = _tag_usage_count(con, tag_id)
         commit_with_bump(con, before, context=f"delete_tag(soft id={tag_id})")
         return DeleteResult(status="soft", usage_count=usage)
     except Exception:

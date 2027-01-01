@@ -258,6 +258,22 @@ class TestEditExpenseRatings:
         # upserts the rule itself and rates there.
         assert pending == [("call-groq", 0.5)]
 
+    def test_edit_without_a_category_choice_leaves_the_verdict_for_later(self, conn):
+        self._seed_expense_on_llm_rule(conn)
+        pending: list[tuple[str, float]] = []
+        edit_expense_sync(
+            1,
+            ExpenseEditRequest(category_id=1, category_selected=False, comment="note"),
+            conn,
+            pending_ratings=pending,
+        )
+        assert pending == []
+        edit_expense_sync(1, ExpenseEditRequest(category_id=2), conn, pending_ratings=pending)
+        edit_expense_sync(
+            1, ExpenseEditRequest(category_id=3, update_rule=True), conn, pending_ratings=pending
+        )
+        assert pending == [("call-groq", 0.5)]
+
 
 @allure.epic("Review & Rules")
 @allure.feature("Model quality")

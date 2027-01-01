@@ -69,6 +69,16 @@ class TestConfirmRulesBulk:
         assert row[0] == 4
         assert row[1] == "user_correction"
 
+    def test_keeps_category_and_tags_of_the_rule(self, db):  # noqa: ARG002
+        with storage.connection() as con:
+            _seed_doubtful_rule(con)
+            con.execute("UPDATE classification_rules SET tag_ids = '[1]'")
+            confirm_rules_bulk(
+                con, [con.execute("SELECT id FROM classification_rules").fetchone()[0]]
+            )
+            rule = con.execute("SELECT category_id, tag_ids FROM classification_rules").fetchone()
+        assert tuple(rule) == (1, "[1]")
+
     def test_sets_confidence_to_4_on_expenses(self, db):  # noqa: ARG002
         con = storage.get_connection()
         try:

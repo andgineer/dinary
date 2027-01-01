@@ -27,7 +27,20 @@ listing alternatives. Requiring them unconditionally keeps confidence calibrated
 **User corrections set confidence 4 and clear alternatives**: a user correction
 is the highest authority. Clearing stored alternatives prevents stale LLM
 suggestions from surfacing in future review flows after the user has expressed a
-definitive preference.
+definitive preference. The rule's tags stay unless the user changes them.
+
+**Only a category decision changes a rule**: picking a category for a receipt item,
+even the same one or for that item alone, teaches its rule. So does asking to update the
+rule. Editing only the comment, tags or event leaves the item's category, its confidence
+and its rule as they were. A receipt-total adjustment has no rule, and saving it confirms it.
+
+**A user correction beats a running classification**: a correction made while the same
+product is being classified is used as an exact rule match, and the model's answer for
+that product is discarded.
+
+**Rule tags**: a rule's tags are applied to the expenses created from it later. Changing
+them never changes the tags of existing expenses, which can hold event or personal
+tags. Rule tags that are hidden or no longer exist are ignored when an expense is written.
 
 **Rule creation threshold**: rules are created for any item with a known
 category, regardless of confidence level. A confidence-1 rule records the

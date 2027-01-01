@@ -43,6 +43,7 @@ def rules_confirm_all(
 
 class ApproveCategoryRequest(BaseModel):
     category_id: int
+    tag_ids: list[int] | None = None
 
 
 @router.patch("/api/rules/{rule_id}/category")
@@ -62,6 +63,7 @@ async def approve_rule_category_route(
         body.category_id,
         con,
         pending_ratings,
+        body.tag_ids,
     )
     request_refresh()
     await record_correction_ratings(request.app.state.llms, pending_ratings)

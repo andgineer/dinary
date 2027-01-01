@@ -16,8 +16,14 @@ from dinary.background.classification.receipt_classifier import ClassificationRe
 from dinary.background.recurrence.signal import request_refresh
 from dinary.background.sheet_logging import sheet_logging
 from dinary.config import settings
+from dinary.db.catalog import active_tag_ids
 from dinary.db.classification_feedback import Prediction, record_batch, record_prediction
-from dinary.db.classification_rules import RuleHit, RuleSpec, create_or_update_rule
+from dinary.db.classification_rules import (
+    RuleHit,
+    RuleSpec,
+    classify_by_rules,
+    create_or_update_rule,
+)
 from dinary.db.expenses import enqueue_for_logging
 from dinary.db.receipts import (
     JOURNAL_CORRECTION_COMMENT,
@@ -84,6 +90,12 @@ def _find_auto_attach_event(conn: sqlite3.Connection, receipt_dt: str) -> int | 
     return int(row[0]) if row else None
 
 
+def _user_rule(conn: sqlite3.Connection, chain_id: int | None, norm: str) -> RuleHit | None:
+    """The user may have corrected this product while the model was answering."""
+    hit = classify_by_rules(conn, chain_id, norm) if norm else None
+    return hit if hit is not None and hit.source == "user_correction" else None
+
+
 def _write_single_item(
     conn: sqlite3.Connection,
     item: ReceiptItemRow,
@@ -92,14 +104,16 @@ def _write_single_item(
     norm: str,
     ctx: _ReceiptContext,
 ) -> None:
-    hit = ctx.rule_hits.get(item.id)
+    hit = _user_rule(conn, ctx.chain_id, norm) or ctx.rule_hits.get(item.id)
     llm_r = ctx.llm_results.get(item.id)
 
+    usable_tag_ids = active_tag_ids(conn)
     if hit is not None:
         rule_id: int | None = hit.rule_id
-        tag_ids_for_item = hit.tag_ids
+        cat_id, conf = hit.category_id, hit.confidence_level
+        tag_ids_for_item = [t for t in hit.tag_ids if t in usable_tag_ids]
     else:
-        tag_ids_for_item = llm_r.tag_ids if llm_r else []
+        tag_ids_for_item = [t for t in (llm_r.tag_ids if llm_r else []) if t in usable_tag_ids]
         rule_id = None
         if norm and cat_id is not None:
             rule_id = create_or_update_rule(

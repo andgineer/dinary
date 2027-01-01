@@ -8,6 +8,9 @@ from dinary.db.classification_rules import (
     RuleHit,
     RuleSpec,
     classify_by_rules,
+    confirm_rule,
+    confirm_rule_for_item,
+    count_rule_tag_references,
     create_or_update_rule,
 )
 from dinary.db import db_migrations, storage
@@ -246,3 +249,54 @@ class TestCreateOrUpdateRule:
         ).fetchone()
         assert row is not None
         assert json.loads(row[0]) == [6]
+
+
+@allure.epic("Review & Rules")
+@allure.feature("Classification rules")
+class TestConfirmRule:
+    def _rule(self, conn, name="kajsija"):
+        return tuple(
+            conn.execute(
+                "SELECT id, category_id, confidence_level, source, alternative_category_ids,"
+                " tag_ids, llm_call_id FROM classification_rules WHERE item_name_normalized = ?",
+                [name],
+            ).fetchone()
+        )
+
+    @pytest.mark.parametrize(
+        ("tag_ids", "stored"), [(None, "[5]"), ([], "[]"), ([7, 6, 7], "[7, 6]")]
+    )
+    def test_replaces_the_model_verdict(self, conn, tag_ids, stored):
+        spec = RuleSpec(1, 2, "llm", (2,), (5,), "call-1")
+        rule_id = create_or_update_rule(conn, 1, "kajsija", spec)
+
+        confirm_rule(conn, rule_id, 2, tag_ids)
+
+        assert self._rule(conn) == (rule_id, 2, 4, "user_correction", "[]", stored, None)
+
+    def test_product_with_a_rule_keeps_it_and_its_tags(self, conn):
+        rule_id = create_or_update_rule(conn, 1, "kajsija", RuleSpec(1, 2, "llm", tag_ids=(5,)))
+
+        assert confirm_rule_for_item(conn, 1, "kajsija", 2) == rule_id
+
+        assert self._rule(conn) == (rule_id, 2, 4, "user_correction", "[]", "[5]", None)
+
+    def test_product_without_a_rule_in_the_chain_gets_one(self, conn):
+        generic = create_or_update_rule(conn, None, "kajsija", RuleSpec(1, 2, "llm"))
+
+        rule_id = confirm_rule_for_item(conn, 1, "kajsija", 2)
+
+        assert rule_id != generic
+        hit = classify_by_rules(conn, 1, "kajsija")
+        assert (hit.rule_id, hit.category_id, hit.source) == (rule_id, 2, "user_correction")
+
+
+@allure.epic("Review & Rules")
+@allure.feature("Classification rules")
+class TestCountRuleTagReferences:
+    def test_counts_rules_and_skips_unreadable_tags(self, conn):
+        for name, raw in (("a", "[5, 6]"), ("b", "[5]"), ("c", "5"), ("d", "oops"), ("e", "")):
+            rule_id = create_or_update_rule(conn, 1, name, RuleSpec(1, 2, "llm"))
+            conn.execute("UPDATE classification_rules SET tag_ids = ? WHERE id = ?", [raw, rule_id])
+
+        assert count_rule_tag_references(conn) == {5: 2, 6: 1}

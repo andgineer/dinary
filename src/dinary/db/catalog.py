@@ -26,6 +26,10 @@ VISIBLE_CATEGORY_PREDICATE = "NOT c.is_retired AND NOT c.is_hidden AND c.is_acti
 # ---------------------------------------------------------------------------
 
 
+def active_tag_ids(con: sqlite3.Connection) -> set[int]:
+    return {int(row[0]) for row in con.execute("SELECT id FROM tags WHERE is_active = 1")}
+
+
 def list_visible_categories(con: sqlite3.Connection) -> list[VisibleCategoryRow]:
     """Return the pickable category set, grouped and ordered for the picker."""
     return fetchall_as(VisibleCategoryRow, con, load_sql("list_visible_categories.sql"))

@@ -6,10 +6,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from dinary.api.controllers.correction_ratings import pending_rating_for_rule
-from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE
+from dinary.api.controllers.rule_decisions import apply_rule_decision
+from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE, active_tag_ids
 from dinary.db.classification_feedback import Decision, record_rule_decision
-from dinary.db.receipts import classification_job_counts
+from dinary.db.classification_rules import confirm_rule
+from dinary.db.receipts import PENDING_CORRECTION_PREDICATE, classification_job_counts
 from dinary.db.storage import transaction
 
 
@@ -32,16 +33,7 @@ def count_doubtful(con: sqlite3.Connection) -> int:
 
 def count_pending_correction_reviews(con: sqlite3.Connection) -> int:
     return con.execute(
-        """
-        SELECT COUNT(*)
-          FROM expenses e
-         WHERE e.receipt_id IS NOT NULL
-           AND e.confidence_level < 4
-           AND e.rule_id IS NULL
-           AND NOT EXISTS (
-               SELECT 1 FROM receipt_items ri WHERE ri.expense_id = e.id
-           )
-        """,
+        f"SELECT COUNT(*) FROM expenses e WHERE {PENDING_CORRECTION_PREDICATE}",  # noqa: S608
     ).fetchone()[0]
 
 
@@ -147,7 +139,7 @@ def query_pending_correction_reviews(
     offset: int,
 ) -> list[dict[str, Any]]:
     rows = con.execute(
-        """
+        f"""
         SELECT e.id,
                e.datetime,
                e.amount_original,
@@ -170,15 +162,10 @@ def query_pending_correction_reviews(
           LEFT JOIN events ev ON ev.id = e.event_id
           LEFT JOIN stores s ON s.id = e.store_id
           LEFT JOIN shop_chains sc ON sc.id = s.chain_id
-         WHERE e.receipt_id IS NOT NULL
-           AND e.confidence_level < 4
-           AND e.rule_id IS NULL
-           AND NOT EXISTS (
-               SELECT 1 FROM receipt_items ri WHERE ri.expense_id = e.id
-           )
+         WHERE {PENDING_CORRECTION_PREDICATE}
          ORDER BY e.amount_original DESC, e.id DESC
          LIMIT ? OFFSET ?
-        """,
+        """,  # noqa: S608
         [limit, offset],
     ).fetchall()
     return [
@@ -215,27 +202,24 @@ def query_pending_correction_reviews(
 
 
 def confirm_rules_bulk(con: sqlite3.Connection, rule_ids: list[int]) -> int:
-    if not rule_ids:
-        return 0
-    placeholders = ",".join("?" * len(rule_ids))
     with transaction(con):
         for rule_id in dict.fromkeys(rule_ids):
             row = con.execute(
                 "SELECT category_id FROM classification_rules WHERE id = ?",
                 [rule_id],
             ).fetchone()
-            if row is not None:
-                record_rule_decision(con, rule_id, Decision(row[0], "bulk", "all"))
-        con.execute(
-            f"UPDATE classification_rules SET confidence_level=4, source='user_correction'"  # noqa: S608
-            f" WHERE id IN ({placeholders})",
-            rule_ids,
-        )
-        con.execute(
-            f"UPDATE expenses SET confidence_level=4 WHERE rule_id IN ({placeholders})",  # noqa: S608
-            rule_ids,
-        )
+            if row is None:
+                continue
+            record_rule_decision(con, rule_id, Decision(row[0], "bulk", "all"))
+            confirm_rule(con, rule_id, row[0])
+            con.execute("UPDATE expenses SET confidence_level = 4 WHERE rule_id = ?", [rule_id])
     return len(rule_ids)
+
+
+def _validate_rule_tags(con: sqlite3.Connection, tag_ids: list[int]) -> None:
+    unusable = sorted(set(tag_ids) - active_tag_ids(con))
+    if unusable:
+        raise HTTPException(status_code=422, detail=f"Unknown or inactive tag_ids: {unusable}")
 
 
 def approve_rule_category(
@@ -243,6 +227,7 @@ def approve_rule_category(
     category_id: int,
     con: sqlite3.Connection,
     pending_ratings: list[tuple[str, float]] | None = None,
+    tag_ids: list[int] | None = None,
 ) -> dict:
     if (
         con.execute(
@@ -263,25 +248,12 @@ def approve_rule_category(
             status_code=422,
             detail=f"Unknown or inactive category_id: {category_id}",
         )
+    if tag_ids:
+        _validate_rule_tags(con, tag_ids)
     with transaction(con):
         record_rule_decision(con, rule_id, Decision(category_id, "approve", "all"))
-        # Read the model verdict before the update flips source to
-        # 'user_correction'; that flip is what dedups a second correction.
-        rating = pending_rating_for_rule(con, rule_id, category_id)
-        if rating is not None and pending_ratings is not None:
-            pending_ratings.append(rating)
-        con.execute(
-            "UPDATE classification_rules"
-            " SET category_id=?, confidence_level=4, source='user_correction'"
-            " WHERE id=?",
-            [category_id, rule_id],
-        )
-        con.execute(
-            "UPDATE expenses SET category_id=?, confidence_level=4 WHERE rule_id=?",
-            [category_id, rule_id],
-        )
-        count = con.execute("SELECT changes()").fetchone()[0]
-    return {"updated_expenses_count": int(count)}
+        count = apply_rule_decision(con, rule_id, category_id, tag_ids, pending_ratings)
+    return {"updated_expenses_count": count}
 
 
 def build_rules_feed(

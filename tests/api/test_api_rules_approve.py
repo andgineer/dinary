@@ -1,7 +1,11 @@
 """PATCH /api/rules/:id/category — rule approval by rule ID."""
 
-import allure
+import sqlite3
 
+import allure
+import pytest
+
+from dinary.api.controllers.rules import approve_rule_category
 from dinary.background.recurrence.signal import refresh_signal
 from dinary.db import storage
 
@@ -174,6 +178,71 @@ class TestApproveRuleCategory:
 
         resp = client.patch("/api/rules/10/category", json={"category_id": 3})
         assert resp.status_code == 422
+
+
+@allure.epic("Review & Rules")
+@allure.feature("API")
+class TestApproveRuleTags:
+    def _seed_tagged(self, con):
+        _seed(con)
+        con.execute("UPDATE classification_rules SET tag_ids = '[1]' WHERE id = 10")
+        con.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (1, 1)")
+
+    def _state(self):
+        with storage.connection() as con:
+            rule = con.execute(
+                "SELECT category_id, confidence_level, source, tag_ids"
+                " FROM classification_rules WHERE id = 10"
+            ).fetchone()
+            expense_tags = con.execute("SELECT expense_id, tag_id FROM expense_tags").fetchall()
+            categories = con.execute("SELECT category_id FROM expenses ORDER BY id").fetchall()
+            reviews = con.execute("SELECT COUNT(*) FROM classification_reviews").fetchone()[0]
+        return (
+            tuple(rule),
+            [tuple(row) for row in expense_tags],
+            [row[0] for row in categories],
+            reviews,
+        )
+
+    @pytest.mark.parametrize(
+        ("body", "stored"),
+        [({}, "[1]"), ({"tag_ids": []}, "[]"), ({"tag_ids": [2, 1, 2]}, "[2, 1]")],
+        ids=["omitted", "empty", "replaced"],
+    )
+    def test_tags_are_saved_on_the_rule_only(self, client, db, body, stored):  # noqa: ARG002
+        with storage.connection() as con:
+            self._seed_tagged(con)
+
+        resp = client.patch("/api/rules/10/category", json={"category_id": 2, **body})
+
+        assert resp.status_code == 200
+        assert self._state() == ((2, 4, "user_correction", stored), [(1, 1)], [2, 2], 1)
+
+    @pytest.mark.parametrize("tag_id", [999, 2], ids=["unknown", "inactive"])
+    def test_invalid_tag_changes_nothing(self, client, db, tag_id):  # noqa: ARG002
+        with storage.connection() as con:
+            self._seed_tagged(con)
+            con.execute("UPDATE tags SET is_active = 0 WHERE id = 2")
+
+        resp = client.patch(
+            "/api/rules/10/category", json={"category_id": 2, "tag_ids": [1, tag_id]}
+        )
+
+        assert resp.status_code == 422
+        assert str(tag_id) in resp.json()["detail"]
+        assert self._state() == ((1, 3, "llm", "[1]"), [(1, 1)], [1, 1], 0)
+
+    def test_failed_expense_update_rolls_back_rule_tags_and_decision(self, db):  # noqa: ARG002
+        with storage.connection() as con:
+            self._seed_tagged(con)
+            con.execute(
+                "CREATE TRIGGER refuse BEFORE UPDATE OF category_id ON expenses"
+                " BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
+            with pytest.raises(sqlite3.IntegrityError, match="refused"):
+                approve_rule_category(10, 2, con, tag_ids=[2])
+
+        assert self._state() == ((1, 3, "llm", "[1]"), [(1, 1)], [1, 1], 0)
 
 
 @allure.epic("Review & Rules")
