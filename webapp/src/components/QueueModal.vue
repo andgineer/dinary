@@ -10,6 +10,7 @@ import { useQueueStore } from "../stores/queue.js";
 import { useLastSavedStore } from "../stores/lastSaved.js";
 import { useReceiptQueueStore } from "../stores/receiptQueue.js";
 import { useToastStore } from "../stores/toast.js";
+import { queuedCurrency, queuedDay } from "../composables/queuedExpense.js";
 import { parseReceiptUrl } from "../composables/receipt.js";
 
 const props = defineProps({
@@ -63,10 +64,12 @@ const updateAvailable = computed(
     serverVersion.value !== APP_VERSION,
 );
 
+const formatAmount = (it) => `${it.amount} ${queuedCurrency(it)}`;
+
 function formatItem(it) {
-  const parts = [`${it.amount} RSD`, it.category_name || `cat#${it.category_id}`];
+  const parts = [formatAmount(it), it.category_name || `cat#${it.category_id}`];
   if (it.comment) parts.push(it.comment);
-  parts.push(it.date);
+  parts.push(queuedDay(it));
   return parts.join(" | ");
 }
 
@@ -157,11 +160,11 @@ function close() {
           class="queue-item"
           data-testid="queue-item"
         >
-          <span class="qi-amount">{{ it.amount }} RSD</span>
+          <span class="qi-amount">{{ formatAmount(it) }}</span>
           —
           {{ it.category_name || `cat#${it.category_id}` }}
           <div v-if="it.comment" class="qi-comment">{{ it.comment }}</div>
-          <div class="qi-meta">{{ it.date }}</div>
+          <div class="qi-meta">{{ queuedDay(it) }}</div>
           <template v-if="it.send_error">
             <div class="qi-error">Rejected: {{ it.send_error }}</div>
             <div class="qi-actions">
@@ -237,7 +240,7 @@ function close() {
   >
     <template #body>
       <template v-if="removing">
-        <span class="confirm-highlight">{{ removing.amount }} {{ removing.currency || "RSD" }}</span>
+        <span class="confirm-highlight">{{ formatAmount(removing) }}</span>
         on {{ removing.category_name || `cat#${removing.category_id}` }} has not been saved on the server.
         This can't be undone.
       </template>

@@ -122,6 +122,13 @@ describe("a rejected entry in the queue window", () => {
     expect(sheet.find('input[name="tag"]').element.checked).toBe(true);
   });
 
+  it("opens an entry without a currency in RSD, as it would be sent", async () => {
+    localStorage.setItem("dinary.currency.lastUsed", "EUR");
+    const wrapper = await openEdit({ ...REJECTED, currency: undefined });
+    await flushPromises();
+    expect(byId(wrapper, "currency-pill").text()).toBe("RSD");
+  });
+
   it("is replaced under its own ids and sent again on save", async () => {
     const wrapper = await openEdit(REJECTED);
     const { id } = queue.items[0];

@@ -14,6 +14,7 @@ import { useQueueStore } from "../stores/queue.js";
 import { useRecurringStore } from "../stores/recurring.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
+import { queuedCurrency } from "./queuedExpense.js";
 import { reportNetworkFailure, reportNetworkSuccess } from "./swHealth.js";
 let _inFlight = false;
 let _againRequested = false;
@@ -49,7 +50,7 @@ export async function flushQueue({ again = false } = {}) {
           const resp = await postExpense({
             client_expense_id: item.client_expense_id,
             amount: item.amount,
-            currency: item.currency || "RSD",
+            currency: queuedCurrency(item),
             category_id: item.category_id,
             event_id: item.event_id ?? null,
             tag_ids: item.tag_ids ?? [],

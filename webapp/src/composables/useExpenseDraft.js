@@ -2,6 +2,7 @@ import { ref, watch } from "vue";
 import { useCatalogStore } from "../stores/catalog.js";
 import { isActive } from "../stores/catalog/selectors.js";
 import { useCurrencyStore } from "../stores/currency.js";
+import { queuedCurrency, queuedDay } from "./queuedExpense.js";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -70,8 +71,8 @@ export function useExpenseDraft() {
   function load(entry) {
     loaded = entry;
     amount.value = String(entry.amount);
-    currency.value = entry.currency ?? "";
-    date.value = (entry.expense_datetime ?? entry.date).slice(0, 10);
+    currency.value = queuedCurrency(entry);
+    date.value = queuedDay(entry);
     categoryId.value = entry.category_id;
     eventId.value = entry.event_id ?? null;
     tagIds.value = [...(entry.tag_ids ?? [])];

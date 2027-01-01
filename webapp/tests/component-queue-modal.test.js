@@ -78,6 +78,33 @@ describe("QueueModal", () => {
     expect(wrapper.text()).toContain("2026-05-04");
   });
 
+  it("shows and copies each expense with its own currency and date", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({
+      amount: 12.5,
+      currency: "EUR",
+      category_id: 7,
+      category_name: "cafe",
+      comment: "lunch",
+      expense_datetime: "2026-05-04T00:15:00+02:00",
+    });
+    await queue.enqueue({ amount: 300, category_id: 8, category_name: "taxi", date: "2024-02-03" });
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const wrapper = mount(QueueModal, { props: { open: true } });
+    await vi.waitFor(() => expect(wrapper.findAll('[data-testid="queue-item"]')).toHaveLength(2));
+
+    const shown = wrapper
+      .findAll('[data-testid="queue-item"]')
+      .map((item) => [item.find(".qi-amount").text(), item.find(".qi-meta").text()]);
+    expect(shown).toEqual([["12.5 EUR", "2026-05-04"], ["300 RSD", "2024-02-03"]]);
+
+    await wrapper.find(".btn-secondary").trigger("click");
+    expect(writeText).toHaveBeenCalledWith(
+      "12.5 EUR | cafe | lunch | 2026-05-04\n300 RSD | taxi | 2024-02-03",
+    );
+    writeText.mockRestore();
+  });
+
   it("shows why the server rejected an entry", async () => {
     const queue = useQueueStore();
     await queue.enqueue({ amount: 1, category_id: 7, date: "2026-05-04", send_error: "Hidden category_id: 7" });

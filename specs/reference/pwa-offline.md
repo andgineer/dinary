@@ -37,6 +37,9 @@ Expense and receipt sweeps run at app start and every 30 seconds while the devic
 online. Each reads its queue from the device again, so a queue that could not be read
 at start is still sent without a reload.
 
+The queue window shows each expense with its own amount, currency and date. An entry
+queued without a currency is shown, corrected and sent as RSD.
+
 A rejected entry, and only a rejected one, can be corrected or removed in the queue
 window. Entries still waiting to be sent offer no actions.
 
