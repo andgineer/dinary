@@ -438,15 +438,14 @@ Each chip is a thin outlined pill. The strip is informational — no actions.
   - `c2` → `--warning` (amber)
   - `c3` → muted amber `rgba(245, 158, 11, 0.75)`
   - Any out-of-range value is treated as `c2`.
-  Doubtful rows also paint a low-alpha amber wash over the slider.
-- **Top row** — name (700 on doubtful, 600 on certain), store right-aligned muted. If `name` is empty, name slot falls back to `store` and the trailing slot is dropped.
-- **Bottom row (doubtful)** — wrap-flow:
+  The row also paints a low-alpha amber wash over the slider.
+- **Top row** — name (700), store right-aligned muted. If `name` is empty, name slot falls back to `store` and the trailing slot is dropped.
+- **Bottom row** — wrap-flow:
   1. Tag chips (if any)
   2. **Approve chip** for the suggested category (green-tinted; `Sparkles` glyph when LLM suggestion differs from current; `Check` + name). Tap = fast-path approve.
   3. Up to **2 alternative chips** from `alternative_categories`.
   4. **Frequent-category quick picks** filtered to exclude any IDs already in suggestion/alts.
   5. Trailing **Edit pencil** — opens `ExpenseEditSheet` in rule-correction mode.
-- **Bottom row (certain)** — `group › category` breadcrumb left, muted-2 chevron right.
 
 ### Approve flow (fast path)
 
@@ -458,7 +457,7 @@ When the doubtful list has fully paginated (`!hasMore`) and at least one doubtfu
 
 ### `ExpenseEditSheet` flow
 
-Tapping any row, the Edit pencil, the Edit panel button (or releasing a long swipe on a certain row) opens the sheet:
+Tapping any row, the Edit pencil or the Edit panel button (or releasing a long swipe on an expense row) opens the sheet:
 
 - **Manual expense** (`receipt_id == null`): AMOUNT block visible at top, followed by a DATE field prefilled with the expense's date as the user sees it. Footer Delete is ghost-danger (outline only).
 - **Receipt-backed expense**: no AMOUNT block and no DATE field, because the fiscal receipt fixes both; instead a small `FROM RECEIPT` pill next to the EDIT EXPENSE eyebrow. SCOPE radios appear at the bottom of the body (`Only this` / `Last month` / `This year` / `All history`, default `single`). "Also update rule" checkbox below SCOPE if the source has `has_rule`. Footer Delete reads "Delete receipt" with a danger-tint background fill.

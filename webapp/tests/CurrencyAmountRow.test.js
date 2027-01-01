@@ -49,6 +49,25 @@ describe("CurrencyAmountRow — rendering", () => {
     expect(pill.element.style.background).toBe(currencyColor("RSD"));
   });
 
+  it("uses the parent's fallback currency when currency is empty", () => {
+    const wrapper = mountRow({ currency: "", fallbackCurrency: "EUR" });
+    const pill = wrapper.find("[data-testid='currency-pill']");
+    expect(pill.text()).toBe("EUR");
+    expect(pill.element.style.background).toBe(currencyColor("EUR"));
+  });
+
+  it("focuses in the accent color unless the parent sets another", async () => {
+    const wrapper = mountRow();
+    expect(wrapper.element.style.getPropertyValue("--amount-focus")).toBe("var(--accent)");
+    await wrapper.setProps({ focusColor: "var(--success)" });
+    expect(wrapper.element.style.getPropertyValue("--amount-focus")).toBe("var(--success)");
+  });
+
+  it("renders the date slot after the amount", () => {
+    const wrapper = mount(CurrencyAmountRow, { slots: { date: '<i class="date" />' } });
+    expect(wrapper.element.lastElementChild.className).toBe("date");
+  });
+
   it("shows the amount value in the input", () => {
     const wrapper = mountRow({ amount: "250" });
     expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("250");
@@ -80,5 +99,16 @@ describe("CurrencyAmountRow — interactions", () => {
     await input.setValue("500");
     expect(wrapper.emitted("update:amount")).toBeTruthy();
     expect(wrapper.emitted("update:amount")[0][0]).toBe("500");
+  });
+
+  it("passes on the picked currency and closes the picker when asked", async () => {
+    const wrapper = mountRow();
+    await wrapper.find("[data-testid='currency-pill']").trigger("click");
+    const picker = wrapper.findComponent({ name: "CurrencyPicker" });
+    await picker.vm.$emit("update:modelValue", "USD");
+    await picker.vm.$emit("close");
+    expect(wrapper.emitted("update:currency")).toEqual([["USD"]]);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find("[data-testid='currency-picker-mock']").exists()).toBe(false);
   });
 });

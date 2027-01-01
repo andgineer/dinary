@@ -1,10 +1,7 @@
 <script setup>
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { Pencil } from "@lucide/vue";
-import { useSwipeRow } from "../composables/useSwipeRow.js";
-import { useReviewStore } from "../stores/review.js";
-
-const PANEL_WIDTH = 84;
+import SwipeRow from "./SwipeRow.vue";
 
 const props = defineProps({
   expense: { type: Object, required: true },
@@ -12,26 +9,6 @@ const props = defineProps({
   hideDate: { type: Boolean, default: false },
 });
 const emit = defineEmits(["tap"]);
-
-const reviewStore = useReviewStore();
-
-const { sliderEl, isOpen, isCommit, onPointerDown, onPointerMove, endDrag, shouldFireTap, close } =
-  useSwipeRow({
-    panelWidth: PANEL_WIDTH,
-    commitOver: 60,
-    onPrimary: () => emit("tap"),
-  });
-
-watch(isOpen, (val) => {
-  if (val) reviewStore.setOpenRow(props.expense.id);
-});
-
-watch(
-  () => reviewStore.openRowId,
-  (id) => {
-    if (isOpen.value && id !== props.expense.id) close();
-  },
-);
 
 const primaryText = computed(() => {
   const e = props.expense;
@@ -61,131 +38,57 @@ function formatDate(iso) {
   const d = new Date(iso);
   return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })}`;
 }
-
-function onRowClick() {
-  if (shouldFireTap()) emit("tap");
-}
-
-function onEditClick(e) {
-  e.stopPropagation();
-  close();
-  emit("tap");
-}
 </script>
 
 <template>
-  <div
-    class="row-wrap"
-    :class="{ 'row-wrap--warning': expense.confidence_level != null && expense.confidence_level < 4 }"
+  <SwipeRow
+    :warning="expense.confidence_level != null && expense.confidence_level < 4"
     data-testid="expense-row"
     :data-expense-id="expense.id"
+    @tap="emit('tap')"
+    @commit="emit('tap')"
   >
-    <div class="row-panel" :style="{ pointerEvents: isOpen ? 'auto' : 'none' }">
+    <template #panel="{ isCommit }">
       <button
         type="button"
         class="panel-btn"
         :class="{ 'panel-btn--commit': isCommit }"
         aria-label="Edit expense"
-        @click.stop="onEditClick($event)"
+        @click="emit('tap')"
       >
         <Pencil :size="14" aria-hidden="true" />
         Edit
       </button>
-    </div>
+    </template>
 
-    <div
-      ref="sliderEl"
-      class="row-slider"
-      @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="endDrag"
-      @pointercancel="endDrag"
-      @click="onRowClick"
-    >
-      <div v-if="primaryText" class="row-top">
-        <span class="row-primary">{{ primaryText }}</span>
-        <span v-if="secondaryText" class="row-store">{{ secondaryText }}</span>
-      </div>
-      <div class="row-bottom">
-        <span v-if="!hideDate" class="row-date">{{ formatDate(expense.date ?? expense.datetime) }}</span>
-        <span class="row-category">{{ expense.category_name }}</span>
-        <template v-if="expense.tags?.length">
-          <span
-            v-for="tag in expense.tags"
-            :key="tag.id ?? tag"
-            class="tag-chip"
-          >
-            <template v-if="tag.icon">{{ tag.icon }} </template>{{ tag.name ?? tag }}
-          </span>
-        </template>
-        <span v-if="expense.event_name" class="event-name">· {{ expense.event_name }}</span>
-        <span v-if="commentText || amountText" class="row-tail">
-          <span v-if="commentText" class="row-comment" data-testid="expense-comment">{{ commentText }}</span>
-          <span v-if="amountText" class="row-amount">{{ amountText }}</span>
-        </span>
-      </div>
+    <div v-if="primaryText" class="row-top">
+      <span class="row-primary">{{ primaryText }}</span>
+      <span v-if="secondaryText" class="row-store">{{ secondaryText }}</span>
     </div>
-  </div>
+    <div class="row-bottom">
+      <span v-if="!hideDate" class="row-date">{{ formatDate(expense.date ?? expense.datetime) }}</span>
+      <span class="row-category">{{ expense.category_name }}</span>
+      <template v-if="expense.tags?.length">
+        <span
+          v-for="tag in expense.tags"
+          :key="tag.id ?? tag"
+          class="tag-chip"
+        >
+          <template v-if="tag.icon">{{ tag.icon }} </template>{{ tag.name ?? tag }}
+        </span>
+      </template>
+      <span v-if="expense.event_name" class="event-name">· {{ expense.event_name }}</span>
+      <span v-if="commentText || amountText" class="row-tail">
+        <span v-if="commentText" class="row-comment" data-testid="expense-comment">{{ commentText }}</span>
+        <span v-if="amountText" class="row-amount">{{ amountText }}</span>
+      </span>
+    </div>
+  </SwipeRow>
 </template>
 
 <style scoped>
-.row-wrap {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--bg);
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  margin-bottom: 0.5rem;
-}
-
-.row-wrap--warning {
-  border-left: 4px solid var(--warning);
-  border-radius: 0 10px 10px 0;
-}
-
-.row-panel {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  display: flex;
-  align-items: stretch;
-  pointer-events: none;
-  width: 84px;
-}
-
-.panel-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: 1;
-  background: var(--surface-2);
-  border: none;
-  color: var(--text);
-  font-size: 0.72rem;
-  cursor: pointer;
-  transition: background 0.15s, flex 0.15s;
-}
-
 .panel-btn--commit {
   background: var(--accent);
-}
-
-.row-slider {
-  position: relative;
-  z-index: 1;
-  background-color: var(--bg);
-  touch-action: pan-y;
-  user-select: none;
-  padding: 0.5rem 0.75rem;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-}
-
-.row-wrap--warning .row-slider {
-  background-image: linear-gradient(rgba(245, 158, 11, 0.07), rgba(245, 158, 11, 0.07));
 }
 
 .row-top {

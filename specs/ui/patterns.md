@@ -307,7 +307,7 @@ Don't queue multiple toasts. Replace.
 
 ## Swipe-to-act
 
-List rows that have a primary tap action plus 1–2 secondary actions reveal those actions via a left swipe instead of cluttering the row chrome. Used in `RuleRow` (Edit + Approve on doubtful, Edit on certain), `ExpenseRow` (Edit), and `IncomeRow` (Edit). All wiring lives in `composables/useSwipeRow.js`.
+List rows that have a primary tap action plus 1–2 secondary actions reveal those actions via a left swipe instead of cluttering the row chrome. Used in `RuleRow` (Edit + Approve), `ExpenseRow` (Edit), and `IncomeRow` (Edit). All three are built on `components/SwipeRow.vue`, which owns the gesture, the closing rules and the shared look; each row supplies its panel buttons and its content.
 
 ### Anatomy
 
@@ -328,22 +328,23 @@ At rest                          Mid-swipe                       Past commit
 | Tap an inline action chip (RuleRow approve chips) | `@click.stop` + emits `approve`. Never bubbles. |
 | Swipe left ~`commitOver` px (default 80, IncomeRow + ExpenseRow use 60) | Row slides left, reveals action panel docked right. |
 | Continue past `panelWidth` | `isCommit` flips true — primary panel button widens to ~2× and brightens; secondary collapses. |
+| Tap a panel button | Acts and closes the row. |
 | Release inside revealed zone | Snaps fully open. User can tap a panel button or tap the row to close. |
-| Release past commit zone | `onPrimary` fires: Approve on doubtful, Edit-sheet on certain / expense / income rows. Row snaps closed. |
+| Release past commit zone | The primary action fires: Approve on rule rows, edit sheet on expense / income rows. Row snaps closed. |
 | Vertical scroll | 8-px axis-lock detects vertical intent and disables horizontal drag for the gesture. |
-| Open another row | Store-mediated: every row writes its id to `<store>.openRowId` on open; other rows watch and close themselves. |
+| Open another row | The row that was open closes itself. |
 
 ### Rules
 
-- **Wrapper is the clip surface** (`overflow: hidden`, fully opaque background, holds the warning left-border on `RuleRow` so it doesn't slide off-screen).
+- **Wrapper is the clip surface** (`overflow: hidden`, fully opaque background, holds the colored left-border so it doesn't slide off-screen).
 - **Slider must be opaque.** The action panel sits behind it. A translucent slider bleeds button color through the row at rest.
 - **Don't put the row's tint into shorthand `background`** mixed with `var(--bg)` — browsers drop the whole declaration. Use `background-color` for the solid base and `background-image: linear-gradient(...)` for the tint.
 - **`touch-action: pan-y`** on the slider — vertical page scroll keeps working through the row.
 - **Don't replace row content during commit.** The commit cue lives on the *panel button* (widens + brightens). The user keeps reading what they're acting on.
-- **Single open row** per store — opening any swipe row closes the currently-open one via `<store>.openRowId`. No multi-open state to reason about.
-- **`shouldFireTap()` gates the `@click`** so a drag-induced click (release after a horizontal move) doesn't fire `tap`.
+- **Single open row** in the whole app — opening any swipe row closes the currently-open one. No multi-open state to reason about.
+- **A drag is never a tap** — a drag-induced click (release after a horizontal move) doesn't fire `tap`.
 
-References: `composables/useSwipeRow.js`, `components/RuleRow.vue`, `components/ExpenseRow.vue`, `components/IncomeRow.vue`.
+References: `components/SwipeRow.vue`, `composables/useSwipeRow.js`, `components/RuleRow.vue`, `components/ExpenseRow.vue`, `components/IncomeRow.vue`.
 
 ## Confirm all
 

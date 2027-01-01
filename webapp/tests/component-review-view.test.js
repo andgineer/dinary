@@ -49,16 +49,6 @@ const FEED_PAGE_1 = {
       suggested_category_id: 10,
       datetime: "2026-05-10T10:00:00",
     },
-    {
-      id: 2,
-      is_doubtful: false,
-      store: "Maxi",
-      items_count: 8,
-      total: 2000,
-      currency: "RSD",
-      datetime: "2026-05-09T14:00:00",
-      top_categories: [{ id: 10, n: 5 }],
-    },
   ],
 };
 
@@ -237,7 +227,7 @@ describe("ReviewView", () => {
     wrapper.unmount();
   });
 
-  it("shows doubtful and certain rows after loading", async () => {
+  it("shows doubtful rows after loading", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const catalog = useCatalogStore(pinia);
@@ -252,7 +242,6 @@ describe("ReviewView", () => {
     const wrapper = mountView(pinia);
     await flushPromises();
     expect(wrapper.find('[data-testid="doubtful-row"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="certain-row"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

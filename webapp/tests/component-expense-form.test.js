@@ -208,7 +208,7 @@ describe("ExpenseForm: save flow", () => {
     const queue = useQueueStore();
     const wrapper = mountForm();
     await flushPromises();
-    await wrapper.find("#amount").setValue("123.45");
+    await wrapper.find("[data-testid='amount-input']").setValue("123.45");
     await wrapper.find("#date").setValue("2026-05-04");
     await wrapper.vm.save();
     await flushPromises();
@@ -228,7 +228,7 @@ describe("ExpenseForm: save flow", () => {
     const wrapper = mountForm();
     await flushPromises();
     wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 11);
-    await wrapper.find("#amount").setValue("5");
+    await wrapper.find("[data-testid='amount-input']").setValue("5");
 
     useCatalogStore().replaceSnapshot({
       ...SAMPLE,
@@ -240,7 +240,7 @@ describe("ExpenseForm: save flow", () => {
     expect(queue.items).toHaveLength(0);
     expect(toast).toHaveBeenCalledWith('"кафе" is hidden now. Select another category', "error");
     expect(wrapper.find('[data-testid="category-pick-btn"]').text()).toContain("Select category");
-    expect(wrapper.find("#amount").element.value).toBe("5");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("5");
 
     wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
     await wrapper.vm.save();
@@ -254,7 +254,7 @@ describe("ExpenseForm: save flow", () => {
     const comments = useCommentsStore();
     const wrapper = mountForm();
     await flushPromises();
-    await wrapper.find("#amount").setValue("5");
+    await wrapper.find("[data-testid='amount-input']").setValue("5");
     await wrapper.find("#date").setValue("2026-05-04");
     await wrapper.find("#comment").setValue("  Weekly  market ");
     await wrapper.vm.save();
@@ -299,7 +299,7 @@ describe("ExpenseForm: save flow", () => {
     currency.setLastUsed("EUR");
     const wrapper = mountForm();
     await flushPromises();
-    await wrapper.find("#amount").setValue("10");
+    await wrapper.find("[data-testid='amount-input']").setValue("10");
     await wrapper.vm.save();
     await flushPromises();
     expect(queue.items[0].currency).toBe("EUR");
@@ -351,7 +351,7 @@ describe("ExpenseForm: receipt-parsed event is ignored", () => {
     );
     await flushPromises();
 
-    expect(wrapper.find("#amount").element.value).toBe("");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("");
     // Date should not have been overwritten with the event's date
     expect(wrapper.find("#date").element.value).not.toBe("2099-01-01");
   });

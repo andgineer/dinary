@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import IncomeEditSheet from "../src/components/IncomeEditSheet.vue";
+import { useIncomeStore } from "../src/stores/income.js";
 import { useCurrencyStore } from "../src/stores/currency.js";
 import { currencyColor } from "../src/data/currency-colors.js";
 
@@ -50,5 +51,30 @@ describe("IncomeEditSheet — currency pill color", () => {
     await eurChip.trigger("click");
     expect(pill.text()).toBe("EUR");
     expect(pill.element.style.background).toBe(currencyColor("EUR"));
+  });
+});
+
+describe("IncomeEditSheet — fields", () => {
+  it("starts from the saved income and saves what was changed", async () => {
+    const wrapper = mountSheet();
+    const patch = vi.spyOn(useIncomeStore(), "patch").mockResolvedValue();
+    const field = (label) => wrapper.find(`[aria-label="${label}"]`);
+    expect(field("Amount").element.value).toBe("1000");
+    expect(field("Accounting month").element.value).toBe("2026-05");
+    expect(field("Received date").element.value).toBe("2026-05-17");
+
+    await field("Amount").setValue("1200");
+    await field("Accounting month").setValue("2026-04");
+    await field("Comment").setValue("bonus");
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
+
+    expect(patch).toHaveBeenCalledWith(7, {
+      year: 2026,
+      month: 4,
+      amount_original: 1200,
+      currency_original: "USD",
+      income_date: "2026-05-17",
+      comment: "bonus",
+    });
   });
 });

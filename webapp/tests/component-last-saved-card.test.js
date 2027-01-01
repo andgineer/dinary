@@ -122,13 +122,13 @@ const card = () => plainText(find("last-saved"));
 const DAY = localIsoDay();
 
 async function saveExpense(amount, { date = DAY } = {}) {
-  await wrapper.find("#amount").setValue(String(amount));
+  await wrapper.find("[data-testid='amount-input']").setValue(String(amount));
   await wrapper.find("#date").setValue(date);
   await find("save-btn").trigger("click");
   // The form resets and sends the queue 800 ms after a save.
   await vi.waitFor(
     () => {
-      if (wrapper.find("#amount").element.value !== "") throw new Error("not reset yet");
+      if (wrapper.find("[data-testid='amount-input']").element.value !== "") throw new Error("not reset yet");
     },
     { timeout: 2_000 },
   );
@@ -150,7 +150,7 @@ describe("Last saved card", () => {
     await openAdd();
     await saveExpense(900);
     useToastStore().hide();
-    await wrapper.find("#amount").setValue("55");
+    await wrapper.find("[data-testid='amount-input']").setValue("55");
     expect(card()).toContain("900 RSD");
   });
 
@@ -165,11 +165,11 @@ describe("Last saved card", () => {
   it("stays when a save fails or the entry is invalid", async () => {
     await openAdd();
     await saveExpense(900);
-    await wrapper.find("#amount").setValue("0");
+    await wrapper.find("[data-testid='amount-input']").setValue("0");
     await find("save-btn").trigger("click");
     expect(card()).toContain("900 RSD");
     vi.spyOn(useQueueStore(), "enqueue").mockRejectedValue(new Error("disk full"));
-    await wrapper.find("#amount").setValue("77");
+    await wrapper.find("[data-testid='amount-input']").setValue("77");
     await find("save-btn").trigger("click");
     await settle();
     expect(useToastStore().message).toContain("disk full");
@@ -180,7 +180,7 @@ describe("Last saved card", () => {
     await openAdd();
     await saveExpense(100);
     await saveExpense(900);
-    await wrapper.find("#amount").setValue("55");
+    await wrapper.find("[data-testid='amount-input']").setValue("55");
     await wrapper.find("#comment").setValue("draft");
 
     await find("last-saved-action").trigger("click");
@@ -193,19 +193,19 @@ describe("Last saved card", () => {
     expect(api.postRule.mock.calls[0][0].expense_id).toBe(2);
     expect(find("rule-sheet").exists()).toBe(false);
     expect(find("last-saved-action").text()).toBe("Edit reminder");
-    expect(wrapper.find("#amount").element.value).toBe("55");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("55");
     expect(wrapper.find("#comment").element.value).toBe("draft");
   });
 
   it("keeps the draft when the sheet is closed without saving", async () => {
     await openAdd();
     await saveExpense(900);
-    await wrapper.find("#amount").setValue("55");
+    await wrapper.find("[data-testid='amount-input']").setValue("55");
     await find("last-saved-action").trigger("click");
     await settle();
     await wrapper.find(".sheet-close").trigger("click");
     expect(find("rule-sheet").exists()).toBe(false);
-    expect(wrapper.find("#amount").element.value).toBe("55");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("55");
     expect(api.postRule).not.toHaveBeenCalled();
   });
 

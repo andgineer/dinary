@@ -1049,22 +1049,6 @@ describe("review store: confirmAll()", () => {
   });
 });
 
-describe("review store: setOpenRow()", () => {
-  it("sets openRowId to the given id", () => {
-    const store = useReviewStore();
-    expect(store.openRowId).toBeNull();
-    store.setOpenRow(42);
-    expect(store.openRowId).toBe(42);
-  });
-
-  it("updates openRowId when called again with a different id", () => {
-    const store = useReviewStore();
-    store.setOpenRow(1);
-    store.setOpenRow(2);
-    expect(store.openRowId).toBe(2);
-  });
-});
-
 describe("review store: deleteExpense()", () => {
   it("calls deleteExpense API and removes the expense from the list", async () => {
     vi.spyOn(expensesApi, "deleteExpense").mockResolvedValueOnce(null);

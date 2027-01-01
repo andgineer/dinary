@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import RuleRow from "../src/components/RuleRow.vue";
+import SwipeRow from "../src/components/SwipeRow.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 
 beforeEach(async () => {
@@ -34,20 +35,6 @@ function makeDoubtful(overrides = {}) {
     confidence_level: 3,
     category_id: 10,
     suggested_category_id: 11,
-    alternative_categories: [],
-    tags: [],
-    ...overrides,
-  };
-}
-
-function makeCertain(overrides = {}) {
-  return {
-    id: 2,
-    is_doubtful: false,
-    name: "mleko",
-    store: "Maxi",
-    category_id: 10,
-    category_name: "groceries",
     alternative_categories: [],
     tags: [],
     ...overrides,
@@ -121,26 +108,26 @@ describe("RuleRow — approve chip emits approve", () => {
   });
 });
 
-describe("RuleRow — certain row", () => {
-  it("has no approve chip", () => {
-    const w = mount(RuleRow, { props: { item: makeCertain() } });
-    expect(w.find(".approve-chip").exists()).toBe(false);
+describe("RuleRow — swipe", () => {
+  function mountSwipe() {
+    const item = makeDoubtful({ category_id: 10, suggested_category_id: 11 });
+    const w = mount(RuleRow, { props: { item } });
+    return { item, w, row: w.findComponent(SwipeRow) };
+  }
+
+  it("approves the suggested category on a long swipe", () => {
+    const { item, w, row } = mountSwipe();
+    row.vm.$emit("commit");
+    expect(w.emitted("approve")).toEqual([[{ item, categoryId: 11 }]]);
   });
 
-  it("has no alternative chips", () => {
-    const w = mount(RuleRow, { props: { item: makeCertain() } });
-    expect(w.find(".alt-chip").exists()).toBe(false);
-  });
-
-  it("shows category breadcrumb with group and name", () => {
-    const w = mount(RuleRow, { props: { item: makeCertain() } });
-    expect(w.text()).toContain("Food");
-    expect(w.text()).toContain("groceries");
-  });
-
-  it("uses testid certain-row", () => {
-    const w = mount(RuleRow, { props: { item: makeCertain() } });
-    expect(w.find('[data-testid="certain-row"]').exists()).toBe(true);
+  it("offers Edit and Approve in the panel", async () => {
+    const { item, w } = mountSwipe();
+    const [edit, approve] = w.findAll(".panel-btn");
+    await edit.trigger("click");
+    expect(w.emitted("tap")).toHaveLength(1);
+    await approve.trigger("click");
+    expect(w.emitted("approve")).toEqual([[{ item, categoryId: 11 }]]);
   });
 });
 
@@ -211,13 +198,6 @@ describe("RuleRow — confidence-coloured borders", () => {
     const w = mount(RuleRow, { props: { item: makeDoubtful({ confidence_level: 3 }) } });
     expect(w.find(".row-wrap--c3").exists()).toBe(true);
     expect(w.find(".row-wrap--c1").exists()).toBe(false);
-  });
-
-  it("certain rows do not get a confidence class", () => {
-    const w = mount(RuleRow, { props: { item: makeCertain() } });
-    expect(w.find(".row-wrap--c1").exists()).toBe(false);
-    expect(w.find(".row-wrap--c2").exists()).toBe(false);
-    expect(w.find(".row-wrap--c3").exists()).toBe(false);
   });
 });
 

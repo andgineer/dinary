@@ -265,7 +265,7 @@ describe("App onScan — receipt flow", () => {
     expect(enqueueSpy).toHaveBeenCalledWith("https://suf.purs.gov.rs/v/?vl=TESTRECEIPT");
     expect(wrapper.text()).toContain("Receipt queued");
     // Expense form amount must remain empty — receipt data must NOT be prefilled.
-    expect(wrapper.find("#amount").element.value).toBe("");
+    expect(wrapper.find("[data-testid='amount-input']").element.value).toBe("");
   });
 
   it("does not dispatch dinary:receipt-parsed when scanning a valid receipt", async () => {

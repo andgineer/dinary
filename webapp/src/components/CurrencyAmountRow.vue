@@ -6,6 +6,8 @@ import { currencyColor } from "../data/currency-colors.js";
 defineProps({
   amount: { type: String, default: "" },
   currency: { type: String, default: "" },
+  fallbackCurrency: { type: String, default: "RSD" },
+  focusColor: { type: String, default: "var(--accent)" },
 });
 const emit = defineEmits(["update:amount", "update:currency"]);
 
@@ -13,7 +15,7 @@ const pickerOpen = ref(false);
 </script>
 
 <template>
-  <div class="amount-row">
+  <div class="amount-row" :style="{ '--amount-focus': focusColor }">
     <div class="hero-currency-wrap">
       <button
         type="button"
@@ -21,10 +23,10 @@ const pickerOpen = ref(false);
         :class="{ 'is-open': pickerOpen }"
         aria-label="Select currency"
         data-testid="currency-pill"
-        :style="{ background: currencyColor(currency || 'RSD') }"
+        :style="{ background: currencyColor(currency || fallbackCurrency) }"
         @click="pickerOpen = !pickerOpen"
       >
-        {{ currency || "RSD" }}
+        {{ currency || fallbackCurrency }}
       </button>
       <div v-if="pickerOpen" class="currency-picker-wrap">
         <CurrencyPicker
@@ -45,6 +47,7 @@ const pickerOpen = ref(false);
       data-testid="amount-input"
       @input="emit('update:amount', $event.target.value)"
     />
+    <slot name="date" />
   </div>
 </template>
 
@@ -97,7 +100,7 @@ const pickerOpen = ref(false);
 
 .amount-input {
   flex: 1;
-  height: 60px;
+  height: 64px;
   font-size: 2rem;
   font-weight: 500;
   font-family: var(--font-num);
@@ -112,6 +115,6 @@ const pickerOpen = ref(false);
 
 .amount-input:focus {
   outline: none;
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--amount-focus);
 }
 </style>

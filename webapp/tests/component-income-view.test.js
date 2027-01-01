@@ -126,6 +126,43 @@ describe("IncomeView — currency pill color", () => {
   });
 });
 
+describe("IncomeView — saving", () => {
+  it("starts on the default currency and sends every field", async () => {
+    localStorage.setItem("dinary.currency.lastUsed", "EUR");
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    const add = vi.spyOn(income, "add").mockResolvedValue();
+    const restore = mockOnLine(true);
+    try {
+      const wrapper = mountView(pinia);
+      await flushPromises();
+
+      await wrapper.find('[aria-label="Amount"]').setValue("1500,5");
+      await wrapper.find('[aria-label="Accounting month"]').setValue("2026-04");
+      await wrapper.find('[aria-label="Received date"]').setValue("2026-05-05");
+      await wrapper.find('[aria-label="Comment"]').setValue("salary");
+      await wrapper.find(".btn-save-income").trigger("click");
+      await flushPromises();
+
+      expect(add).toHaveBeenCalledWith({
+        year: 2026,
+        month: 4,
+        income_date: "2026-05-05",
+        amount_original: 1500.5,
+        currency_original: "RSD",
+        comment: "salary",
+      });
+      expect(wrapper.find('[aria-label="Amount"]').element.value).toBe("");
+      expect(wrapper.find('[aria-label="Comment"]').element.value).toBe("");
+      wrapper.unmount();
+    } finally {
+      restore();
+    }
+  });
+});
+
 describe("IncomeView — infinite scroll", () => {
   it("observes the sentinel again after the list changes", async () => {
     const observer = { observe: vi.fn(), disconnect: vi.fn() };

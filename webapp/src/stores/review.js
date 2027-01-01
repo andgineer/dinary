@@ -1,5 +1,4 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
 import { confirmAllRules, approveRule } from "../api/review.js";
 import { correctCategory, editExpense } from "../api/expenseCorrections.js";
 import { deleteExpense as apiDeleteExpense } from "../api/expenses.js";
@@ -22,7 +21,6 @@ export const useReviewStore = defineStore("review", () => {
   const rows = useReviewRows({ loadStuckReceipts: stuck.load });
   const expenses = useReviewExpenses();
   const { dirtyFlag, lastFetchedAt, markDirty, isStale } = rows.cache;
-  const openRowId = ref(null);
 
   function _markLedgerChanged() {
     useAnalyticsStore().markDirty();
@@ -67,10 +65,6 @@ export const useReviewStore = defineStore("review", () => {
       toast.show(err?.message || "Correction failed", "error");
       return false;
     }
-  }
-
-  function setOpenRow(id) {
-    openRowId.value = id;
   }
 
   async function confirmAll(ruleIds) {
@@ -164,7 +158,6 @@ export const useReviewStore = defineStore("review", () => {
     loading: rows.loading,
     dirtyFlag,
     lastFetchedAt,
-    openRowId,
     expenses: expenses.items,
     expensesPage: expenses.page,
     expensesHasMore: expenses.hasMore,
@@ -174,7 +167,6 @@ export const useReviewStore = defineStore("review", () => {
     loadNextPage: rows.loadNextPage,
     correct,
     confirmAll,
-    setOpenRow,
     loadExpensesIfNeeded,
     loadExpensesNextPage: expenses.loadNextPage,
     resetExpenses: expenses.reset,

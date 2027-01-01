@@ -16,7 +16,6 @@ export const useIncomeStore = defineStore("income", () => {
 
   const cached = readCache();
   const fromCache = ref(Array.isArray(cached?.items) && cached.items.length > 0);
-  const openRowId = ref(null);
 
   const list = usePagedList({
     fetchPage: async (range) => {
@@ -66,10 +65,6 @@ export const useIncomeStore = defineStore("income", () => {
     void reportReloads([list.removeRows((i) => i.id === id, undisturbed)], markDirty);
   }
 
-  function setOpenRow(key) {
-    openRowId.value = key;
-  }
-
   function reset() {
     list.reset();
     clearCache();
@@ -81,7 +76,6 @@ export const useIncomeStore = defineStore("income", () => {
     page,
     loading,
     fromCache,
-    openRowId,
     dirtyFlag,
     lastFetchedAt,
     loadIfNeeded,
@@ -89,7 +83,6 @@ export const useIncomeStore = defineStore("income", () => {
     add,
     patch,
     remove,
-    setOpenRow,
     reset,
   };
 });
