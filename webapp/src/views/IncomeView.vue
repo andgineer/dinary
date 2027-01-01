@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RefreshCw, TrendingUp } from "@lucide/vue";
 import IncomeForm from "../components/IncomeForm.vue";
 import IncomeRow from "../components/IncomeRow.vue";
@@ -78,6 +78,17 @@ function setupObserver() {
   );
   observer.observe(sentinel.value);
 }
+
+// An observer reports only changes, so a sentinel that stays on screen while the list
+// shrinks or ends short would never ask for the next page.
+watch(
+  () => incomeStore.items,
+  () => {
+    if (!observer) return;
+    observer.disconnect();
+    observer.observe(sentinel.value);
+  },
+);
 
 onMounted(async () => {
   if (isOnline.value) {

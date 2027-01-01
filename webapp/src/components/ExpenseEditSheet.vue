@@ -195,21 +195,23 @@ async function save() {
         update_rule: updateRule.value,
         comment: comment.value.trim(),
       };
-      if (props.expense.receipt_id != null && !categorySelected.value) patch.category_selected = false;
+      if (!categorySelected.value) patch.category_selected = false;
       if (isManual.value) {
         patch.amount_original = Number.parseFloat(String(amount.value).replace(",", "."));
         patch.currency_original = selectedCurrency.value;
       }
       const changedDate = dateChanged.value ? dateValue.value : null;
       if (changedDate) patch.expense_date = changedDate;
-      await reviewStore.updateExpense(props.expense.id, patch);
-      if (patch.comment !== (props.expense.comment ?? "").trim()) commentsStore.markDirty();
       const ev = selectedEventId.value
         ? (visibleEvents.value.find((e) => e.id === selectedEventId.value) ?? null)
         : null;
-      reviewStore.patchExpense(props.expense.id, {
-        category_id: selectedCategoryId.value,
-        category_name: selectedCategory.value?.name ?? null,
+      await reviewStore.updateExpense(props.expense.id, patch, {
+        ...(categorySelected.value
+          ? {
+              category_id: selectedCategoryId.value,
+              category_name: selectedCategory.value?.name ?? null,
+            }
+          : {}),
         tags: _resolvedTags(),
         event_id: selectedEventId.value,
         event_name: ev?.name ?? null,
@@ -224,6 +226,7 @@ async function save() {
           ? { datetime: changedDate + String(props.expense.datetime).slice(10) }
           : {}),
       });
+      if (patch.comment !== (props.expense.comment ?? "").trim()) commentsStore.markDirty();
     } else if (props.ruleItem) {
       const saved = await reviewStore.correct(props.ruleItem, selectedCategoryId.value, [
         ...selectedTagIds.value,

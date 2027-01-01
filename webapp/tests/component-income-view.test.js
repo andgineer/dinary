@@ -125,3 +125,25 @@ describe("IncomeView — currency pill color", () => {
     wrapper.unmount();
   });
 });
+
+describe("IncomeView — infinite scroll", () => {
+  it("observes the sentinel again after the list changes", async () => {
+    const observer = { observe: vi.fn(), disconnect: vi.fn() };
+    globalThis.IntersectionObserver = vi.fn(() => observer);
+    try {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const wrapper = mountView(pinia);
+      await flushPromises();
+      expect(observer.observe).toHaveBeenCalledTimes(1);
+
+      useIncomeStore(pinia).items = [];
+      await flushPromises();
+
+      expect(observer.observe).toHaveBeenCalledTimes(2);
+      wrapper.unmount();
+    } finally {
+      delete globalThis.IntersectionObserver;
+    }
+  });
+});

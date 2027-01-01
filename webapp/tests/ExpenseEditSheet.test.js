@@ -81,6 +81,8 @@ function mountSheet(props = {}) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 15, 12) });
   localStorage.clear();
+  vi.spyOn(reviewApi, "getReviewFeed").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(reviewApi, "getExpensesFeed").mockReturnValue(new Promise(() => {}));
 });
 
 afterEach(() => {
@@ -350,7 +352,7 @@ describe("ExpenseEditSheet — save (expense path)", () => {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
 
-    expect(spy).toHaveBeenCalledWith(42, expect.objectContaining({ category_id: 10 }));
+    expect(spy).toHaveBeenCalledWith(42, expect.objectContaining({ category_id: 10 }), expect.anything());
     expect(wrapper.emitted("close")).toBeTruthy();
   });
 
@@ -370,7 +372,11 @@ describe("ExpenseEditSheet — save (expense path)", () => {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
 
-    expect(spy).toHaveBeenCalledWith(42, expect.objectContaining({ comment: "updated comment" }));
+    expect(spy).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ comment: "updated comment" }),
+      expect.objectContaining({ comment: "updated comment" }),
+    );
     expect(useCommentsStore(pinia).dirtyFlag).toBe(true);
   });
 
@@ -492,12 +498,11 @@ describe("ExpenseEditSheet — date field", () => {
     useCatalogStore(pinia).replaceSnapshot(CATALOG);
     const reviewStore = useReviewStore(pinia);
     const updateSpy = vi.spyOn(reviewStore, "updateExpense").mockResolvedValue();
-    const patchSpy = vi.spyOn(reviewStore, "patchExpense").mockImplementation(() => {});
     const wrapper = mount(ExpenseEditSheet, {
       props: { open: true, expense, suggestions: [] },
       global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB, CategorySheet: true } },
     });
-    return { wrapper, updateSpy, patchSpy };
+    return { wrapper, updateSpy };
   }
 
   it("is shown for a manual expense, prefilled with the stored date", () => {
@@ -518,21 +523,21 @@ describe("ExpenseEditSheet — date field", () => {
   });
 
   it("leaves the date out of the patch when it is unchanged", async () => {
-    const { wrapper, updateSpy, patchSpy } = mountWithSpies(MANUAL);
+    const { wrapper, updateSpy } = mountWithSpies(MANUAL);
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
     expect(updateSpy.mock.calls[0][1]).not.toHaveProperty("expense_date");
-    expect(patchSpy.mock.calls[0][1]).not.toHaveProperty("datetime");
+    expect(updateSpy.mock.calls[0][2]).not.toHaveProperty("datetime");
   });
 
   it("sends a changed date and patches the list item keeping time and offset", async () => {
-    const { wrapper, updateSpy, patchSpy } = mountWithSpies(MANUAL);
+    const { wrapper, updateSpy } = mountWithSpies(MANUAL);
     await wrapper.find('[data-testid="date-input"]').setValue("2026-05-03");
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
-    expect(updateSpy).toHaveBeenCalledWith(42, expect.objectContaining({ expense_date: "2026-05-03" }));
-    expect(patchSpy).toHaveBeenCalledWith(
+    expect(updateSpy).toHaveBeenCalledWith(
       42,
+      expect.objectContaining({ expense_date: "2026-05-03" }),
       expect.objectContaining({ datetime: "2026-05-03 18:45:12+02:00" }),
     );
   });
@@ -548,8 +553,10 @@ describe("ExpenseEditSheet — date field", () => {
 });
 
 describe("ExpenseEditSheet — category decisions", () => {
-  it("distinguishes an untouched category from selecting the same category", async () => {
-    const expense = { ...EXPENSE, receipt_id: 7, has_rule: true };
+  it.each([
+    ["a receipt expense", { ...EXPENSE, receipt_id: 7, has_rule: true }],
+    ["a manual expense", EXPENSE],
+  ])("distinguishes an untouched category from selecting the same one on %s", async (_name, expense) => {
     const { pinia, wrapper } = mountSheet({ expense });
     const save = vi.spyOn(useReviewStore(pinia), "updateExpense").mockResolvedValue();
 
@@ -557,12 +564,14 @@ describe("ExpenseEditSheet — category decisions", () => {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
     expect(save.mock.calls[0][1]).toMatchObject({ category_id: 10, category_selected: false });
+    expect(save.mock.calls[0][2]).not.toHaveProperty("category_id");
 
     await wrapper.find('[data-testid="category-chip"]').trigger("click");
     wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
     expect(save.mock.calls[1][1]).not.toHaveProperty("category_selected");
+    expect(save.mock.calls[1][2]).toMatchObject({ category_id: 10, category_name: "groceries" });
   });
 });
 

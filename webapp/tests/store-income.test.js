@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { useIncomeStore } from "../src/stores/income.js";
 import * as incomeApi from "../src/api/income.js";
@@ -59,6 +60,7 @@ describe("income store: add()", () => {
     store.items = [ITEM_B];
     store.page = 1;
     await store.add({ income_date: "2026-05-15", amount_original: 540, currency_original: "EUR" });
+    await flushPromises();
     expect(store.items).toEqual([ITEM_A]);
     expect(store.page).toBe(1);
   });
@@ -78,6 +80,7 @@ describe("income store: patch()", () => {
     vi.spyOn(incomeApi, "listIncomes").mockResolvedValueOnce({ items: [{ ...ITEM_A, amount: 600 }], has_more: false });
     const store = useIncomeStore();
     await store.patch(1, { amount_original: 600, currency_original: "EUR" });
+    await flushPromises();
     expect(store.items[0].amount).toBe(600);
   });
 });
@@ -89,6 +92,7 @@ describe("income store: remove()", () => {
     const store = useIncomeStore();
     store.items = [ITEM_A];
     await store.remove(1);
+    await flushPromises();
     expect(store.items).toEqual([]);
   });
 });
@@ -122,5 +126,104 @@ describe("income store: reset()", () => {
     expect(store.items).toEqual([]);
     expect(store.page).toBe(0);
     expect(store.hasMore).toBe(true);
+  });
+});
+
+describe("income store: answers that arrive after a reset", () => {
+  function deferredList() {
+    const calls = [];
+    vi.spyOn(incomeApi, "listIncomes").mockImplementation(
+      () => new Promise((resolve, reject) => calls.push({ resolve, reject })),
+    );
+    return calls;
+  }
+
+  it.each([["old first", [0, 1]], ["new first", [1, 0]]])("keeps only the new list with the %s", async (_name, order) => {
+    const calls = deferredList();
+    const store = useIncomeStore();
+    const old = store.loadNextPage();
+    store.reset();
+    const fresh = store.loadNextPage();
+    for (const i of order) {
+      calls[i].resolve(i === 0 ? { items: [ITEM_B], has_more: true } : { items: [ITEM_A], has_more: false });
+      await flushPromises();
+    }
+    await Promise.all([old, fresh]);
+
+    expect(store.items).toEqual([ITEM_A]);
+    expect(store.page).toBe(1);
+    expect(store.hasMore).toBe(false);
+  });
+
+  it("ignores an old failure while the new page is still loading", async () => {
+    const calls = deferredList();
+    const store = useIncomeStore();
+    const old = store.loadNextPage();
+    store.reset();
+    const fresh = store.loadNextPage();
+    calls[0].reject(new Error("late"));
+    await old;
+    expect(useToastStore().visible).toBe(false);
+    expect(store.loading).toBe(true);
+
+    calls[1].resolve({ items: [ITEM_A], has_more: false });
+    await fresh;
+    expect(store.items).toEqual([ITEM_A]);
+  });
+});
+
+describe("income store: lists after a write", () => {
+  function pagedServer(rows) {
+    return vi.spyOn(incomeApi, "listIncomes").mockImplementation(async ({ page, pageSize }) => ({
+      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      has_more: page * pageSize < rows.length,
+    }));
+  }
+
+  it("shows every remaining income after one of 21 is deleted", async () => {
+    const rows = Array.from({ length: 21 }, (_, i) => ({ ...ITEM_A, id: i + 1 }));
+    pagedServer(rows);
+    vi.spyOn(incomeApi, "deleteIncome").mockImplementation(async () => { rows.shift(); });
+    const store = useIncomeStore();
+    await store.loadNextPage();
+
+    await store.remove(1);
+    await flushPromises();
+    await store.loadNextPage();
+
+    expect(store.items.map((i) => i.id)).toEqual(rows.map((i) => i.id));
+  });
+
+  it("loads nothing after a deletion from a fully loaded list", async () => {
+    const list = pagedServer([ITEM_A, ITEM_B]);
+    vi.spyOn(incomeApi, "deleteIncome").mockResolvedValue(null);
+    const store = useIncomeStore();
+    await store.loadNextPage();
+
+    await store.remove(ITEM_A.id);
+    await flushPromises();
+
+    expect(store.items).toEqual([ITEM_B]);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a saved edit as saved and the list as stale when the reload fails", async () => {
+    const list = pagedServer([ITEM_A]);
+    vi.spyOn(incomeApi, "updateIncome").mockResolvedValue(null);
+    const store = useIncomeStore();
+    await store.loadNextPage();
+    list.mockRejectedValueOnce(new Error("offline"));
+
+    await store.patch(1, { amount_original: 600 });
+    await flushPromises();
+
+    expect(useToastStore().type).toBe("info");
+    expect(useToastStore().message).toContain("saved");
+    expect(store.items).toEqual([ITEM_A]);
+    expect(store.dirtyFlag).toBe(true);
+
+    await store.loadIfNeeded();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(store.dirtyFlag).toBe(false);
   });
 });

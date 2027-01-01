@@ -450,11 +450,11 @@ Each chip is a thin outlined pill. The strip is informational — no actions.
 
 ### Approve flow (fast path)
 
-Tapping any approve / alt / freq chip emits `approve({ item, categoryId })`. The store calls `PATCH /api/rules/{rule_id}/category` which sets the rule to `confidence_level=4, source='user_correction'` and propagates the category to every linked expense in one transaction. On success the row leaves NEEDS REVIEW.
+Tapping any approve / alt / freq chip emits `approve({ item, categoryId })`. The store calls `PATCH /api/rules/{rule_id}/category` which sets the rule to `confidence_level=4, source='user_correction'` and propagates the category to every linked expense in one transaction. On success the row leaves NEEDS REVIEW and both lists reload.
 
 ### Confirm all
 
-When the doubtful list has fully paginated (`!hasMore`) and at least one doubtful row remains, a green outlined pill **Confirm all (N)** appears below the list. Tap → one batch call, then refresh EXPENSES to reflect the new classifications.
+When the doubtful list has fully paginated (`!hasMore`) and at least one doubtful row remains, a green outlined pill **Confirm all (N)** appears below the list. Tap → one batch call, then both lists reload to reflect the new classifications.
 
 ### `ExpenseEditSheet` flow
 
@@ -466,6 +466,8 @@ Tapping any row, the Edit pencil, the Edit panel button (or releasing a long swi
 
 If saving fails, the sheet shows one error and stays open with everything the user entered.
 
+After a category or rule decision the sheet closes as soon as it is saved, and both lists reload behind it (see [frontend-cache.md](../reference/frontend-cache.md#paged-lists)).
+
 Save is sky-blue `#60a5fa`, disabled until a category is selected.
 
 The comment field offers the same past-comment suggestions as Add, ranked for the category chosen in the sheet.
@@ -475,7 +477,7 @@ Correcting the date of a manual expense moves it to the new day and keeps its ti
 ### Delete flows
 
 - Manual: tapping Delete pops a `ConfirmDeleteSheet` (`kind="expense"`), one-line context (`<amount currency>` mono on `<category>, <date>`), Cancel + Delete.
-- Receipt: tapping Delete receipt pops `ConfirmDeleteSheet` (`kind="receipt"`) with a `ReceiptCascadeCard` in the `detail` slot — lists every item from the receipt with mono amounts and a TOTAL footer. Destructive button reads `"Delete N items"` with the live count. After delete, the store does a full feed reset + reload so the rule rows tied to the receipt disappear immediately.
+- Receipt: tapping Delete receipt pops `ConfirmDeleteSheet` (`kind="receipt"`) with a `ReceiptCascadeCard` in the `detail` slot — lists every item from the receipt with mono amounts and a TOTAL footer. Destructive button reads `"Delete N items"` with the live count. After delete, its expenses leave the list at once and both lists reload, so the rule rows tied to the receipt disappear too.
 
 ### Job status banner (stuck receipts)
 

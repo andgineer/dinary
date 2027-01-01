@@ -298,6 +298,31 @@ describe("ReviewView", () => {
     wrapper.unmount();
   });
 
+  it.each([["review rows", "items", 0], ["expenses", "expenses", 1]])(
+    "observes the sentinel again after the %s change",
+    async (_name, list, index) => {
+      const observers = [];
+      globalThis.IntersectionObserver = vi.fn(() => {
+        observers.push({ observe: vi.fn(), disconnect: vi.fn() });
+        return observers.at(-1);
+      });
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const wrapper = mountView(pinia);
+      await flushPromises();
+
+      useReviewStore(pinia)[list] = [];
+      await flushPromises();
+
+      expect(observers.map((o) => o.observe.mock.calls.length)).toEqual(
+        index === 0 ? [2, 1] : [1, 2],
+      );
+      const [first, again] = observers[index].observe.mock.calls;
+      expect(again).toEqual(first);
+      wrapper.unmount();
+    },
+  );
+
   it("does not call loadNextPage when sentinel intersects but hasMore is false", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

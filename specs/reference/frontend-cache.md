@@ -23,14 +23,38 @@ after the mark completes.
 `bumpFetchTime()` only writes `lastFetchedAt` without clearing `dirtyFlag`; it
 is not used by any store — prefer `stampFresh()` always.
 
+## Paged lists
+
+The review rows, the expense feed and the incomes are loaded page by page and share one
+set of rules:
+
+- After a reset or a reload, an answer or a failure of an earlier request is ignored.
+- A reload keeps the current rows on screen until page one arrives and then replaces
+  them. Until then the list counts as not loaded, also after an app restart, and the next
+  load asks for page one.
+- Removing a row shifts the server's pages, so the list reloads from page one unless it
+  was fully loaded. Moving an expense by date past the loaded rows does the same.
+- A page that was loading while an edit or a deletion was being saved may have been read
+  before or after that change, so the list reloads.
+- If a reload after a save fails, the store is marked dirty and the user is told that the
+  changes are saved but the list is not refreshed.
+
+Any decision on a category or a rule reloads both the review rows and the expense feed.
+Which other expenses it reaches is the server's rule, and the app does not repeat it. On
+the edited expense itself the app shows the saved values at once. An edit that leaves the
+category alone changes only that row and loads nothing. The save counts as finished before
+the lists reload, so a slow connection does not hold the form open.
+
 ## Review store dirty-flag sources
 
-`reviewStore.markDirty()` is called in two places:
+`reviewStore.markDirty()` is called in these places:
 
 1. `flushReceiptQueue` — immediately after a receipt URL is successfully POSTed
    (the server now has a new receipt to classify).
 2. `review.loadNextPage()` — while the server-side receipt queue is non-empty
    (see re-mark-dirty rule below).
+3. Deleting an expense.
+4. A failed reload of either list after a save.
 
 ## Review store re-mark-dirty rule
 

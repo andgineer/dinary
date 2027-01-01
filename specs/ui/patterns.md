@@ -385,6 +385,7 @@ References: `ReviewView.vue`, `IncomeView.vue`.
 
 - `rootMargin: '120 px'` so loading kicks off before the user hits the end.
 - Gate on `!loading && hasMore && isOnline` to avoid duplicate calls.
+- Observe the sentinel again whenever the list changes: an observer reports only changes, so a sentinel that stays visible after a list shrinks would not load the next page.
 - Render skeleton rows below the last item while loading.
 - Don't render the sentinel when `!hasMore` (no false triggers).
 - A view can mount multiple sentinels for independent lists (`ReviewView` does this for rules and expenses separately).

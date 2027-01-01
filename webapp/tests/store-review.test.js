@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { useReviewStore } from "../src/stores/review.js";
 import { useLlmStore } from "../src/stores/llm.js";
@@ -39,6 +40,9 @@ beforeEach(() => {
   // never fall through to a real fetch(). Tests that do care override with
   // mockResolvedValueOnce/mockRejectedValueOnce/etc.
   vi.spyOn(receiptsApi, "getReceiptQueue").mockResolvedValue({ items: [], has_more: false });
+  // Default: reloads never answer, so a test sees only what the store does by itself.
+  vi.spyOn(reviewApi, "getReviewFeed").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(reviewApi, "getExpensesFeed").mockReturnValue(new Promise(() => {}));
 });
 
 afterEach(() => {
@@ -124,7 +128,7 @@ describe("review store: correct()", () => {
     expect(ruleSpy).not.toHaveBeenCalled();
     expect(store.items).toHaveLength(0);
     expect(store.doubtfulCount).toBe(0);
-    expect(store.expenses[0]).toMatchObject({ category_id: 2, confidence_level: 4 });
+    expect(reviewApi.getExpensesFeed).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
   });
 
   it("does not remove a rule whose id matches a confirmed correction expense", async () => {
@@ -196,28 +200,6 @@ describe("review store: correct()", () => {
 
     expect(store.items).toHaveLength(0);
     expect(store.doubtfulCount).toBe(0);
-  });
-
-  it("clears confidence_level and updates category on expenses matching by rule_id", async () => {
-    vi.spyOn(reviewApi, "approveRule").mockResolvedValueOnce({ updated_expenses_count: 3 });
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 7, expense_id: 42, is_doubtful: true, name: "hleb", count: 3 }];
-    store.expenses = [
-      { id: 42, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 43, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 44, rule_id: 9, confidence_level: 2, category_id: 1, category_name: "old" },
-    ];
-
-    await store.correct(store.items[0], 2);
-
-    expect(store.expenses[0].confidence_level).toBeNull();
-    expect(store.expenses[0].category_id).toBe(2);
-    expect(store.expenses[0].category_name).toBe("snacks");
-    expect(store.expenses[1].confidence_level).toBeNull();
-    expect(store.expenses[1].category_id).toBe(2);
-    expect(store.expenses[2].confidence_level).toBe(2);
-    expect(store.expenses[2].category_id).toBe(1);
   });
 
   it("uses updated_expenses_count from result for toast count", async () => {
@@ -546,21 +528,6 @@ describe("review store: updateExpense()", () => {
     expect(showSpy).toHaveBeenCalledWith(expect.stringContaining("Server error"), "error");
   });
 
-  it("removes matching doubtful rule from items when update_rule is true", async () => {
-    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
-    const store = useReviewStore();
-    store.items = [
-      { id: 7, expense_id: 42, is_doubtful: true, name: "hleb" },
-      { id: 8, expense_id: 99, is_doubtful: true, name: "mleko" },
-    ];
-    store.doubtfulCount = 2;
-
-    await store.updateExpense(42, { update_rule: true });
-
-    expect(store.items.map((i) => i.id)).toEqual([8]);
-    expect(store.doubtfulCount).toBe(1);
-  });
-
   it("keeps a rule without an expense ID whose own ID equals the edited expense", async () => {
     vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
     const store = useReviewStore();
@@ -571,76 +538,6 @@ describe("review store: updateExpense()", () => {
 
     expect(store.items).toHaveLength(1);
     expect(store.doubtfulCount).toBe(1);
-  });
-
-  it("removes a correction after its category is saved from the expense sheet", async () => {
-    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
-    const store = useReviewStore();
-    store.items = [
-      {
-        id: 42,
-        expense_id: 42,
-        review_kind: "expense_correction",
-        is_doubtful: true,
-      },
-      { id: 42, expense_id: 99, is_doubtful: true, name: "rule" },
-    ];
-    store.expenses = [{ id: 42, confidence_level: 1 }];
-    store.doubtfulCount = 2;
-
-    await store.updateExpense(42, { category_id: 2, update_rule: false });
-
-    expect(store.items).toEqual([
-      { id: 42, expense_id: 99, is_doubtful: true, name: "rule" },
-    ]);
-    expect(store.expenses[0].confidence_level).toBe(4);
-    expect(store.doubtfulCount).toBe(1);
-  });
-
-  it("clears confidence_level on sibling expenses with same rule_id when update_rule is true", async () => {
-    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
-    const store = useReviewStore();
-    store.items = [{ id: 7, expense_id: 42, is_doubtful: true, name: "hleb" }];
-    store.expenses = [
-      { id: 42, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 43, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 44, rule_id: 9, confidence_level: 2, category_id: 1, category_name: "old" },
-    ];
-    store.doubtfulCount = 1;
-
-    await store.updateExpense(42, { update_rule: true, scope: "single", category_id: 2 });
-
-    expect(store.expenses[0].confidence_level).toBeNull();
-    expect(store.expenses[1].confidence_level).toBeNull();
-    expect(store.expenses[2].confidence_level).toBe(2);
-    // scope=single: category not updated on siblings
-    expect(store.expenses[1].category_id).toBe(1);
-    expect(store.expenses[1].category_name).toBe("old");
-  });
-
-  it("updates category on siblings when update_rule is true and scope is broader than single", async () => {
-    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 7, expense_id: 42, is_doubtful: true, name: "hleb" }];
-    store.expenses = [
-      { id: 42, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 43, rule_id: 7, confidence_level: 2, category_id: 1, category_name: "old" },
-      { id: 44, rule_id: 9, confidence_level: 2, category_id: 1, category_name: "old" },
-    ];
-    store.doubtfulCount = 1;
-
-    await store.updateExpense(42, { update_rule: true, scope: "month", category_id: 2 });
-
-    expect(store.expenses[0].confidence_level).toBeNull();
-    expect(store.expenses[0].category_id).toBe(2);
-    expect(store.expenses[0].category_name).toBe("snacks");
-    expect(store.expenses[1].confidence_level).toBeNull();
-    expect(store.expenses[1].category_id).toBe(2);
-    expect(store.expenses[1].category_name).toBe("snacks");
-    // different rule_id: untouched
-    expect(store.expenses[2].confidence_level).toBe(2);
-    expect(store.expenses[2].category_id).toBe(1);
   });
 
   it("does not modify items when update_rule is false", async () => {
@@ -668,89 +565,374 @@ describe("review store: updateExpense()", () => {
   });
 });
 
-describe("review store: patchExpense()", () => {
-  it("merges patch fields onto the matching expense", () => {
-    const store = useReviewStore();
-    store.expenses = [
-      { id: 10, category_id: 1, category_name: "old", tags: [], event_id: null },
-      { id: 20, category_id: 2, category_name: "other", tags: [], event_id: null },
-    ];
-
-    store.patchExpense(10, {
-      category_id: 5,
-      category_name: "new",
-      tags: [{ id: 3, name: "собака" }],
-      event_id: null,
-      event_name: null,
-    });
-
-    expect(store.expenses[0].category_id).toBe(5);
-    expect(store.expenses[0].category_name).toBe("new");
-    expect(store.expenses[0].tags).toEqual([{ id: 3, name: "собака" }]);
+describe("review store: updateExpense() list patch", () => {
+  beforeEach(() => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
   });
 
-  it("does not touch other expenses", () => {
+  const ROWS = [
+    { id: 3, comment: "c", tags: [], receipt_id: null, datetime: "2026-05-10 10:00:00+02:00" },
+    { id: 2, comment: "b", tags: [], receipt_id: null, datetime: "2026-05-08 10:00:00+02:00" },
+    { id: 1, comment: "a", tags: [], receipt_id: null, datetime: "2026-05-05 10:00:00+02:00" },
+  ];
+  const UNTOUCHED = { category_id: 2, category_selected: false };
+
+  function loadedStore(hasMore) {
     const store = useReviewStore();
-    store.expenses = [
-      { id: 10, category_name: "a", tags: [] },
-      { id: 20, category_name: "b", tags: [] },
-    ];
+    store.expenses = ROWS;
+    store.expensesPage = 1;
+    store.expensesHasMore = hasMore;
+    return store;
+  }
 
-    store.patchExpense(10, { category_name: "updated" });
+  it("patches only the edited row, keeps it in the cache and loads nothing", async () => {
+    const store = loadedStore(true);
 
-    expect(store.expenses[1].category_name).toBe("b");
+    await store.updateExpense(2, UNTOUCHED, { comment: "new", tags: [{ id: 3 }] });
+
+    expect(store.expenses).toEqual([ROWS[0], { ...ROWS[1], comment: "new", tags: [{ id: 3 }] }, ROWS[2]]);
+    expect(JSON.parse(localStorage.getItem("dinary:review:expenses:v1")).items[1].comment).toBe("new");
+    expect(reviewApi.getExpensesFeed).not.toHaveBeenCalled();
+    expect(reviewApi.getReviewFeed).not.toHaveBeenCalled();
   });
 
-  it("is a no-op when the id is not found", () => {
-    const store = useReviewStore();
-    store.expenses = [{ id: 10, category_name: "a", tags: [] }];
-
-    store.patchExpense(99, { category_name: "updated" });
-
-    expect(store.expenses[0].category_name).toBe("a");
+  it("ignores an expense that is not loaded", async () => {
+    const store = loadedStore(false);
+    await store.updateExpense(99, UNTOUCHED, { comment: "new" });
+    expect(store.expenses).toEqual(ROWS);
   });
 
-  it("replaces the array reference so v-for re-renders", () => {
+  it("leaves the row alone when the edit fails", async () => {
+    expenseCorrections.editExpense.mockRejectedValueOnce(new Error("boom"));
+    const store = loadedStore(false);
+    await expect(store.updateExpense(2, UNTOUCHED, { comment: "new" })).rejects.toThrow("boom");
+    expect(store.expenses).toEqual(ROWS);
+  });
+
+  it("re-sorts the loaded list newest first after a date change", async () => {
+    const store = loadedStore(true);
+    await store.updateExpense(3, UNTOUCHED, { datetime: "2026-05-06 10:00:00+02:00" });
+    expect(store.expenses.map((e) => e.id)).toEqual([2, 3, 1]);
+    expect(reviewApi.getExpensesFeed).not.toHaveBeenCalled();
+  });
+
+  it("reloads the feed when the expense moves past the loaded pages and more exist", async () => {
+    reviewApi.getExpensesFeed.mockResolvedValue({ items: [ROWS[1]], has_more: true });
+    const store = loadedStore(true);
+    await store.updateExpense(3, UNTOUCHED, { datetime: "2026-04-01 10:00:00+02:00" });
+    await flushPromises();
+    expect(reviewApi.getExpensesFeed.mock.calls).toEqual([[{ page: 1, pageSize: 20 }]]);
+    expect(store.expenses).toEqual([ROWS[1]]);
+  });
+
+  it("reloads when a page was loading during the edit, because it may hold the old row", async () => {
+    let answerOld;
+    reviewApi.getExpensesFeed.mockReturnValueOnce(new Promise((r) => { answerOld = r; }));
+    reviewApi.getExpensesFeed.mockResolvedValueOnce({ items: [{ ...ROWS[0], comment: "new" }], has_more: false });
     const store = useReviewStore();
-    const before = store.expenses;
-    store.expenses = [{ id: 10, category_name: "a", tags: [] }];
-    const afterSet = store.expenses;
+    store.expenses = ROWS;
+    const load = store.loadExpensesNextPage();
 
-    store.patchExpense(10, { category_name: "b" });
+    await store.updateExpense(3, UNTOUCHED, { comment: "new" });
+    answerOld({ items: ROWS, has_more: false });
+    await load;
+    await flushPromises();
 
-    expect(store.expenses).not.toBe(before);
-    expect(store.expenses).not.toBe(afterSet);
+    expect(reviewApi.getExpensesFeed).toHaveBeenCalledTimes(2);
+    expect(store.expenses.map((e) => e.comment)).toEqual(["new"]);
   });
 });
 
-describe("review store: patchExpense() with a new datetime", () => {
-  it("re-sorts the loaded list newest first", () => {
+describe("review store: reload after a category or rule change", () => {
+  const EMPTY_QUEUE = { pending: 0, in_progress: 0, sleeping: 0, poisoned: 0 };
+
+  function feed(rows, more = false) {
+    return { items: rows, doubtful_count: rows.length, has_more: more, receipts_queue: EMPTY_QUEUE };
+  }
+
+  function loadedStore() {
+    seedCatalog();
     const store = useReviewStore();
+    store.items = [{ id: 7, expense_id: 42, is_doubtful: true, name: "hleb" }];
+    store.doubtfulCount = 1;
+    store.page = 1;
+    store.hasMore = false;
     store.expenses = [
-      { id: 3, datetime: "2026-05-10 10:00:00+02:00" },
-      { id: 2, datetime: "2026-05-08 10:00:00+02:00" },
-      { id: 1, datetime: "2026-05-05 10:00:00+02:00" },
+      { id: 42, rule_id: 7, receipt_id: 1, confidence_level: 2, category_id: 1 },
+      { id: 43, rule_id: 7, receipt_id: 2, confidence_level: 2, category_id: 1 },
     ];
+    store.expensesPage = 1;
     store.expensesHasMore = false;
+    return store;
+  }
 
-    store.patchExpense(3, { datetime: "2026-05-06 10:00:00+02:00" });
+  const SERVER_ROWS = [
+    { id: 42, rule_id: 7, receipt_id: 1, confidence_level: 4, category_id: 2 },
+    { id: 43, rule_id: 7, receipt_id: 2, confidence_level: 4, category_id: 2 },
+  ];
 
-    expect(store.expenses.map((e) => e.id)).toEqual([2, 3, 1]);
+  it.each([
+    ["approving the rule", (store) => store.correct(store.items[0], 2)],
+    ["editing one expense with its rule", (store) =>
+      store.updateExpense(42, { category_id: 2, category_selected: false, update_rule: true })],
+    ["choosing a category", (store) => store.updateExpense(42, { category_id: 2, scope: "month" })],
+  ])("shows the linked expense as the server has it after %s", async (_name, act) => {
+    vi.spyOn(reviewApi, "approveRule").mockResolvedValue({ updated_expenses_count: 2 });
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
+    const store = loadedStore();
+    reviewApi.getReviewFeed.mockResolvedValue(feed([]));
+    reviewApi.getExpensesFeed.mockResolvedValue({ items: SERVER_ROWS, has_more: false });
+
+    await act(store);
+    await flushPromises();
+
+    expect(store.expenses).toEqual(SERVER_ROWS);
+    expect(store.items).toEqual([]);
+    expect(store.doubtfulCount).toBe(0);
   });
 
-  it("reloads the feed when the expense moves past the loaded page and more exist", () => {
+  it("reloads both lists when a save confirms a correction whose category was not touched", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
+    const store = loadedStore();
+    store.expenses = [{ id: 42, rule_id: null, receipt_id: 1, confidence_level: 1, category_id: 1 }];
+
+    await store.updateExpense(42, { category_id: 1, category_selected: false }, { comment: "x" });
+
+    expect(reviewApi.getReviewFeed).toHaveBeenCalledTimes(1);
+    expect(reviewApi.getExpensesFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads no list when a comment of a classified receipt item is edited", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
+    const store = loadedStore();
+
+    await store.updateExpense(42, { category_id: 1, category_selected: false }, { comment: "x" });
+
+    expect(reviewApi.getReviewFeed).not.toHaveBeenCalled();
+    expect(reviewApi.getExpensesFeed).not.toHaveBeenCalled();
+  });
+
+  it("drops the answer of the first reload when a second edit follows", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
+    const store = loadedStore();
+    const answers = [];
+    reviewApi.getExpensesFeed.mockImplementation(() => new Promise((r) => answers.push(r)));
+
+    await store.updateExpense(42, { category_id: 2 });
+    await store.updateExpense(43, { category_id: 2 });
+    answers[1]({ items: SERVER_ROWS, has_more: false });
+    await flushPromises();
+    answers[0]({ items: [SERVER_ROWS[0], store.expenses[1], { id: 9 }], has_more: true });
+    await flushPromises();
+
+    expect(store.expenses).toEqual(SERVER_ROWS);
+    expect(store.expensesHasMore).toBe(false);
+  });
+
+  it.each(["getReviewFeed", "getExpensesFeed"])(
+    "keeps the edit saved and the lists stale when %s fails",
+    async (failing) => {
+      vi.spyOn(reviewApi, "approveRule").mockResolvedValue({ updated_expenses_count: 2 });
+      const store = loadedStore();
+      const shown = vi.spyOn(useToastStore(), "show");
+      reviewApi.getReviewFeed.mockResolvedValue(feed([]));
+      reviewApi.getExpensesFeed.mockResolvedValue({ items: SERVER_ROWS, has_more: false });
+      reviewApi[failing].mockRejectedValueOnce(new Error("offline"));
+
+      expect(await store.correct(store.items[0], 2)).toBe(true);
+      await flushPromises();
+
+      expect(shown.mock.calls.map(([, tone]) => tone)).toEqual(["success", "info"]);
+      expect(shown.mock.calls[1][0]).toContain("saved");
+      expect(store.dirtyFlag).toBe(true);
+      expect(localStorage.getItem("dinary:review:dirty")).toBe("1");
+
+      await Promise.all([store.loadIfNeeded(), store.loadExpensesIfNeeded()]);
+      expect(store.expenses).toEqual(SERVER_ROWS);
+      expect(store.dirtyFlag).toBe(false);
+    },
+  );
+
+  it("keeps the rows after a failed reload and replaces them from page one on the next load", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
+    const store = loadedStore();
+    reviewApi.getExpensesFeed.mockRejectedValueOnce(new Error("offline"));
+
+    await store.updateExpense(42, { category_id: 2 });
+    await flushPromises();
+    expect(store.expenses.map((e) => e.id)).toEqual([42, 43]);
+    expect(store.expensesLoading).toBe(false);
+
+    reviewApi.getExpensesFeed.mockResolvedValueOnce({ items: [SERVER_ROWS[1]], has_more: false });
+    await store.loadExpensesNextPage();
+    expect(reviewApi.getExpensesFeed).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 });
+    expect(store.expenses).toEqual([SERVER_ROWS[1]]);
+  });
+
+  it("loads again after a restart that interrupted a reload", async () => {
+    vi.spyOn(reviewApi, "approveRule").mockResolvedValue({ updated_expenses_count: 1 });
+    localStorage.setItem("dinary:review:fetchedAt", String(Date.now()));
+    const store = loadedStore();
+    store.items = [...store.items, { id: 8, is_doubtful: true }];
+    await store.correct(store.items[0], 2);
+
+    setActivePinia(createPinia());
+    reviewApi.getReviewFeed.mockResolvedValue(feed([{ id: 9 }]));
+    reviewApi.getExpensesFeed.mockResolvedValue({ items: SERVER_ROWS, has_more: false });
+    const restarted = useReviewStore();
+    expect(restarted.items.map((i) => i.id)).toEqual([8]);
+    await Promise.all([restarted.loadIfNeeded(), restarted.loadExpensesIfNeeded()]);
+
+    expect(restarted.items.map((i) => i.id)).toEqual([9]);
+    expect(restarted.expenses).toEqual(SERVER_ROWS);
+  });
+});
+
+describe("review store: answers that arrive after a reset", () => {
+  const feed = (id, more) => ({ items: [{ id }], doubtful_count: id, has_more: more });
+
+  function deferredFeed() {
+    const calls = [];
+    reviewApi.getReviewFeed.mockImplementation(
+      () => new Promise((resolve, reject) => calls.push({ resolve, reject })),
+    );
+    return calls;
+  }
+
+  it.each([["old first", [0, 1]], ["new first", [1, 0]]])(
+    "keeps only the new review rows with the %s",
+    async (_name, order) => {
+      const calls = deferredFeed();
+      const store = useReviewStore();
+      const old = store.loadNextPage();
+      store.reset();
+      const fresh = store.loadNextPage();
+      for (const i of order) {
+        calls[i].resolve(i === 0 ? feed(50, true) : feed(1, false));
+        await flushPromises();
+      }
+      await Promise.all([old, fresh]);
+
+      expect(store.items).toEqual([{ id: 1 }]);
+      expect(store.doubtfulCount).toBe(1);
+      expect(store.page).toBe(1);
+      expect(store.hasMore).toBe(false);
+    },
+  );
+
+  it("ignores an old failure while the new page is still loading", async () => {
+    const calls = deferredFeed();
+    const shown = vi.spyOn(useToastStore(), "show");
     const store = useReviewStore();
-    store.expenses = [
-      { id: 3, datetime: "2026-05-10 10:00:00+02:00" },
-      { id: 2, datetime: "2026-05-08 10:00:00+02:00" },
-    ];
-    store.expensesHasMore = true;
-    const fetchSpy = vi.spyOn(reviewApi, "getExpensesFeed").mockResolvedValue({ items: [], has_more: false });
+    const old = store.loadNextPage();
+    store.reset();
+    const fresh = store.loadNextPage();
+    calls[0].reject(new Error("late"));
+    await old;
 
-    store.patchExpense(3, { datetime: "2026-04-01 10:00:00+02:00" });
+    expect(shown).not.toHaveBeenCalled();
+    expect(store.loading).toBe(true);
+    await store.loadNextPage();
+    expect(calls).toHaveLength(2);
 
-    expect(store.expenses).toEqual([]);
-    expect(fetchSpy).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+    calls[1].resolve(feed(1, false));
+    await fresh;
+    expect(store.items).toEqual([{ id: 1 }]);
+  });
+});
+
+describe("review store: removing a row from a partly loaded list", () => {
+  function pagedServer(api, rows) {
+    reviewApi[api].mockImplementation(async ({ page, pageSize }) => ({
+      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      doubtful_count: rows.length,
+      has_more: page * pageSize < rows.length,
+    }));
+  }
+
+  const numbered = () => Array.from({ length: 21 }, (_, i) => ({ id: i + 1 }));
+
+  it("shows every remaining rule after one of 21 is approved", async () => {
+    const rows = numbered();
+    pagedServer("getReviewFeed", rows);
+    vi.spyOn(reviewApi, "approveRule").mockImplementation(async (id) => {
+      rows.splice(rows.findIndex((r) => r.id === id), 1);
+      return { updated_expenses_count: 1 };
+    });
+    seedCatalog();
+    const store = useReviewStore();
+    await store.loadNextPage();
+
+    await store.correct(store.items[0], 2);
+    await flushPromises();
+    await store.loadNextPage();
+
+    expect(store.items.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+    expect(store.hasMore).toBe(false);
+  });
+
+  it("shows every remaining expense after one of 21 is deleted", async () => {
+    const rows = numbered();
+    pagedServer("getExpensesFeed", rows);
+    vi.spyOn(expensesApi, "deleteExpense").mockImplementation(async () => { rows.shift(); });
+    const store = useReviewStore();
+    await store.loadExpensesNextPage();
+
+    await store.deleteExpense(1);
+    await flushPromises();
+    await store.loadExpensesNextPage();
+
+    expect(store.expenses.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+  });
+
+  it("reloads when the next page was read after the delete but arrived before its answer", async () => {
+    const rows = numbered();
+    pagedServer("getExpensesFeed", rows);
+    let finishDelete;
+    vi.spyOn(expensesApi, "deleteExpense").mockImplementation(() => {
+      rows.shift();
+      return new Promise((r) => { finishDelete = r; });
+    });
+    const store = useReviewStore();
+    await store.loadExpensesNextPage();
+
+    const deletion = store.deleteExpense(1);
+    await store.loadExpensesNextPage();
+    finishDelete();
+    await deletion;
+    await flushPromises();
+
+    expect(store.expenses.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+  });
+
+  it("drops a page that was loading when the row was removed", async () => {
+    const rows = numbered();
+    pagedServer("getExpensesFeed", rows);
+    vi.spyOn(expensesApi, "deleteExpense").mockImplementation(async () => { rows.shift(); });
+    const store = useReviewStore();
+    await store.loadExpensesNextPage();
+    let answerOld;
+    reviewApi.getExpensesFeed.mockReturnValueOnce(new Promise((r) => { answerOld = r; }));
+    const old = store.loadExpensesNextPage();
+
+    await store.deleteExpense(1);
+    await flushPromises();
+    answerOld({ items: [], has_more: false });
+    await old;
+
+    expect(store.expenses).toHaveLength(20);
+    expect(store.expensesPage).toBe(1);
+  });
+
+  it("loads nothing after a deletion from a fully loaded list", async () => {
+    vi.spyOn(expensesApi, "deleteExpense").mockResolvedValue(null);
+    const store = useReviewStore();
+    store.expenses = [{ id: 1 }, { id: 2 }];
+    store.expensesPage = 1;
+    store.expensesHasMore = false;
+    await store.deleteExpense(1);
+    expect(store.expenses).toEqual([{ id: 2 }]);
+    expect(reviewApi.getExpensesFeed).not.toHaveBeenCalled();
   });
 });
 
@@ -860,6 +1042,7 @@ describe("review store: confirmAll()", () => {
     store.expensesPage = 1;
 
     await store.confirmAll([1]);
+    await flushPromises();
 
     expect(reviewApi.getExpensesFeed).toHaveBeenCalled();
     expect(store.expenses[0].confidence_level).toBe(4);
@@ -947,6 +1130,7 @@ describe("review store: deleteReceipt()", () => {
     const store = useReviewStore();
 
     await store.deleteReceipt(5);
+    await flushPromises();
 
     expect(feedSpy).toHaveBeenCalledTimes(1);
     expect(store.items.map((i) => i.id)).toEqual([99]);
@@ -967,6 +1151,7 @@ describe("review store: deleteReceipt()", () => {
     const store = useReviewStore();
 
     await store.deleteReceipt(5);
+    await flushPromises();
 
     expect(expSpy).toHaveBeenCalledTimes(1);
     expect(store.expenses.map((e) => e.id)).toEqual([10]);
@@ -1071,17 +1256,6 @@ describe("review store: expenses localStorage cache", () => {
     const store = useReviewStore();
     store.reset();
     expect(localStorage.getItem("dinary:review:expenses:v1")).toBeNull();
-  });
-
-  it("patchExpense persists updated expenses to localStorage", () => {
-    localStorage.setItem("dinary:review:expenses:v1", JSON.stringify({
-      items: [{ id: 10, category_name: "old" }], page: 1, hasMore: false,
-    }));
-    setActivePinia(createPinia());
-    const store = useReviewStore();
-    store.patchExpense(10, { category_name: "new" });
-    const cached = JSON.parse(localStorage.getItem("dinary:review:expenses:v1"));
-    expect(cached.items[0].category_name).toBe("new");
   });
 
   it("deleteExpense persists removal to localStorage", async () => {

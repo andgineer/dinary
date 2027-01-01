@@ -1,12 +1,4 @@
-/**
- * Interaction tests for ExpenseEditSheet.save().
- *
- * Unit tests for individual store functions (updateExpense, patchExpense) cannot
- * catch bugs where save() forgets to call patchExpense at all. These tests
- * exercise the full save path: mount the sheet with a real Pinia store, trigger
- * save, and assert that reviewStore.expenses reflects the change — no server
- * round-trip needed to see the update.
- */
+// The sheet runs against the real store here, so a save that forgets the list patch fails.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -15,6 +7,7 @@ import { useReviewStore } from "../src/stores/review.js";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import * as expenseCorrections from "../src/api/expenseCorrections.js";
 import * as expensesApi from "../src/api/expenses.js";
+import * as reviewApi from "../src/api/review.js";
 import * as receiptsApi from "../src/api/receipts.js";
 
 beforeEach(async () => {
@@ -51,6 +44,8 @@ function mountSheet(expense, pinia) {
 
 beforeEach(() => {
   setActivePinia(createPinia());
+  vi.spyOn(reviewApi, "getReviewFeed").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(reviewApi, "getExpensesFeed").mockReturnValue(new Promise(() => {}));
 });
 
 afterEach(() => {
@@ -88,33 +83,24 @@ describe("ExpenseEditSheet — save() patches local expense list", () => {
     wrapper.unmount();
   });
 
-  it("updates the category in reviewStore.expenses immediately after save", async () => {
-    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue({
-      id: 42,
-      category_id: 2,
-      category_name: "cafe",
-      tag_ids: [],
-      event_id: null,
-      event_name: null,
-    });
-
+  it("shows the chosen category before the reloaded list arrives", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue(null);
     const pinia = createPinia();
     setActivePinia(pinia);
     seedCatalog();
-
     const reviewStore = useReviewStore();
     reviewStore.expenses = [
       { id: 42, category_id: 1, category_name: "еда", tags: [], event_id: null, receipt_id: null, amount_original: 100, currency_original: "RSD" },
     ];
+    const wrapper = mountSheet(reviewStore.expenses[0], pinia);
 
-    const expense = reviewStore.expenses[0];
-    const wrapper = mountSheet(expense, pinia);
-
-    reviewStore.patchExpense(42, { category_id: 2, category_name: "cafe" });
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 2);
+    await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
 
-    expect(reviewStore.expenses[0].category_id).toBe(2);
-    expect(reviewStore.expenses[0].category_name).toBe("cafe");
+    expect(wrapper.emitted("close")).toHaveLength(1);
+    expect(reviewStore.expenses[0]).toMatchObject({ category_id: 2, category_name: "cafe" });
+    expect(reviewApi.getExpensesFeed).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
 

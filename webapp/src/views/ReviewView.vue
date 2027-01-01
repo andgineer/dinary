@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useReviewStore } from "../stores/review.js";
 import { useOnline } from "../composables/useOnline.js";
 import { useToastStore } from "../stores/toast.js";
@@ -179,6 +179,17 @@ function setupObservers() {
     expensesObserver.observe(expensesSentinel.value);
   }
 }
+
+// An observer reports only changes, so a sentinel that stays on screen while its list
+// shrinks or ends short would never ask for the next page.
+function rearm(observer, sentinel) {
+  if (!observer) return;
+  observer.disconnect();
+  observer.observe(sentinel);
+}
+
+watch(() => reviewStore.items, () => rearm(rulesObserver, rulesSentinel.value));
+watch(() => reviewStore.expenses, () => rearm(expensesObserver, expensesSentinel.value));
 
 onMounted(async () => {
   if (isOnline.value) {
