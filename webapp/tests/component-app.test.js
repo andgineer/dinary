@@ -7,7 +7,8 @@ vi.mock("../src/composables/reconnect.js", () => ({ RECONNECT_DELAY_MS: 0 }));
 import * as catalogApi from "../src/api/catalog.js";
 import * as flushReceiptQueueModule from "../src/composables/flushReceiptQueue.js";
 import { _resetForTest as resetFlushReceiptQueue } from "../src/composables/flushReceiptQueue.js";
-import { _resetForTest } from "../src/stores/queue.js";
+import { _resetForTest as resetFlushQueue } from "../src/composables/flushQueue.js";
+import { _resetForTest, useQueueStore } from "../src/stores/queue.js";
 import {
   _resetForTest as resetReceiptQueueHandle,
   useReceiptQueueStore,
@@ -321,6 +322,43 @@ describe("App flush triggers — receipt queue", () => {
       } else {
         Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
       }
+    }
+  });
+
+  it.each([
+    ["at once after one failed read", 1],
+    ["on the retry timer after two failed reads", 2],
+  ])("startup: queued entries are sent %s of the queues", async (_name, failures) => {
+    resetFlushQueue();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const pinia = createPinia();
+    const queue = useQueueStore(pinia);
+    const receiptQueue = useReceiptQueueStore(pinia);
+    await queue.enqueue({ amount: 1, category_id: 10, date: "2026-05-04" });
+    await receiptQueue.enqueue("https://suf.purs.gov.rs/v/?vl=FAILEDREAD");
+    for (const store of [queue, receiptQueue]) {
+      store.items = [];
+      const refresh = vi.spyOn(store, "refresh");
+      for (let i = 0; i < failures; i++) refresh.mockRejectedValueOnce(new Error("storage failed"));
+    }
+
+    // LastSavedCard reads the queue too and would use up one of the failures.
+    const wrapper = mount(App, { global: { plugins: [pinia], stubs: { LastSavedCard: true } } });
+    try {
+      await drainAsync();
+      if (failures > 1) {
+        expect(await queue.count()).toBe(1);
+        expect(await receiptQueue.count()).toBe(1);
+        vi.advanceTimersByTime(30_000);
+      }
+      await vi.waitFor(async () => {
+        expect(await queue.count()).toBe(0);
+        expect(await receiptQueue.count()).toBe(0);
+      });
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
     }
   });
 

@@ -33,6 +33,10 @@ on whether the failure concerns the entry or the whole connection:
   queue on the device ends the sweep. Everything left waits for the next one, which
   starts clean.
 
+Expense and receipt sweeps run at app start and every 30 seconds while the device is
+online. Each reads its queue from the device again, so a queue that could not be read
+at start is still sent without a reload.
+
 To keep such entries rare, the form offers and accepts only categories that are
 visible in the device's current catalog. A category hidden after it was selected must
 be replaced before the expense can be saved.

@@ -87,11 +87,11 @@ watch(isOnline, (online) => {
 
 async function init() {
   void catalogStore.initActiveTemplate();
-  await queue.refresh();
-  await receiptQueue.refresh();
+  // A failed read must not hold up the other queue; every sweep reads its queue again.
+  await Promise.allSettled([queue.refresh(), receiptQueue.refresh()]);
   if (isOnline.value) {
-    if (queue.items.length > 0) void flushQueue();
-    if (receiptQueue.items.length > 0) void flushReceiptQueue();
+    void flushQueue();
+    void flushReceiptQueue();
     if (reviewStore.dirtyFlag) void reviewStore.loadIfNeeded();
   }
 }
@@ -107,8 +107,8 @@ let _retryTimerId = null;
 function startRetryTimer() {
   _retryTimerId = setInterval(() => {
     if (isOnline.value) {
-      if (queue.items.length > 0) void flushQueue();
-      if (receiptQueue.items.length > 0) void flushReceiptQueue();
+      void flushQueue();
+      void flushReceiptQueue();
     }
   }, 30_000);
 }
