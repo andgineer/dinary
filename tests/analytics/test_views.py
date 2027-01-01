@@ -1,6 +1,7 @@
 """Tests for analytics view-data loading (dinary_analytics.views)."""
 
 import sqlite3
+from contextlib import closing
 
 import allure
 import pytest
@@ -135,6 +136,21 @@ def test_load_view_frame_runs_for_every_period(ledger_db):
     for date_from in ("2020-01-01", "2025-01-01", "2024-01-01"):
         # must not raise a DuckDB/MarimoSQLError
         load_view_frame(cfg, date_from, replica_path=ledger_db)
+
+
+@allure.epic("Analytics")
+@allure.feature("Views")
+def test_load_view_frame_takes_the_month_of_the_recorded_local_day(ledger_db):
+    """Belgrade time: the first expense is still 31 August in UTC."""
+    with closing(sqlite3.connect(ledger_db)) as con, con:
+        con.execute("DELETE FROM expenses")
+        con.executemany(
+            "INSERT INTO expenses VALUES (?, ?, ?, 0, 'RSD', 1, NULL, NULL, NULL, NULL)",
+            [(1, "2025-09-01 00:10:00+02:00", 5.0), (2, "2025-08-31 23:50:00+02:00", 7.0)],
+        )
+    config = {"baskets": [], "default_basket": "Other"}
+    frame = load_view_frame(config, "2025-09-01", replica_path=ledger_db)
+    assert frame.select("year_month", "total_amount").rows() == [("2025-09", 5.0)]
 
 
 @allure.epic("Analytics")

@@ -109,12 +109,12 @@ def _build_filter(
     ``strftime`` output) so the query planner avoids a per-row string coercion."""
     if month is not None:
         return (
-            "WHERE CAST(strftime('%Y', e.datetime) AS INTEGER) = ?"
-            " AND CAST(strftime('%m', e.datetime) AS INTEGER) = ?",
+            "WHERE CAST(strftime('%Y', local_day(e.datetime)) AS INTEGER) = ?"
+            " AND CAST(strftime('%m', local_day(e.datetime)) AS INTEGER) = ?",
             [month[0], month[1]],
         )
     if year is not None:
-        return "WHERE CAST(strftime('%Y', e.datetime) AS INTEGER) = ?", [year]
+        return "WHERE CAST(strftime('%Y', local_day(e.datetime)) AS INTEGER) = ?", [year]
     return "", []
 
 

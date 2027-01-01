@@ -4,8 +4,8 @@ import itertools
 import json
 from datetime import datetime, timedelta
 
-from dinary.background.recurrence.task import local_today
 from dinary.db import storage
+from dinary.local_day import local_today
 
 CATEGORIES = {"groceries": 1, "internet": 2, "fruit": 3}
 _numbers = itertools.count(1)

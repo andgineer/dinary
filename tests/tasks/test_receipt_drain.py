@@ -1854,8 +1854,23 @@ class TestPerItemExpenses:
 
         assert tag_count == 0
 
-    def test_auto_event_attached_when_event_covers_receipt_date(self, drain_db):  # noqa: ARG002
-        """When an auto-attach event covers the receipt date, expenses get event_id set."""
+    @pytest.mark.parametrize(
+        ("purchased_utc", "attached"),
+        [
+            ("2026-06-01T12:00:00Z", 1),
+            # 00:30 in Belgrade on the first day of the event and after its last one.
+            ("2025-12-31T23:30:00Z", 1),
+            ("2026-12-31T23:30:00Z", None),
+        ],
+    )
+    def test_auto_event_follows_the_local_day_of_the_receipt(
+        self,
+        drain_db,
+        monkeypatch,
+        purchased_utc,
+        attached,  # noqa: ARG002
+    ):
+        monkeypatch.setattr(settings, "user_timezone", "Europe/Belgrade")
         parsed = ParsedReceipt(
             store_name="",
             store_pib="",
@@ -1869,6 +1884,7 @@ class TestPerItemExpenses:
             items_total=100.0,
             total_ok=True,
             used_journal_fallback=False,
+            purchase_datetime=purchased_utc,
         )
         conn = storage.get_connection()
         try:
@@ -1878,8 +1894,7 @@ class TestPerItemExpenses:
                 " VALUES (1, 'Test', '2026-01-01', '2026-12-31', 1, 1, '[]')"
             )
             conn.execute(
-                "INSERT INTO receipts (client_receipt_id, url, created_at)"
-                " VALUES ('evt-r1', 'https://x', '2026-06-01 12:00:00')"
+                "INSERT INTO receipts (client_receipt_id, url) VALUES ('evt-r1', 'https://x')"
             )
             receipt_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
             conn.execute(
@@ -1912,7 +1927,7 @@ class TestPerItemExpenses:
             conn.close()
 
         assert exp is not None
-        assert exp[0] == 1, f"expected event_id=1, got {exp[0]}"
+        assert exp[0] == attached
 
     def test_no_auto_event_when_no_covering_event(self, drain_db):  # noqa: ARG002
         """When no auto-attach event covers the receipt date, expenses get event_id = NULL."""

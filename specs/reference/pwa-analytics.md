@@ -11,7 +11,8 @@ A single page, no tabs. Three sections:
 
 1. **Period cards** — YTD savings as a hero card (with savings rate subtitle) + three
    equal cards: current month total, last completed month total, year-to-date spent.
-   Savings rate = YTD savings / YTD income.
+   Savings rate = YTD savings / YTD income. All periods on the page follow the local
+   calendar; see [timestamps.md](timestamps.md).
 
 2. **Events** — all events from the last 12 months (open and closed), sorted by
    date_from descending, each showing its total cost in accounting currency. Open
@@ -27,7 +28,7 @@ A single page, no tabs. Three sections:
    - **By recent days** — the spend of the event's most recent days that have any
      spend, capped at seven and labelled as such, so for a longer event it does
      not add up to the event total. A day is the local calendar date the expense
-     was recorded with, not the UTC date.
+     was recorded with.
 
    An event with no expenses shows a single "no expenses yet" line. Opened
    offline with nothing loaded, or after a failed request, the breakdown says so

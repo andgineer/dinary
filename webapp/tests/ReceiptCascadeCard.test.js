@@ -68,6 +68,17 @@ describe("ReceiptCascadeCard — cascade data", () => {
     expect(wrapper.find(".cascade-merchant").text()).toBe("Maxi");
   });
 
+  it("shows the recorded day whatever the time zone of the device", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    try {
+      const cascade = { ...CASCADE, captured_at: "2026-05-10 00:30:00+02:00" };
+      const wrapper = mountCard({ loading: false, cascade });
+      expect(wrapper.find(".cascade-date").text()).toBe("10 May");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("renders one row per expense", () => {
     const wrapper = mountCard({ loading: false, cascade: CASCADE });
     expect(wrapper.findAll(".cascade-row")).toHaveLength(2);

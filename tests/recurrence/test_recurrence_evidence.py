@@ -49,9 +49,20 @@ def test_only_positive_single_purchases_are_evidence():
     assert load(load_purchase, double) is None
 
 
-def test_purchase_day_is_local():
-    spend(DAY, datetime="2026-06-01 23:30:00+00:00")
-    assert load().evidence[0].day == date(2026, 6, 2)
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "2026-06-01 00:30:00+02:00",
+        "2026-06-01 12:00:00",
+        # Recorded while New York was the configured timezone; 2 June in Belgrade.
+        "2026-06-01 23:30:00-04:00",
+    ],
+)
+def test_purchase_day_is_the_recorded_one(stored):
+    expense = spend(DAY, datetime=stored)
+    assert load().evidence[0].day == DAY
+    assert [e.expense_id for e in load(load_purchases_since, DAY).evidence] == [expense]
+    assert load(load_purchases_since, date(2026, 6, 2)).evidence == []
 
 
 def test_comments_and_receipt_items_are_named():

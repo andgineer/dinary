@@ -4,11 +4,11 @@ import sqlite3
 
 from dinary.api.controllers.recurring_shared import hidden_json, load_categories, rule_json
 from dinary.background.recurrence.signal import refresh_signal
-from dinary.background.recurrence.task import local_today
 from dinary.db.receipts import classification_job_counts
 from dinary.db.recurrence_hidden import list_hidden
 from dinary.db.recurrence_results import load_result
 from dinary.db.recurrence_rules import list_rules
+from dinary.local_day import local_today
 
 _SECTIONS = ("payments", "worth_checking", "next_shopping", "also_consider", "discover_more")
 

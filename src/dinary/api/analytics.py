@@ -15,6 +15,7 @@ from starlette.background import BackgroundTask
 from dinary.config import settings
 from dinary.db.receipts import classification_job_counts
 from dinary.db.storage import get_connection, get_db
+from dinary.local_day import local_today
 
 router = APIRouter()
 
@@ -85,9 +86,20 @@ def _event_days(cur: sqlite3.Cursor, event_id: int, currency: str) -> list[dict]
         {"date": r[0], "date_label": _fmt_day(r[0]), "total": _fmt(r[1]), "currency": currency}
         for r in cur.execute(
             _sql("analytics_event_days.sql"),
-            (event_id, _EVENT_DAYS_LIMIT),
+            {"event_id": event_id, "days": _EVENT_DAYS_LIMIT},
         ).fetchall()
     ]
+
+
+@dataclass(frozen=True)
+class _Basket:
+    kind: str
+    id: int
+    today: str
+
+    @property
+    def params(self) -> dict[str, str | int]:
+        return {"kind": self.kind, "basket_id": self.id, "today": self.today}
 
 
 @dataclass(frozen=True)
@@ -104,14 +116,8 @@ class _Driver:
         return self.recent - self.prior
 
 
-def _fetch_drivers(
-    cur: sqlite3.Cursor,
-    sql_name: str,
-    kind: str,
-    basket_id: int,
-) -> list[_Driver]:
-    params = {"kind": kind, "basket_id": basket_id}
-    return [_Driver(*r) for r in cur.execute(_sql(sql_name), params).fetchall()]
+def _fetch_drivers(cur: sqlite3.Cursor, sql_name: str, basket: _Basket) -> list[_Driver]:
+    return [_Driver(*r) for r in cur.execute(_sql(sql_name), basket.params).fetchall()]
 
 
 def _fold_drivers(rows: list[_Driver], keep: int = _TREND_BLOCK_KEEP) -> list[_Driver]:
@@ -183,11 +189,11 @@ def _same_sign(rows: list[_Driver], basket_delta: float) -> list[_Driver]:
     return [r for r in rows if r.delta * basket_delta > 0]
 
 
-def _is_single_category_group(cur: sqlite3.Cursor, kind: str, basket_id: int) -> bool:
-    if kind != "group":
+def _is_single_category_group(cur: sqlite3.Cursor, basket: _Basket) -> bool:
+    if basket.kind != "group":
         return False
-    params = {"basket_id": basket_id}
-    return cur.execute(_sql("analytics_trend_group_size.sql"), params).fetchone()[0] == 1
+    size = cur.execute(_sql("analytics_trend_group_size.sql"), basket.params).fetchone()[0]
+    return size == 1
 
 
 def _trend_reason(
@@ -215,17 +221,13 @@ def _trend_reason(
 
 def _trend_blocks(
     cur: sqlite3.Cursor,
-    kind: str,
-    basket_id: int,
+    basket: _Basket,
     receipts_in_both_windows: bool,
 ) -> list[dict]:
     blocks = [
-        _trend_block(
-            "category",
-            _fetch_drivers(cur, "analytics_trend_categories.sql", kind, basket_id),
-        ),
+        _trend_block("category", _fetch_drivers(cur, "analytics_trend_categories.sql", basket)),
     ]
-    events = _fetch_drivers(cur, "analytics_trend_events.sql", kind, basket_id)
+    events = _fetch_drivers(cur, "analytics_trend_events.sql", basket)
     if any(r.key is not None for r in events):
         blocks.append(_trend_block("event", events, fold=_fold_event_drivers))
     if receipts_in_both_windows:
@@ -233,7 +235,7 @@ def _trend_blocks(
             ("chain", "analytics_trend_chains.sql"),
             ("item", "analytics_trend_items.sql"),
         ):
-            rows = _fetch_drivers(cur, sql_name, kind, basket_id)
+            rows = _fetch_drivers(cur, sql_name, basket)
             blocks.append(_trend_block(dimension, rows, receipt_backed_only=True))
     return blocks
 
@@ -242,12 +244,15 @@ def _trend_blocks(
 def get_analytics_summary(con: sqlite3.Connection = Depends(get_db)) -> dict:  # noqa: B008
     cur = con.cursor()
     currency = settings.accounting_currency
+    today = local_today().isoformat()
+    period = {"today": today}
     # Read before the aggregates: a job committing mid-handler must not yield stale totals
     # alongside an empty queue, which would let the client treat them as fresh.
     receipts_queue = classification_job_counts(con)
 
-    this_month, last_month, ytd_expenses = cur.execute(_sql("analytics_summary.sql")).fetchone()
-    ytd_income = cur.execute(_sql("analytics_ytd_income.sql")).fetchone()[0]
+    totals = cur.execute(_sql("analytics_summary.sql"), period).fetchone()
+    this_month, last_month, ytd_expenses = totals
+    ytd_income = cur.execute(_sql("analytics_ytd_income.sql"), period).fetchone()[0]
 
     ytd_savings = ytd_income - ytd_expenses
     savings_rate = round(ytd_savings * 100 / ytd_income) if ytd_income > 0 else 0
@@ -261,25 +266,26 @@ def get_analytics_summary(con: sqlite3.Connection = Depends(get_db)) -> dict:  #
             "currency": currency,
             "open": bool(r[5]),
         }
-        for r in cur.execute(_sql("analytics_events.sql")).fetchall()
+        for r in cur.execute(_sql("analytics_events.sql"), period).fetchall()
     ]
 
-    trend_rows = cur.execute(_sql("analytics_auto_trends.sql")).fetchall()
+    trend_rows = cur.execute(_sql("analytics_auto_trends.sql"), period).fetchall()
     trends = [
         {
-            "kind": r[0],
-            "id": r[1],
+            "kind": basket.kind,
+            "id": basket.id,
             "basket_name": r[2],
             "direction": r[6],
             "pct": _fmt_pct(r[5]),
             "reason": _trend_reason(
-                _is_single_category_group(cur, r[0], r[1]),
+                _is_single_category_group(cur, basket),
                 r[3] - r[4],
-                _fetch_drivers(cur, "analytics_trend_categories.sql", r[0], r[1]),
-                _fetch_drivers(cur, "analytics_trend_events.sql", r[0], r[1]),
+                _fetch_drivers(cur, "analytics_trend_categories.sql", basket),
+                _fetch_drivers(cur, "analytics_trend_events.sql", basket),
             ),
         }
         for r in trend_rows
+        for basket in [_Basket(r[0], r[1], today)]
     ] or None
 
     return {
@@ -301,7 +307,10 @@ def get_analytics_summary(con: sqlite3.Connection = Depends(get_db)) -> dict:  #
 def get_analytics_event(event_id: int, con: sqlite3.Connection = Depends(get_db)) -> dict:  # noqa: B008
     cur = con.cursor()
     currency = settings.accounting_currency
-    row = cur.execute(_sql("analytics_event.sql"), (event_id,)).fetchone()
+    row = cur.execute(
+        _sql("analytics_event.sql"),
+        {"event_id": event_id, "today": local_today().isoformat()},
+    ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Event not found")
     total = row[4]
@@ -324,8 +333,8 @@ def get_analytics_trend(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> dict:
     cur = con.cursor()
-    params = {"kind": kind, "basket_id": basket_id}
-    row = cur.execute(_sql("analytics_trend_header.sql"), params).fetchone()
+    basket = _Basket(kind, basket_id, local_today().isoformat())
+    row = cur.execute(_sql("analytics_trend_header.sql"), basket.params).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Basket not found")
     name, recent, prior, receipt_recent, receipt_prior, pct_change, direction = row
@@ -340,7 +349,7 @@ def get_analytics_trend(
         "recent": _fmt(recent),
         "prior": _fmt(prior),
         "delta": _fmt_signed(recent - prior),
-        "blocks": _trend_blocks(cur, kind, basket_id, receipts_in_both_windows),
+        "blocks": _trend_blocks(cur, basket, receipts_in_both_windows),
     }
 
 

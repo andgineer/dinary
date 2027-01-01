@@ -192,7 +192,7 @@ def load_ledger(con: sqlite3.Connection, timezone: ZoneInfo, last_day: date) -> 
                 purchase.evidence,
                 earliest,
                 max(earliest, latest),
-                earliest.astimezone(timezone).date() > purchased.date(),
+                earliest.astimezone(timezone).date() > purchase.evidence.day,
                 tuple(changes),
                 _moment(corrected) if corrected and not changes else None,
             ),

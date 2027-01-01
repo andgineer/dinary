@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import CategorySheet from "./CategorySheet.vue";
-import { formatAge } from "../composables/recurringFormat.js";
+import { formatAge, formatRecordedDay } from "../composables/recurringFormat.js";
 import { parseServerTime } from "../composables/serverTime.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
@@ -17,15 +17,6 @@ const emit = defineEmits(["resolved"]);
 const reviewStore = useReviewStore();
 const toast = useToastStore();
 const categorySheetOpen = ref(false);
-
-function formatDate(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  } catch {
-    return iso;
-  }
-}
 
 function formatDateTime(iso) {
   if (!iso) return "—";
@@ -117,7 +108,7 @@ async function onCategorySelect(categoryId) {
 
       <div class="cascade-header">
         <span class="cascade-merchant">{{ cascade.merchant || "Receipt" }}</span>
-        <span class="cascade-date">{{ formatDate(cascade.captured_at) }}</span>
+        <span class="cascade-date">{{ cascade.captured_at ? formatRecordedDay(cascade.captured_at) : "" }}</span>
       </div>
       <div v-for="item in cascade.expenses" :key="item.id" class="cascade-row">
         <span class="cascade-item-name">{{ item.item_name || "—" }}</span>

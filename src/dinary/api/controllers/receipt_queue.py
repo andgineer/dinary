@@ -19,6 +19,7 @@ from dinary.db.event_tags import resolve_effective_tag_ids
 from dinary.db.expenses import enqueue_for_logging, validate_expense_refs
 from dinary.db.receipts import complete_job
 from dinary.db.storage import transaction
+from dinary.local_day import receipt_local_time
 
 
 class ResolveReceiptRequest(BaseModel):
@@ -96,10 +97,8 @@ def _load_active_job_receipt(con: sqlite3.Connection, receipt_id: int) -> sqlite
 
 def _resolve_expense_datetime(row: sqlite3.Row, payload: QrPayload) -> datetime:
     if row["purchase_datetime"]:
-        purchase_dt_utc = datetime.fromisoformat(str(row["purchase_datetime"]))
-    else:
-        purchase_dt_utc = payload.purchase_datetime
-    return purchase_dt_utc.astimezone(ZoneInfo(settings.user_timezone))
+        return receipt_local_time(str(row["purchase_datetime"]))
+    return payload.purchase_datetime.astimezone(ZoneInfo(settings.user_timezone))
 
 
 def _insert_resolved_expense(

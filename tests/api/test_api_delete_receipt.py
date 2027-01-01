@@ -2,6 +2,7 @@
 
 import allure
 
+from dinary.config import settings
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401 (autouse fixture)
@@ -65,6 +66,25 @@ class TestGetReceipt:
         data = resp.json()
         assert data["id"] == rid
         assert data["merchant"] == "Maxi"
+
+    def test_get_receipt_carries_the_recorded_local_time(self, client, db, monkeypatch):  # noqa: ARG002
+        """Belgrade time: the purchase at 00:30 on 11 May is stored in UTC on the receipt."""
+        monkeypatch.setattr(settings, "user_timezone", "Europe/Belgrade")
+        rid, _ = _insert_receipt_with_expenses(0)
+        with storage.connection() as con:
+            con.execute("UPDATE receipts SET purchase_datetime = '2026-05-10T22:30:00Z'")
+        assert client.get(f"/api/receipts/{rid}").json()["captured_at"] == (
+            "2026-05-11T00:30:00+02:00"
+        )
+        with storage.connection() as con:
+            con.execute(
+                "INSERT INTO expenses (datetime, amount, amount_original, currency_original,"
+                " category_id, receipt_id) VALUES ('2026-05-10 18:30:00-04:00', 1, 1, 'RSD', 1, ?)",
+                [rid],
+            )
+        assert client.get(f"/api/receipts/{rid}").json()["captured_at"] == (
+            "2026-05-10 18:30:00-04:00"
+        )
 
     def test_get_receipt_without_job_has_null_job(self, client, db):  # noqa: ARG002
         rid, _ = _insert_receipt_with_expenses(0)

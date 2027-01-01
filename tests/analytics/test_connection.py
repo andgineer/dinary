@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import time
+from contextlib import closing
 
 import allure
 import duckdb
@@ -343,6 +345,35 @@ def test_restricted_connection_keeps_the_replica_column_types(tmp_path):
         restricted.close()
     assert [(c[0], c[1]) for c in actual] == [(c[0], c[1]) for c in expected]
     assert ("datetime", "TIMESTAMP") in [(c[0], c[1]) for c in actual]
+
+
+@allure.epic("Analytics")
+@allure.feature("Ledger Connection")
+@pytest.mark.parametrize("zone", ["UTC", "Europe/Belgrade", "America/New_York"])
+@pytest.mark.parametrize("connect", [open_ledger, open_ledger_restricted])
+def test_expense_keeps_its_recorded_day_in_every_zone_of_the_machine(
+    tmp_path, monkeypatch, connect, zone
+):
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    replica = tmp_path / "zones.db"
+    with closing(sqlite3.connect(replica)) as con:
+        con.executescript("""
+            CREATE TABLE expenses (id INTEGER PRIMARY KEY, datetime TIMESTAMP NOT NULL);
+            INSERT INTO expenses VALUES
+                (1, '2026-09-01 00:10:24+02:00'),
+                (2, '2026-12-31 23:50:00.209000-05:00'),
+                (3, '2012-12-01 00:00:00');
+        """)
+    try:
+        with closing(connect(replica_path=replica)) as ledger:
+            days = ledger.execute(
+                "SELECT strftime(datetime::TIMESTAMP, '%Y-%m-%d') FROM ledger.expenses ORDER BY id",
+            ).fetchall()
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert days == [("2026-09-01",), ("2026-12-31",), ("2012-12-01",)]
 
 
 @allure.epic("Analytics")

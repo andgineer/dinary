@@ -13,6 +13,7 @@ from pathlib import Path
 
 from dinary.config import settings
 from dinary.db import currencies, db_migrations
+from dinary.local_day import recorded_day
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,12 @@ def _unicode_lower(value: str | None) -> str | None:
     return value.lower() if value is not None else None
 
 
+def _prepare_rows(con: sqlite3.Connection) -> None:
+    con.row_factory = sqlite3.Row
+    con.create_function("LOWER", 1, _unicode_lower, deterministic=True)
+    con.create_function("local_day", 1, recorded_day, deterministic=True)
+
+
 sqlite3.register_adapter(Decimal, _adapt_decimal)
 sqlite3.register_adapter(date, _adapt_date)
 sqlite3.register_adapter(datetime, _adapt_datetime)
@@ -92,8 +99,7 @@ def connect(
             timeout=timeout,
         )
         con.execute("PRAGMA foreign_keys=ON")
-        con.row_factory = sqlite3.Row
-        con.create_function("LOWER", 1, _unicode_lower, deterministic=True)
+        _prepare_rows(con)
         return con
     con = sqlite3.connect(
         path,
@@ -106,8 +112,7 @@ def connect(
     con.execute("PRAGMA synchronous=NORMAL")
     con.execute("PRAGMA foreign_keys=ON")
     con.execute(f"PRAGMA busy_timeout={int(timeout * 1000)}")
-    con.row_factory = sqlite3.Row
-    con.create_function("LOWER", 1, _unicode_lower, deterministic=True)
+    _prepare_rows(con)
     return con
 
 

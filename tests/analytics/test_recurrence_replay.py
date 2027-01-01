@@ -53,10 +53,14 @@ def test_only_positive_purchases_are_evidence(writer):
     assert ledger.excluded == {"aggregate_imports": 1, "refunds": 1, "receipt_adjustments": 1}
 
 
-def test_purchase_day_is_local_and_names_are_normalized(writer):
-    writer.scan("2026-06-01T23:30:00+00:00", "MILK 1L")
-    (entry,) = writer.load().outcomes
+def test_purchase_day_is_the_recorded_one_and_names_are_normalized(writer):
+    writer.scan("2026-06-02T00:30:00+02:00", "MILK 1L")
+    # Recorded in New York's time; already 3 June in Belgrade, where the ledger is replayed.
+    writer.spend("2026-06-02T23:30:00-04:00")
+    ledger = writer.load()
+    entry, abroad = ledger.outcomes
     assert (entry.day, entry.name, entry.measure.unit) == (date(2026, 6, 2), "milk", "l")
+    assert abroad.day == date(2026, 6, 2)
 
 
 def test_entries_are_visible_only_after_they_were_recorded(writer):

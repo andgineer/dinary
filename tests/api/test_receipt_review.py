@@ -10,6 +10,7 @@ from dinary.db.receipts import JOURNAL_CORRECTION_COMMENT
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401
+from _local_clock import set_clock
 
 
 def _seed_review_data(conn):
@@ -981,6 +982,38 @@ class TestScopedCorrections:
 
         assert exp2[0] == 2, "recent expense must be batch-updated"
         assert exp3[0] == 1, "old expense outside 30-day window must not be updated"
+
+    @pytest.mark.parametrize(
+        ("scope", "first_included", "last_excluded"),
+        [
+            ("month", "2026-12-02 00:10:00+01:00", "2026-12-01 23:50:00+01:00"),
+            ("year", "2027-01-01 00:10:00+01:00", "2026-12-31 23:50:00+01:00"),
+        ],
+    )
+    def test_scope_starts_at_local_midnight_of_the_purchase_day(
+        self,
+        client,
+        db,
+        monkeypatch,
+        scope,
+        first_included,
+        last_excluded,  # noqa: ARG002
+    ):
+        set_clock(monkeypatch, "2027-01-01T00:30:00+01:00")
+        conn = storage.get_connection()
+        try:
+            self._seed(conn, "2027-01-01 00:20:00+01:00", expense_id=1)
+            self._seed_other_expense(conn, first_included, receipt_id=2, expense_id=2)
+            self._seed_other_expense(conn, last_excluded, receipt_id=3, expense_id=3)
+            conn.execute("UPDATE receipts SET created_at = '2026-12-31 23:25:00'")
+        finally:
+            conn.close()
+
+        resp = client.patch("/api/expenses/1/category", json={"category_id": 2, "scope": scope})
+        assert resp.json()["batch_updated_count"] == 1
+        with storage.connection() as conn:
+            changed = conn.execute("SELECT id FROM expenses WHERE category_id = 2 ORDER BY id")
+            assert [row["id"] for row in changed] == [1, 2]
 
     def test_scope_year_only_updates_this_year(self, client, db):  # noqa: ARG002
         now = datetime.now(UTC)

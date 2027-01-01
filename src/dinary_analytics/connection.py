@@ -13,7 +13,8 @@ from dinary_analytics.paths import LEDGER_CACHE_FILENAME, QUERIES_DIR, REPLICA_P
 LEDGER_TABLES: dict[str, str] = {
     "expenses": (
         "one row per expense; amount is in the accounting currency, "
-        "amount_original and currency_original are what the user entered"
+        "amount_original and currency_original are what the user entered; "
+        "datetime is the local time of the purchase"
     ),
     "categories": "expense classification leaf nodes",
     "category_groups": "top-level grouping of categories",
@@ -26,7 +27,8 @@ LEDGER_TABLES: dict[str, str] = {
     "shop_chains": 'a retail chain; group stores by it to answer "at Lidl" across branches',
     "receipts": (
         "a scanned fiscal receipt; total_amount is in the receipt's own currency (RSD), "
-        "not the accounting currency"
+        "not the accounting currency; purchase_datetime is in UTC, so take the day of a purchase "
+        "from expenses.datetime"
     ),
     "receipt_items": (
         "one line of a receipt; unit_price and total_price are in the receipt's currency; "

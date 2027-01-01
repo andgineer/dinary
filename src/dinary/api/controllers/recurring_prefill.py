@@ -12,11 +12,11 @@ from dinary.api.controllers.recurring_shared import (
     rule_json,
     source_purchase,
 )
-from dinary.background.recurrence.task import local_today
 from dinary.config import settings
 from dinary.db.recurrence_evidence import HISTORY_DAYS, load_purchases_since
 from dinary.db.recurrence_labels import load_hints
 from dinary.db.recurrence_rules import list_rules
+from dinary.local_day import local_today
 from dinary.recurrence.evidence import (
     DescriptionKey,
     Evidence,

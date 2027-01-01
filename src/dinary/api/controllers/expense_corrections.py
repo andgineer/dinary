@@ -2,7 +2,7 @@
 
 import logging
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import date, timedelta
 from enum import StrEnum
 
 from fastapi import HTTPException
@@ -13,6 +13,7 @@ from dinary.db.catalog import activate_category_in_transaction
 from dinary.db.classification_feedback import Decision, record_expense_decisions
 from dinary.db.classification_rules import confirm_rule_for_item
 from dinary.db.storage import transaction
+from dinary.local_day import local_today
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +40,14 @@ def _query_other_items(
     name_norm: str,
     chain_id: int | None,
     expense_id: int,
-    since: str | None,
+    since: date | None,
 ) -> list:
     return con.execute(
         """
         SELECT DISTINCT ri.expense_id
           FROM receipt_items ri
           JOIN receipts rec ON rec.id = ri.receipt_id
+          JOIN expenses e ON e.id = ri.expense_id
           LEFT JOIN stores s ON s.id = rec.store_id
          WHERE ri.name_normalized = ?
            AND (
@@ -53,19 +55,17 @@ def _query_other_items(
                OR (? IS NULL AND rec.store_id IS NULL)
            )
            AND ri.expense_id != ?
-           AND ri.expense_id IS NOT NULL
-           AND (? IS NULL OR rec.created_at >= ?)
+           AND (? IS NULL OR local_day(e.datetime) >= ?)
         """,
         [name_norm, chain_id, chain_id, chain_id, expense_id, since, since],
     ).fetchall()
 
 
-def _since_for_scope(scope: CorrectionScope) -> str | None:
-    now = datetime.now(UTC)
+def _since_for_scope(scope: CorrectionScope) -> date | None:
     if scope == CorrectionScope.month:
-        return (now - timedelta(days=30)).isoformat()
+        return local_today() - timedelta(days=30)
     if scope == CorrectionScope.year:
-        return datetime(now.year, 1, 1, tzinfo=UTC).isoformat()
+        return local_today().replace(month=1, day=1)
     return None
 
 

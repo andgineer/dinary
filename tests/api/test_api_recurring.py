@@ -19,8 +19,8 @@ from _recurrence_ledger import (
 
 from dinary.background.recurrence import task
 from dinary.background.recurrence.signal import refresh_signal
-from dinary.background.recurrence.task import local_today
 from dinary.config import settings
+from dinary.local_day import local_today
 from dinary.recurrence.rules import first_due
 
 LISTS = (

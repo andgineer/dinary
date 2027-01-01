@@ -1,13 +1,12 @@
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from pydantic import BaseModel
 
-from dinary.config import settings
 from dinary.db.receipts import JOURNAL_CORRECTION_COMMENT
+from dinary.local_day import local_today
 
 HALF_LIFE_DAYS = 90
 MAX_COMMENTS = 300
@@ -81,10 +80,10 @@ def comment_vocabulary_sync(
     con: sqlite3.Connection,
     today: date | None = None,
 ) -> CommentVocabulary:
-    as_of = today or datetime.now(ZoneInfo(settings.user_timezone)).date()
+    as_of = today or local_today()
     rows = con.execute(
         """
-        SELECT comment, category_id, substr(datetime, 1, 10)
+        SELECT comment, category_id, local_day(datetime)
           FROM expenses
          WHERE comment IS NOT NULL AND TRIM(comment) <> '' AND comment <> ?
          ORDER BY datetime, id

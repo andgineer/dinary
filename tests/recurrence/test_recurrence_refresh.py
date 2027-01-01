@@ -27,10 +27,11 @@ from dinary.background.recurrence.compute import (
     wanted_labels,
 )
 from dinary.background.recurrence.signal import refresh_signal, request_refresh
-from dinary.background.recurrence.task import local_today, recurrence_refresh_task
+from dinary.background.recurrence.task import recurrence_refresh_task
 from dinary.config import settings
 from dinary.db import storage
 from dinary.db.recurrence_rules import insert_rule, list_rules
+from dinary.local_day import local_today
 from dinary.recurrence.evidence import DescriptionKey
 from dinary.recurrence.matching import MatchRange
 from dinary.recurrence.rules import Rule, RuleKind, Schedule

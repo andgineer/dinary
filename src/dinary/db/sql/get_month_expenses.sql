@@ -10,5 +10,5 @@ SELECT e.id,
        e.sheet_category,
        e.sheet_group
 FROM expenses e
-WHERE CAST(strftime('%Y', e.datetime) AS INTEGER) = ?
-  AND CAST(strftime('%m', e.datetime) AS INTEGER) = ?
+WHERE CAST(strftime('%Y', local_day(e.datetime)) AS INTEGER) = ?
+  AND CAST(strftime('%m', local_day(e.datetime)) AS INTEGER) = ?

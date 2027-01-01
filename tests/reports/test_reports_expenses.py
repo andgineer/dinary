@@ -11,6 +11,7 @@ import pytest
 
 from tasks.reports import expenses as expenses_report
 from dinary.db import storage
+from dinary.db.expenses import get_month_expenses
 
 
 @pytest.fixture(autouse=True)
@@ -99,20 +100,33 @@ class TestBuildFilter:
         # ``CAST(... AS INTEGER)`` matches ``get_month_expenses.sql``
         # so the single param is a plain ``int`` rather than a
         # zero-padded string.
-        assert "CAST(strftime('%Y', e.datetime) AS INTEGER) = ?" in where
+        assert "CAST(strftime('%Y', local_day(e.datetime)) AS INTEGER) = ?" in where
         assert "%m" not in where
         assert params == [2026]
 
     def test_month_and_year(self):
         where, params = expenses_report._build_filter(year=None, month=(2026, 6))
-        assert "CAST(strftime('%Y', e.datetime) AS INTEGER) = ?" in where
-        assert "CAST(strftime('%m', e.datetime) AS INTEGER) = ?" in where
+        assert "CAST(strftime('%Y', local_day(e.datetime)) AS INTEGER) = ?" in where
+        assert "CAST(strftime('%m', local_day(e.datetime)) AS INTEGER) = ?" in where
         assert params == [2026, 6]
 
 
 @allure.epic("Reports")
 @allure.feature("Expenses")
 class TestAggregate:
+    def test_expense_after_local_midnight_stays_in_its_month_and_year(self, _seeded_con):
+        """Belgrade time: 00:30 on 1 January is still 31 December in UTC."""
+        _seeded_con.execute(
+            "INSERT INTO expenses"
+            " (datetime, amount, amount_original, currency_original, category_id)"
+            " VALUES ('2024-01-01 00:30:00+01:00', 7, 7, 'RSD', 1)",
+        )
+        for period in ({"year": 2024}, {"month": (2024, 1)}):
+            rows = expenses_report.aggregate_expenses(_seeded_con, **period)
+            assert [r.total for r in rows] == [Decimal(7)]
+        assert expenses_report.aggregate_expenses(_seeded_con, year=2023) == []
+        assert [e.amount for e in get_month_expenses(_seeded_con, 2024, 1)] == [Decimal(7)]
+
     def test_no_filter_returns_all_coords(self, _seeded_con):
         rows = expenses_report.aggregate_expenses(_seeded_con)
         # Two distinct 3D coords: (food, '', dog) with 2 rows,

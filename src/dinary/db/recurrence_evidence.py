@@ -41,9 +41,9 @@ class LoadedPurchases:
         return [purchase.evidence for purchase in self.purchases]
 
 
-def _moment(value: str | datetime, timezone: ZoneInfo) -> datetime:
+def _recorded(value: str | datetime, timezone: ZoneInfo) -> datetime:
     parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
-    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone)).astimezone(timezone)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone)
 
 
 def _exclusion(row: sqlite3.Row) -> str | None:
@@ -65,17 +65,17 @@ def _exclusion(row: sqlite3.Row) -> str | None:
 
 def _purchase(row: sqlite3.Row, timezone: ZoneInfo) -> Purchase:
     item = row["name_raw"]
-    purchased = _moment(row["datetime"], timezone)
+    recorded = _recorded(row["datetime"], timezone)
     evidence = Evidence(
         row["id"],
-        purchased.date(),
+        recorded.date(),
         Decimal(str(row["amount_original"])),
         row["currency_original"],
         row["category"],
         normalize_description(item or row["comment"]),
         measure_item(item, Decimal(str(row["quantity"]))) if item else None,
     )
-    return Purchase(evidence, purchased)
+    return Purchase(evidence, recorded.astimezone(timezone))
 
 
 def _load(
@@ -104,8 +104,7 @@ def load_purchases_since(
     first_day: date,
     categories: Collection[str] | None = None,
 ) -> LoadedPurchases:
-    """Load purchases from about the first day on. Stored offsets can shift the edge by a day."""
-    condition = "WHERE e.client_expense_id IS NOT NULL AND e.datetime >= ?"
+    condition = "WHERE e.client_expense_id IS NOT NULL AND local_day(e.datetime) >= ?"
     parameters = [first_day.isoformat()]
     if categories is not None:
         condition += f" AND COALESCE(c.code, c.name) IN ({', '.join('?' * len(categories))})"

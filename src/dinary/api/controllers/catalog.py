@@ -14,6 +14,7 @@ from dinary.api.controllers.catalog_writer_errors import CatalogWriteError
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE, get_catalog_version
 from dinary.db.classification_rules import count_rule_tag_references
 from dinary.db.event_tags import decode_auto_tags_value
+from dinary.local_day import local_today
 
 # ---------------------------------------------------------------------------
 # Shared Pydantic models
@@ -323,7 +324,7 @@ def _tag_item(con: sqlite3.Connection, tag_id: int) -> TagItem:
     )
 
 
-_MANUAL_RECENCY = "e.receipt_id IS NULL AND e.datetime >= datetime('now', '-3 months')"
+_MANUAL_RECENCY = "e.receipt_id IS NULL AND local_day(e.datetime) >= date(?, '-3 months')"
 
 _SQL_CAT_DEFAULTS = (
     "SELECT c.group_id, e.category_id, COUNT(*) AS cnt FROM expenses e"  # noqa: S608
@@ -350,17 +351,16 @@ def frequent_categories_sync(con: sqlite3.Connection, limit: int = 5) -> list[Fr
         SELECT e.category_id, c.name, COUNT(*) AS cnt
           FROM expenses e JOIN categories c ON c.id = e.category_id
          WHERE {VISIBLE_CATEGORY_PREDICATE}
-           AND e.receipt_id IS NULL
-           AND e.datetime >= datetime('now', '-3 months')
+           AND {_MANUAL_RECENCY}
          GROUP BY e.category_id ORDER BY cnt DESC LIMIT ?
         """,  # noqa: S608
-        [limit],
+        [local_today(), limit],
     ).fetchall()
     return [FrequentCategory(id=int(r[0]), name=str(r[1])) for r in rows]
 
 
 def most_used_category_per_group(con: sqlite3.Connection) -> dict[int, int]:
-    rows = con.execute(_SQL_CAT_DEFAULTS).fetchall()
+    rows = con.execute(_SQL_CAT_DEFAULTS, [local_today()]).fetchall()
     result: dict[int, int] = {}
     for group_id, cat_id, _ in rows:
         result.setdefault(int(group_id), int(cat_id))
@@ -368,7 +368,7 @@ def most_used_category_per_group(con: sqlite3.Connection) -> dict[int, int]:
 
 
 def most_used_group(con: sqlite3.Connection) -> int | None:
-    row = con.execute(_SQL_GROUP_DEFAULT).fetchone()
+    row = con.execute(_SQL_GROUP_DEFAULT, [local_today()]).fetchone()
     return int(row[0]) if row else None
 
 

@@ -17,6 +17,7 @@ from dinary.db.recurrence_hidden import relink_hidden_product
 from dinary.db.recurrence_labels import replace_wanted
 from dinary.db.recurrence_results import save_result
 from dinary.db.recurrence_rules import relink_rule
+from dinary.local_day import local_today
 from dinary.recurrence.evidence import DescriptionKey
 
 logger = logging.getLogger(__name__)
@@ -32,10 +33,6 @@ _RETRY_DELAYS_SEC = (60.0, 300.0, 900.0, 3600.0)
 
 class RefreshError(Exception):
     """The computing process failed. The published result stays as it was."""
-
-
-def local_today() -> date:
-    return datetime.now(ZoneInfo(settings.user_timezone)).date()
 
 
 def _seconds_until_tomorrow() -> float:

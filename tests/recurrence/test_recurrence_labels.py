@@ -30,6 +30,7 @@ from dinary.background.recurrence.compute import load_inputs
 from dinary.config import settings
 from dinary.db import storage
 from dinary.db.recurrence_labels import KnownGroup, WantedLabel, load_hints
+from dinary.local_day import local_today
 from dinary.recurrence.evidence import (
     DescriptionKey,
     ProductHint,
@@ -76,7 +77,7 @@ def answer(number, group="milk", kind="supply"):
 
 
 def refresh():
-    asyncio.run(task.refresh(task.local_today()))
+    asyncio.run(task.refresh(local_today()))
 
 
 def label_once(broker):
@@ -378,7 +379,7 @@ def test_groups_join_products_only_within_one_category_group(monkeypatch):
             [WantedLabel(DescriptionKey("lotion", "cosmetics"), "Cosmetics", 0, "group:2")],
             labels.known_groups(con),
         )
-    inputs = load_inputs(str(storage.DB_PATH), task.ZoneInfo("Europe/Belgrade"), task.local_today())
+    inputs = load_inputs(str(storage.DB_PATH), task.ZoneInfo("Europe/Belgrade"), local_today())
     loaded = [purchase.evidence for purchase in inputs.purchases]
     keys = {group.key: len(group.evidence) for group in group_evidence(loaded, hints)}
     assert keys == {"product:group:1:milk": 2, "product:group:2:milk": 1}

@@ -470,7 +470,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 analytics = [
     { name = "altair", specifier = ">=5.0.0" },
-    { name = "duckdb", specifier = ">=1.2.0" },
+    { name = "duckdb", specifier = ">=1.4.0" },
     { name = "google-genai", specifier = ">=1.0.0" },
     { name = "lmdb", specifier = ">=1.6.0" },
     { name = "marimo", specifier = ">=0.10.0" },

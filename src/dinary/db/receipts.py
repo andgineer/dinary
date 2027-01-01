@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from dinary.adapters.receipts.types import ParsedReceipt
 from dinary.db.expenses import delete_expenses
 from dinary.db.storage import transaction
+from dinary.local_day import receipt_local_time
 
 JOURNAL_CORRECTION_COMMENT = "Коррекция в результате ошибки обработки чека"
 
@@ -364,7 +365,8 @@ def get_receipt_summary(conn: sqlite3.Connection, receipt_id: int) -> dict | Non
     """
     row = conn.execute(
         """
-        SELECT r.id, r.store_name_raw AS merchant, r.purchase_datetime AS captured_at,
+        SELECT r.id, r.store_name_raw AS merchant, r.purchase_datetime,
+               (SELECT MIN(e.datetime) FROM expenses e WHERE e.receipt_id = r.id) AS recorded_at,
                j.status, j.retry_count, j.last_error, j.retry_after, j.claimed_at
           FROM receipts r
           LEFT JOIN receipt_classification_jobs j ON j.receipt_id = r.id
@@ -374,6 +376,9 @@ def get_receipt_summary(conn: sqlite3.Connection, receipt_id: int) -> dict | Non
     ).fetchone()
     if row is None:
         return None
+    captured_at = row["recorded_at"]
+    if captured_at is None and row["purchase_datetime"]:
+        captured_at = receipt_local_time(row["purchase_datetime"]).isoformat()
 
     job = None
     if row["status"] is not None:
@@ -416,7 +421,7 @@ def get_receipt_summary(conn: sqlite3.Connection, receipt_id: int) -> dict | Non
     return {
         "id": int(row["id"]),
         "merchant": str(row["merchant"]) if row["merchant"] else "",
-        "captured_at": str(row["captured_at"]) if row["captured_at"] else None,
+        "captured_at": captured_at,
         "expenses": expenses,
         "total": {"amount": total, "currency": currency},
         "job": job,

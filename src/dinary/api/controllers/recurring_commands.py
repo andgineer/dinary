@@ -18,7 +18,6 @@ from dinary.api.controllers.recurring_shared import (
     rule_json,
     source_purchase,
 )
-from dinary.background.recurrence.task import local_today
 from dinary.config import settings
 from dinary.db.recurrence_evidence import load_purchase
 from dinary.db.recurrence_hidden import delete_hidden, insert_hidden, list_hidden
@@ -35,6 +34,7 @@ from dinary.db.recurrence_rules import (
     update_rule,
 )
 from dinary.db.storage import transaction
+from dinary.local_day import local_today
 from dinary.recurrence.evidence import DescriptionKey, group_key
 from dinary.recurrence.hidden import HiddenProduct
 from dinary.recurrence.matching import MatchRange, day_in_month, month_index

@@ -35,6 +35,7 @@ from dinary.db.receipts import (
     update_receipt_item,
 )
 from dinary.db.storage import connection, transaction
+from dinary.local_day import receipt_local_time
 
 logger = logging.getLogger(__name__)
 
@@ -69,17 +70,17 @@ class _ReceiptContext:
     used_frequency_fallback: bool
 
 
-def _find_auto_attach_event(conn: sqlite3.Connection, receipt_dt: str) -> int | None:
-    """Return id of the active auto-attach event covering receipt_dt, or None."""
+def _find_auto_attach_event(conn: sqlite3.Connection, day: date) -> int | None:
+    """Return id of the active auto-attach event covering the day, or None."""
     row = conn.execute(
         """
         SELECT id FROM events
          WHERE auto_attach_enabled = 1 AND is_active = 1
-           AND date_from <= date(?) AND date_to >= date(?)
+           AND date_from <= ? AND date_to >= ?
          ORDER BY date_from DESC
          LIMIT 1
         """,
-        [receipt_dt, receipt_dt],
+        [day, day],
     ).fetchone()
     return int(row[0]) if row else None
 
@@ -297,21 +298,19 @@ def persist_classification_results(
             " FROM receipts WHERE id = ?",
             [job.receipt_id],
         ).fetchone()
-        _user_tz = ZoneInfo(settings.user_timezone)
         if receipt_row and receipt_row[0]:
-            receipt_dt_obj = datetime.fromisoformat(receipt_row[0]).astimezone(_user_tz)
+            receipt_dt_obj = receipt_local_time(receipt_row[0])
         else:
-            receipt_dt_obj = datetime.now(_user_tz)
-        receipt_dt = receipt_dt_obj.isoformat()
+            receipt_dt_obj = datetime.now(ZoneInfo(settings.user_timezone))
+        receipt_date = receipt_dt_obj.date()
 
         receipt_total = receipt_row[1] if receipt_row else 0
         reconciliation = _journal_reconciliation(conn, job, receipt_total)
 
-        auto_event_id = _find_auto_attach_event(conn, receipt_dt)
+        auto_event_id = _find_auto_attach_event(conn, receipt_date)
         currency = receipt_currency(job.url)
         if settings.accounting_currency.upper() != currency:
             try:
-                receipt_date = date.fromisoformat(receipt_dt[:10])
                 accounting_rate = get_rate(
                     conn,
                     receipt_date,
@@ -321,7 +320,7 @@ def persist_classification_results(
                 )
             except ValueError as exc:
                 raise RateMissingError(
-                    f"No {currency}/{settings.accounting_currency} rate for {receipt_dt[:10]}",
+                    f"No {currency}/{settings.accounting_currency} rate for {receipt_date}",
                 ) from exc
         else:
             accounting_rate = Decimal(1)

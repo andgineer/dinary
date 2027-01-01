@@ -14,6 +14,7 @@ from dinary.config import settings
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401
+from _local_clock import set_clock
 
 
 def _mock_get_rate(con, rate_date, source, target, *, offline=False):
@@ -576,6 +577,7 @@ def _seed_trend_expense(
     event_id: int | None = None,
     tag_ids: tuple[int, ...] = (),
     item: str | None = None,
+    moment: str | None = None,
 ) -> None:
     """Seed one expense; with ``item`` it is receipt-backed, bought in the one seeded store."""
     con = storage.get_connection()
@@ -600,7 +602,7 @@ def _seed_trend_expense(
             " category_id, event_id, receipt_id, store_id)"
             " VALUES (?, ?, ?, 'EUR', ?, ?, ?, ?)",
             (
-                f"{_day(days_ago)} 12:00:00",
+                moment or f"{_day(days_ago)} 12:00:00",
                 amount,
                 amount,
                 category_id,
@@ -958,3 +960,97 @@ class TestAnalyticsTrendFormatting:
         assert analytics_api._fmt_signed(1533.4) == "+1 533"
         assert analytics_api._fmt_signed(-260) == "−260"
         assert analytics_api._fmt_signed(0.2) == "0"
+
+
+def _seed_moments(expenses: list[tuple[str, float]]) -> None:
+    with storage.connection() as con:
+        con.executemany(
+            "INSERT INTO expenses"
+            " (datetime, amount, amount_original, currency_original, category_id)"
+            " VALUES (?, ?, 0, 'EUR', 1)",
+            expenses,
+        )
+
+
+@allure.epic("Analytics")
+@allure.feature("API")
+class TestAnalyticsLocalCalendar:
+    """Periods follow the local calendar of Belgrade, one or two hours ahead of UTC."""
+
+    def test_expenses_just_after_local_midnight_stay_in_their_month_and_year(
+        self, client, monkeypatch
+    ):
+        set_clock(monkeypatch, "2026-04-01T00:30:00+02:00")
+        _seed_moments(
+            [
+                ("2026-04-01 00:10:00+02:00", 10),
+                ("2026-03-31 12:00:00", 20),
+                ("2026-03-01 00:10:00+01:00", 40),
+                ("2026-02-28 23:50:00+01:00", 80),
+                ("2026-01-01 00:10:00+01:00", 160),
+                ("2025-12-31 23:50:00+01:00", 320),
+            ]
+        )
+        summary = client.get("/api/analytics/summary").json()["summary"]
+        assert summary["this_month_total"] == "10"
+        assert summary["last_month_total"] == "60"
+        assert summary["ytd_total"] == "310"
+
+    def test_last_month_on_the_31st_is_the_previous_month(self, client, monkeypatch):
+        set_clock(monkeypatch, "2026-03-31T12:00:00+02:00")
+        _seed_moments([("2026-03-05 12:00:00+01:00", 10), ("2026-02-05 12:00:00+01:00", 20)])
+        summary = client.get("/api/analytics/summary").json()["summary"]
+        assert summary["this_month_total"] == "10"
+        assert summary["last_month_total"] == "20"
+
+    def test_the_year_of_income_starts_at_local_midnight(self, client, monkeypatch):
+        set_clock(monkeypatch, "2026-01-01T00:30:00+01:00")
+        _insert_income(client, 2025, 12, 500)
+        _insert_income(client, 2026, 1, 70)
+        assert client.get("/api/analytics/summary").json()["summary"]["ytd_savings"] == "70"
+
+    def test_events_close_and_leave_the_list_at_local_midnight(self, client, monkeypatch):
+        set_clock(monkeypatch, "2026-04-01T00:30:00+02:00")
+        with storage.connection() as con:
+            con.executemany(
+                "INSERT INTO events (id, name, date_from, date_to, auto_attach_enabled, is_active)"
+                " VALUES (?, ?, ?, ?, 0, 1)",
+                [
+                    (20, "Ended", "2026-03-20", "2026-03-31"),
+                    (21, "LastDay", "2026-03-20", "2026-04-01"),
+                    (22, "YearOld", "2025-04-01", "2025-04-02"),
+                    (23, "Older", "2025-03-31", "2025-04-02"),
+                ],
+            )
+        listed = {
+            e["name"]: e["open"] for e in client.get("/api/analytics/summary").json()["events"]
+        }
+        assert listed == {"Ended": False, "LastDay": True, "YearOld": False, "evt-2026": True}
+        for event_id, is_open in ((20, False), (21, True)):
+            detail = client.get(f"/api/analytics/events/{event_id}").json()
+            assert detail["open"] is is_open
+
+    def test_trend_windows_start_at_local_midnight(self, client, monkeypatch):
+        set_clock(monkeypatch, "2026-04-01T00:30:00+02:00")
+        _seed_trend_event(30, "Trip")
+        for moment, amount in (
+            ("2026-01-01 00:10:00+01:00", 300),
+            ("2025-12-31 23:50:00+01:00", 20),
+            ("2025-10-01 00:10:00+02:00", 80),
+            ("2025-09-30 23:50:00+02:00", 1000),
+        ):
+            _seed_trend_expense(0, amount, event_id=30, item="milk", tag_ids=(1,), moment=moment)
+
+        for kind in ("group", "tag"):
+            trend = client.get(f"/api/analytics/trends/{kind}/1").json()
+            assert (trend["recent"], trend["prior"]) == ("300", "100")
+            assert [b["dimension"] for b in trend["blocks"]] == [
+                "category",
+                "event",
+                "chain",
+                "item",
+            ]
+            for block in trend["blocks"]:
+                assert (block["recent"], block["prior"]) == ("300", "100")
+        trends = client.get("/api/analytics/summary").json()["trends"]
+        assert {(t["kind"], t["pct"]) for t in trends} == {("group", "200%"), ("tag", "200%")}

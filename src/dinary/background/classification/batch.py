@@ -12,6 +12,7 @@ from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE
 from dinary.db.classification_feedback import feedback_time
 from dinary.db.classification_rules import ExampleRule, RuleHit, classify_by_rules
 from dinary.db.receipts import ReceiptItemRow, ReceiptJobRow, get_receipt_items
+from dinary.local_day import local_today
 
 
 class InsufficientCategoriesError(Exception):
@@ -128,13 +129,13 @@ def load_top_fallback_categories(n: int) -> list[int]:
             SELECT e.category_id, COUNT(*) AS cnt
               FROM expenses e
               JOIN categories c ON c.id = e.category_id
-             WHERE e.datetime >= datetime('now', '-3 months')
+             WHERE local_day(e.datetime) >= date(?, '-3 months')
                AND {VISIBLE_CATEGORY_PREDICATE}
              GROUP BY e.category_id
              ORDER BY cnt DESC, e.category_id
              LIMIT ?
             """,  # noqa: S608
-            [n],
+            [local_today(), n],
         ).fetchall()
         result = [int(r["category_id"]) for r in rows]
 
