@@ -389,3 +389,78 @@ describe("flushQueue", () => {
     expect(queue.items).toHaveLength(0);
   });
 });
+
+describe("flushQueue while the user changes a rejected entry", () => {
+  const answer = {};
+
+  // Two entries, and a server that answers only when told to.
+  async function startSweep() {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, category_id: 10, date: "2026-05-04", send_error: "old" });
+    await queue.enqueue({ amount: 2, category_id: 10, date: "2026-05-04", send_error: "old" });
+    const post = vi.spyOn(expensesApi, "postExpense").mockImplementation(
+      () => new Promise((resolve, reject) => Object.assign(answer, { resolve, reject })),
+    );
+    const sweep = flushQueue();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    return { queue, post, sweep, first: queue.items[0], second: queue.items[1] };
+  }
+  const rejection = () => Object.assign(new Error("old"), { status: 422 });
+
+  it("sends the corrected values of an entry it has not reached yet, once", async () => {
+    const { queue, post, sweep, second } = await startSweep();
+    await queue.correct(second.id, { amount: 20 });
+    answer.reject(rejection());
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1][0]).toMatchObject({
+      amount: 20,
+      client_expense_id: second.client_expense_id,
+    });
+    answer.resolve({});
+    await sweep;
+    expect(queue.items.map((i) => i.amount)).toEqual([1]);
+  });
+
+  it("does not send an entry discarded before its turn", async () => {
+    const { queue, post, sweep, second } = await startSweep();
+    await queue.discard(second.id);
+    answer.reject(rejection());
+    await sweep;
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(queue.items.map((i) => i.amount)).toEqual([1]);
+  });
+
+  it("tells a correction that the entry was sent while it waited", async () => {
+    const { queue, sweep, first, second } = await startSweep();
+    await queue.discard(second.id);
+    const corrected = queue.correct(first.id, { amount: 10 });
+    answer.resolve({});
+    expect(await corrected).toBe(false);
+    await sweep;
+    expect(queue.items).toEqual([]);
+  });
+
+  it("sends a correction of the entry being rejected right after the sweep", async () => {
+    const { queue, post, sweep, first, second } = await startSweep();
+    await queue.discard(second.id);
+    void queue.correct(first.id, { amount: 10 }).then(() => flushQueue({ again: true }));
+    answer.reject(rejection());
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1][0].amount).toBe(10);
+    answer.resolve({});
+    await sweep;
+    await vi.waitFor(() => expect(queue.items).toEqual([]));
+  });
+
+  it("runs once more when asked during a sweep", async () => {
+    const { queue, post, sweep, second } = await startSweep();
+    await queue.discard(second.id);
+    await flushQueue({ again: true });
+    answer.reject(rejection());
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    answer.resolve({});
+    await sweep;
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(queue.items).toEqual([]);
+  });
+});

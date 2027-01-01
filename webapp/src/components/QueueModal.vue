@@ -1,10 +1,13 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Copy, RefreshCw, X } from "@lucide/vue";
+import { Copy, Pencil, RefreshCw, Trash2, X } from "@lucide/vue";
 import { apiRequest } from "../api/_request.js";
 import { ServerUnreachable } from "../api/serverReach.js";
+import ConfirmDeleteSheet from "./ConfirmDeleteSheet.vue";
+import QueuedExpenseSheet from "./QueuedExpenseSheet.vue";
 import ServerReachHelp from "./ServerReachHelp.vue";
 import { useQueueStore } from "../stores/queue.js";
+import { useLastSavedStore } from "../stores/lastSaved.js";
 import { useReceiptQueueStore } from "../stores/receiptQueue.js";
 import { useToastStore } from "../stores/toast.js";
 import { parseReceiptUrl } from "../composables/receipt.js";
@@ -16,6 +19,7 @@ const emit = defineEmits(["close"]);
 
 const queue = useQueueStore();
 const receiptQueue = useReceiptQueueStore();
+const lastSaved = useLastSavedStore();
 const toast = useToastStore();
 
 const APP_VERSION =
@@ -91,14 +95,37 @@ function reloadApp() {
   window.location.reload();
 }
 
+const editing = ref(null);
+const removing = ref(null);
+const removePending = ref(false);
+
+async function removeEntry() {
+  const { id, client_expense_id } = removing.value;
+  removePending.value = true;
+  try {
+    if (await queue.discard(id)) lastSaved.forget(client_expense_id);
+    else toast.show("This expense has already been sent", "info");
+    removing.value = null;
+  } catch (err) {
+    toast.show(`Remove failed: ${err?.message || err}`, "error");
+  } finally {
+    removePending.value = false;
+  }
+}
+
+function cancelRemove() {
+  if (!removePending.value) removing.value = null;
+}
+
 function close() {
-  emit("close");
+  if (removing.value) cancelRemove();
+  else emit("close");
 }
 </script>
 
 <template>
-  <div v-if="open" class="modal" role="dialog" aria-modal="true" @click.self="close">
-    <div class="modal-content">
+  <div v-if="open && !editing" class="modal" role="dialog" aria-modal="true" @click.self="close">
+    <div class="modal-content" :class="{ 'is-dimmed': removing }">
       <div class="modal-header">
         <h2>Queued expenses</h2>
         <button
@@ -135,7 +162,24 @@ function close() {
           {{ it.category_name || `cat#${it.category_id}` }}
           <div v-if="it.comment" class="qi-comment">{{ it.comment }}</div>
           <div class="qi-meta">{{ it.date }}</div>
-          <div v-if="it.send_error" class="qi-error">Rejected: {{ it.send_error }}</div>
+          <template v-if="it.send_error">
+            <div class="qi-error">Rejected: {{ it.send_error }}</div>
+            <div class="qi-actions">
+              <button type="button" class="qi-action" data-testid="queue-edit" @click="editing = it">
+                <Pencil :size="14" aria-hidden="true" />
+                Edit
+              </button>
+              <button
+                type="button"
+                class="qi-action qi-action--remove"
+                data-testid="queue-remove"
+                @click="removing = it"
+              >
+                <Trash2 :size="14" aria-hidden="true" />
+                Remove
+              </button>
+            </div>
+          </template>
         </div>
         <div
           v-for="it in receiptQueue.items"
@@ -181,6 +225,24 @@ function close() {
       </div>
     </div>
   </div>
+
+  <QueuedExpenseSheet v-if="editing" :entry="editing" @close="editing = null" />
+  <ConfirmDeleteSheet
+    :open="removing !== null"
+    title="Remove this expense?"
+    destructive-label="Remove"
+    :loading="removePending"
+    @cancel="cancelRemove"
+    @confirm="removeEntry"
+  >
+    <template #body>
+      <template v-if="removing">
+        <span class="confirm-highlight">{{ removing.amount }} {{ removing.currency || "RSD" }}</span>
+        on {{ removing.category_name || `cat#${removing.category_id}` }} has not been saved on the server.
+        This can't be undone.
+      </template>
+    </template>
+  </ConfirmDeleteSheet>
 </template>
 
 <style scoped>
@@ -225,6 +287,41 @@ function close() {
 .qi-error {
   color: var(--error);
   font-size: 0.85rem;
+}
+
+.qi-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.qi-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.qi-action--remove {
+  color: #fca5a5;
+}
+
+.confirm-highlight {
+  font-family: var(--font-num);
+  color: var(--text);
+}
+
+.is-dimmed {
+  filter: brightness(0.55);
+  pointer-events: none;
 }
 
 .qi-receipt-label {

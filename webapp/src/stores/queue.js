@@ -40,6 +40,39 @@ export const useQueueStore = defineStore("queue", () => {
     await refresh();
   }
 
+  const turns = new Map();
+
+  /**
+   * Runs work on the stored entry while nothing else sends or changes it.
+   * Resolves to undefined when the entry has left the queue.
+   */
+  function withEntry(id, work) {
+    const turn = (turns.get(id) ?? Promise.resolve()).then(async () => {
+      const entry = await db.read(id);
+      return entry && work(entry);
+    });
+    turns.set(id, turn.catch(() => {}));
+    return turn;
+  }
+
+  /** Puts corrected values in the entry's place. False when it has left the queue. */
+  async function correct(id, values) {
+    const done = await withEntry(id, async () => {
+      await update(id, { ...values, send_error: undefined });
+      return true;
+    });
+    return Boolean(done);
+  }
+
+  /** Drops an unsent entry. False when it has left the queue. */
+  async function discard(id) {
+    const done = await withEntry(id, async () => {
+      await remove(id);
+      return true;
+    });
+    return Boolean(done);
+  }
+
   async function count() {
     return (await db.readAll()).length;
   }
@@ -51,6 +84,9 @@ export const useQueueStore = defineStore("queue", () => {
     enqueue,
     remove,
     update,
+    withEntry,
+    correct,
+    discard,
     count,
   };
 });

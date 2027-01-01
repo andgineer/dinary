@@ -39,6 +39,16 @@ describe("last saved store", () => {
     });
   });
 
+  it("forgets the shown expense, and no other", () => {
+    const store = useLastSavedStore();
+    store.record(ENTRY, { synced: false });
+    store.forget("client-6");
+    expect(store.expense).not.toBeNull();
+    store.forget("client-5");
+    expect(store.expense).toBeNull();
+    expect(localStorage.getItem("dinary:lastSaved:v1")).toBeNull();
+  });
+
   it("ignores broken stored data", () => {
     localStorage.setItem("dinary:lastSaved:v1", "{oops");
     expect(useLastSavedStore().expense).toBeNull();

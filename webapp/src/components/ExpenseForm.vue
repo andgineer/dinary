@@ -22,6 +22,12 @@ import { useCatalogManage } from "../composables/catalogManage.js";
 import { useExpenseDraft } from "../composables/useExpenseDraft.js";
 import { addResultMessage, validateTagName } from "../composables/addResult.js";
 
+const props = defineProps({
+  // A queued entry to correct instead of entering a new expense.
+  queued: { type: Object, default: null },
+});
+const emit = defineEmits(["corrected"]);
+
 const catalog = useCatalogStore();
 const queue = useQueueStore();
 const lastSaved = useLastSavedStore();
@@ -61,9 +67,10 @@ function openCategoryManage() {
 }
 
 async function init() {
+  if (props.queued) draft.load(props.queued);
   if (!navigator.onLine) {
     draft.applyDefaults();
-    currency.value = currencies.preferredCode;
+    currency.value ||= currencies.preferredCode;
     return;
   }
   await catalog.loadIfNeeded();
@@ -86,6 +93,10 @@ async function save() {
   const { entry, error } = draft.buildEntry();
   if (error) {
     toast.show(error, "error");
+    return;
+  }
+  if (props.queued) {
+    await correctQueued(entry);
     return;
   }
 
@@ -115,6 +126,29 @@ async function save() {
       void flushQueue();
     }
   }, 800);
+}
+
+async function correctQueued(entry) {
+  if (submitting.value) return;
+  submitting.value = true;
+  const { id, client_expense_id } = props.queued;
+  try {
+    if (await queue.correct(id, entry)) {
+      if (entry.comment) comments.noteUsed(entry.comment, entry.category_id, entry.expense_datetime);
+      if (lastSaved.expense?.client_expense_id === client_expense_id) {
+        lastSaved.record({ ...entry, client_expense_id }, { synced: false });
+      }
+      toast.show(`${entry.amount} ${entry.currency}`, navigator.onLine ? "success" : "info");
+      if (navigator.onLine) void flushQueue({ again: true });
+    } else {
+      toast.show("This expense has already been sent", "info");
+    }
+    emit("corrected");
+  } catch (err) {
+    toast.show(`Save failed: ${err?.message || err}`, "error");
+  } finally {
+    submitting.value = false;
+  }
 }
 
 function requestAdd(kind) {
@@ -151,7 +185,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("online", onOnline);
 });
 
-defineExpose({ save, reset: draft.reset });
+defineExpose({ save, reset: draft.reset, submitting });
 </script>
 
 <template>
@@ -165,7 +199,7 @@ defineExpose({ save, reset: draft.reset });
       <template #date>
         <div class="date-field">
           <Calendar :size="14" class="date-icon" aria-hidden="true" />
-          <input id="date" v-model="date" type="date" class="date-input" aria-label="Date" />
+          <input :id="queued ? 'queued-date' : 'date'" v-model="date" type="date" class="date-input" aria-label="Date" />
         </div>
       </template>
     </CurrencyAmountRow>
@@ -291,7 +325,7 @@ defineExpose({ save, reset: draft.reset });
     </div>
 
     <div class="form-group">
-      <CommentField v-model="comment" input-id="comment" :category-id="categoryId" />
+      <CommentField v-model="comment" :input-id="queued ? 'queued-comment' : 'comment'" :category-id="categoryId" />
     </div>
 
     <EditModal

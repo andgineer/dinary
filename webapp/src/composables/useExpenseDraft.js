@@ -1,5 +1,6 @@
 import { ref, watch } from "vue";
 import { useCatalogStore } from "../stores/catalog.js";
+import { isActive } from "../stores/catalog/selectors.js";
 import { useCurrencyStore } from "../stores/currency.js";
 
 function todayIso() {
@@ -30,6 +31,7 @@ export function useExpenseDraft() {
   const comment = ref("");
   let categoryPicked = false;
   let eventPicked = false;
+  let loaded = null;
 
   function applyDefaultCategory() {
     const groupId = catalog.defaultGroupId;
@@ -64,7 +66,22 @@ export function useExpenseDraft() {
     eventId.value = eventPicked ? id : null;
   }
 
+  /** Shows a queued entry instead of the defaults. */
+  function load(entry) {
+    loaded = entry;
+    amount.value = String(entry.amount);
+    currency.value = entry.currency ?? "";
+    date.value = (entry.expense_datetime ?? entry.date).slice(0, 10);
+    categoryId.value = entry.category_id;
+    eventId.value = entry.event_id ?? null;
+    tagIds.value = [...(entry.tag_ids ?? [])];
+    comment.value = entry.comment ?? "";
+    categoryPicked = true;
+    eventPicked = true;
+  }
+
   function reset() {
+    loaded = null;
     amount.value = "";
     comment.value = "";
     date.value = todayIso();
@@ -72,6 +89,17 @@ export function useExpenseDraft() {
     categoryPicked = false;
     eventPicked = false;
     applyDefaults();
+  }
+
+  // The form shows only active events and tags, so an inactive one cannot be unselected there.
+  function correctedFields() {
+    const activeTagIds = catalog.tags.map((t) => t.id);
+    const sameDay = loaded.expense_datetime?.slice(0, 10) === date.value;
+    return {
+      event_id: isActive(catalog.findEventById(eventId.value)) ? eventId.value : null,
+      tag_ids: tagIds.value.map(Number).filter((id) => activeTagIds.includes(id)),
+      ...(sameDay && { expense_datetime: loaded.expense_datetime }),
+    };
   }
 
   // Either the entry to queue or the reason it cannot be saved.
@@ -97,6 +125,7 @@ export function useExpenseDraft() {
         category_name: category.name,
         comment: comment.value.trim(),
         expense_datetime: expenseDatetime(date.value),
+        ...(loaded && correctedFields()),
       },
     };
   }
@@ -112,6 +141,7 @@ export function useExpenseDraft() {
     applyDefaults,
     pickCategory,
     toggleEvent,
+    load,
     reset,
     buildEntry,
   };

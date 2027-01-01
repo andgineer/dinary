@@ -126,3 +126,42 @@ describe("queue store: enqueue result", () => {
     expect(store.items[0].client_expense_id).toBe(id);
   });
 });
+
+describe("queue store: correcting and discarding", () => {
+  const rejected = { amount: 1, currency: "RSD", category_id: 7, send_error: "Hidden category_id: 7" };
+
+  it("correct replaces the values under the same ids and clears the error", async () => {
+    const store = useQueueStore();
+    await store.enqueue(rejected);
+    const before = { ...store.items[0] };
+    expect(await store.correct(before.id, { amount: 2, category_id: 8 })).toBe(true);
+    expect(store.items).toEqual([{ ...before, amount: 2, category_id: 8, send_error: undefined }]);
+  });
+
+  it("neither brings back an entry that has left the queue", async () => {
+    const store = useQueueStore();
+    await store.enqueue(rejected);
+    const { id } = store.items[0];
+    expect(await store.discard(id)).toBe(true);
+    expect(await store.discard(id)).toBe(false);
+    expect(await store.correct(id, { amount: 2 })).toBe(false);
+    expect(store.items).toEqual([]);
+  });
+
+  it("waits for work on the same entry, also when that work fails, but not for another entry", async () => {
+    const store = useQueueStore();
+    await store.enqueue(rejected);
+    await store.enqueue({ ...rejected, amount: 5 });
+    const [first, second] = store.items;
+    let fail;
+    const sending = store.withEntry(first.id, () => new Promise((_, reject) => (fail = reject)));
+    sending.catch(() => {});
+    const corrected = store.correct(first.id, { amount: 2 });
+    expect(await store.discard(second.id)).toBe(true);
+    expect(store.items[0].amount).toBe(1);
+    fail(new Error("network down"));
+    await expect(sending).rejects.toThrow("network down");
+    expect(await corrected).toBe(true);
+    expect(store.items[0].amount).toBe(2);
+  });
+});

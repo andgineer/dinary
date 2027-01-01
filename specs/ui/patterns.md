@@ -77,7 +77,7 @@ Every destructive action goes through `ConfirmDeleteSheet`. No JS `confirm()`. N
 ### Rules
 
 - Icon: 44×44 circle, `rgba(239, 68, 68, 0.10)` background, `#fca5a5` glyph. `AlertTriangle` for receipts, `Trash2` for expenses + incomes (and any future single-record delete).
-- Title: 1.05 rem / 700 in `--text`. Phrased as a question: "Delete this expense?" / "Delete this receipt?" / "Delete this income?".
+- Title: 1.05 rem / 700 in `--text`. Phrased as a question: "Delete this expense?" / "Delete this receipt?" / "Delete this income?". An entry that exists only on the device is removed, not deleted: "Remove this expense?" with a **Remove** button.
 - Body slot: one short sentence in `--muted`. **Inline-bold the exact thing being deleted** via a `.confirm-highlight` span (`var(--font-num)`, `var(--text)`). Always end with "This can't be undone." for single-record deletes.
 - Detail slot: optional. Used by receipt deletes to inline a `ReceiptCascadeCard` so the user can see every item that will go.
 - Footer: Cancel (transparent, `--border`) on the left, destructive button (`--danger` fill, white) on the right. Both `flex: 1`. Destructive label is dynamic: `"Delete"` for single records, `"Delete N items"` (with the live cascade count) for receipt cascades.

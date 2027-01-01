@@ -55,7 +55,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 
 | Component | File | Contract |
 |---|---|---|
-| `ExpenseForm` | `components/ExpenseForm.vue` | The entry form. Hero row (currency pill in the currency's color + amount input + cal+date), grouped `category-card` (`CategoryQuickPicks` row at top, `category-pick-btn` row below — name/placeholder + a muted cog that opens `CategorySheet` directly in Manage mode + chevron that opens it in pick mode — both inside one 12-px-radius shell with `--field` fill and an internal divider), Event section (`event-chips` flow with `--expense` selected fill + `+` / cog actions), Tags section (`TagPicker` + `+` / cog), `CommentField`. Exposes `save()`, `reset()` via `defineExpose`. |
+| `ExpenseForm` | `components/ExpenseForm.vue` | The entry form. Hero row (currency pill in the currency's color + amount input + cal+date), grouped `category-card` (`CategoryQuickPicks` row at top, `category-pick-btn` row below — name/placeholder + a muted cog that opens `CategorySheet` directly in Manage mode + chevron that opens it in pick mode — both inside one 12-px-radius shell with `--field` fill and an internal divider), Event section (`event-chips` flow with `--expense` selected fill + `+` / cog actions), Tags section (`TagPicker` + `+` / cog), `CommentField`. Exposes `save()`, `reset()` via `defineExpose`. With `queued` it corrects that queued entry and emits `corrected`. |
 | `KeyboardSaveBar` | `components/KeyboardSaveBar.vue` | Branded Save button floating above the soft keyboard. Mounted only when `useKeyboardVisible` reports the keyboard up. `accentColor` prop picks the button fill: `var(--expense)` in `AddView`, `var(--success)` in `IncomeView`. |
 | `QrScanner` | `components/QrScanner.vue` | Camera viewfinder for fiscal QR codes. Exposes `start()`, `stop()`. Emits `scan(text)`, `error(err)`. |
 
@@ -131,7 +131,8 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 
 | Component | File | Notes |
 |---|---|---|
-| `QueueModal` | `components/QueueModal.vue` | Lists offline-queued entries waiting to flush, with the reason next to an expense the server rejected. Reached via the warning queue-badge in the app header. |
+| `QueueModal` | `components/QueueModal.vue` | Lists offline-queued entries waiting to flush, with the reason and **Edit** / **Remove** next to an expense the server rejected. Edit opens `QueuedExpenseSheet` in the window's place; Remove asks through `ConfirmDeleteSheet`. Reached via the warning queue-badge in the app header. |
+| `QueuedExpenseSheet` | `components/QueuedExpenseSheet.vue` | `BaseSheet` with the rejection reason above `ExpenseForm`, which corrects the queued entry instead of adding an expense (see [pwa-offline.md](../reference/pwa-offline.md#one-bad-entry-does-not-hold-up-the-others)). Cancel + Save footer. |
 | `EditModal` | `modals/EditModal.vue` | Single remaining classic modal — used by `ExpenseForm`'s manage-list to edit an event or a tag. Net-new creation goes through `InlineCreateRow` / `InlineCreateEvent` instead. |
 
 ## Where to add a new component

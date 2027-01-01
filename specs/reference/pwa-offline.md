@@ -37,6 +37,21 @@ Expense and receipt sweeps run at app start and every 30 seconds while the devic
 online. Each reads its queue from the device again, so a queue that could not be read
 at start is still sent without a reload.
 
+A rejected entry, and only a rejected one, can be corrected or removed in the queue
+window. Entries still waiting to be sent offer no actions.
+
+- Correcting opens the entry form with the entry's values and the rejection reason.
+  Saving replaces the entry in the queue under its same identifier, clears the reason
+  and sends the queue again; the server never sees two expenses. An entry keeps its
+  time of day while its day stays. Events and tags that are no longer active are
+  dropped, because the form does not show them. Cancelling leaves the entry as it was.
+- Removing asks for one confirmation, because the expense exists nowhere else.
+
+A change never overlaps a send of the same entry: it waits until the send is settled,
+and a sweep reads each entry from the device just before sending it. An entry that was
+sent in the meantime is therefore neither replaced nor put back, and the user is told
+it has already been sent.
+
 To keep such entries rare, the form offers and accepts only categories that are
 visible in the device's current catalog. A category hidden after it was selected must
 be replaced before the expense can be saved.
@@ -105,6 +120,8 @@ expense still in the queue it shows **Pending sync**. The rule sheet can be open
 at once and filled from the expense; it can be saved only after that expense
 reaches the server. Only the next successful save replaces the card: an earlier
 expense finishing its sync never does, and a failed save leaves the card as it was.
+When the expense on the card is corrected in the queue, the card shows the corrected
+values; when it is removed there, the card disappears.
 
 ## Comment suggestions offline
 

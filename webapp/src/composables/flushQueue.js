@@ -16,9 +16,14 @@ import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 import { reportNetworkFailure, reportNetworkSuccess } from "./swHealth.js";
 let _inFlight = false;
+let _againRequested = false;
 
-export async function flushQueue() {
-  if (_inFlight) return;
+/** Sends the queue. `again` asks a sweep already under way to be followed by another one. */
+export async function flushQueue({ again = false } = {}) {
+  if (_inFlight) {
+    _againRequested ||= again;
+    return;
+  }
   _inFlight = true;
   const queue = useQueueStore();
   const catalog = useCatalogStore();
@@ -31,58 +36,62 @@ export async function flushQueue() {
   try {
     await queue.refresh();
     lastSaved.settle(queue.items);
-    for (const item of [...queue.items]) {
-      if (typeof item.category_id !== "number") {
-        // Pre-Phase-2 queue item without a category_id; the v2 server
-        // would 422. Drop it with a one-line operator note.
-        await queue.remove(item.id);
-        toast.show("Dropped legacy queued entry (please re-enter)", "info");
-        continue;
-      }
-      try {
-        const resp = await postExpense({
-          client_expense_id: item.client_expense_id,
-          amount: item.amount,
-          currency: item.currency || "RSD",
-          category_id: item.category_id,
-          event_id: item.event_id ?? null,
-          tag_ids: item.tag_ids ?? [],
-          comment: item.comment || "",
-          expense_datetime: item.expense_datetime || `${item.date}T12:00:00+01:00`,
-        });
-        if (typeof resp?.catalog_version === "number") {
-          latestCatalogVersion = Math.max(latestCatalogVersion, resp.catalog_version);
+    for (const { id } of [...queue.items]) {
+      const goOn = await queue.withEntry(id, async (item) => {
+        if (typeof item.category_id !== "number") {
+          // Pre-Phase-2 queue item without a category_id; the v2 server
+          // would 422. Drop it with a one-line operator note.
+          await queue.remove(item.id);
+          toast.show("Dropped legacy queued entry (please re-enter)", "info");
+          return true;
         }
-        if (resp?.default_group_id != null || resp?.default_category_ids) {
-          catalog.applyExpenseDefaults(resp);
-        }
-        if (Array.isArray(resp?.frequent_categories)) {
-          catalog.applyFrequentCategories(resp.frequent_categories);
-        }
-        await queue.remove(item.id);
-        lastSaved.markSynced(item.client_expense_id);
-        reportNetworkSuccess();
-        anyFlushed = true;
-      } catch (err) {
-        if (err?.status === 409) {
+        try {
+          const resp = await postExpense({
+            client_expense_id: item.client_expense_id,
+            amount: item.amount,
+            currency: item.currency || "RSD",
+            category_id: item.category_id,
+            event_id: item.event_id ?? null,
+            tag_ids: item.tag_ids ?? [],
+            comment: item.comment || "",
+            expense_datetime: item.expense_datetime || `${item.date}T12:00:00+01:00`,
+          });
+          if (typeof resp?.catalog_version === "number") {
+            latestCatalogVersion = Math.max(latestCatalogVersion, resp.catalog_version);
+          }
+          if (resp?.default_group_id != null || resp?.default_category_ids) {
+            catalog.applyExpenseDefaults(resp);
+          }
+          if (Array.isArray(resp?.frequent_categories)) {
+            catalog.applyFrequentCategories(resp.frequent_categories);
+          }
           await queue.remove(item.id);
           lastSaved.markSynced(item.client_expense_id);
-          toast.show("Expense already recorded with different data", "error");
-          continue;
-        }
-        if (err?.status === 422) {
-          if (item.send_error !== err.message) {
-            await queue.update(item.id, { send_error: err.message });
+          reportNetworkSuccess();
+          anyFlushed = true;
+        } catch (err) {
+          if (err?.status === 409) {
+            await queue.remove(item.id);
+            lastSaved.markSynced(item.client_expense_id);
+            toast.show("Expense already recorded with different data", "error");
+            return true;
           }
-          if (!item.send_error) toast.show(`Expense rejected: ${err.message}`, "error");
-          continue;
+          if (err?.status === 422) {
+            if (item.send_error !== err.message) {
+              await queue.update(item.id, { send_error: err.message });
+            }
+            if (!item.send_error) toast.show(`Expense rejected: ${err.message}`, "error");
+            return true;
+          }
+          if (err?.status === 401 || err?.status === 302) {
+            toast.show("Session expired — please re-open the app to log in", "error");
+            return false;
+          }
+          throw err;
         }
-        if (err?.status === 401 || err?.status === 302) {
-          toast.show("Session expired — please re-open the app to log in", "error");
-          break;
-        }
-        throw err;
-      }
+        return true;
+      });
+      if (goOn === false) break;
     }
   } catch (err) {
     if (err instanceof ServerUnreachable && err.kind === "unreachable") reportNetworkFailure();
@@ -100,8 +109,13 @@ export async function flushQueue() {
     useAnalyticsStore().markDirty();
     useCommentsStore().markDirty();
   }
+  if (_againRequested) {
+    _againRequested = false;
+    await flushQueue();
+  }
 }
 
 export function _resetForTest() {
   _inFlight = false;
+  _againRequested = false;
 }

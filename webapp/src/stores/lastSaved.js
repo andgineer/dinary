@@ -61,6 +61,10 @@ export const useLastSavedStore = defineStore("lastSaved", () => {
     set({ ...expense.value, synced: true, checked: false });
   }
 
+  function forget(clientExpenseId) {
+    if (expense.value?.client_expense_id === clientExpenseId) set(null);
+  }
+
   // Another tab, or this one before a reload, may have sent the expense from the shared queue.
   function settle(queuedItems) {
     const shown = expense.value;
@@ -101,5 +105,5 @@ export const useLastSavedStore = defineStore("lastSaved", () => {
     });
   }
 
-  return { expense, record, markSynced, settle, requestCheck, check };
+  return { expense, record, markSynced, forget, settle, requestCheck, check };
 });

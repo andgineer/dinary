@@ -86,6 +86,10 @@ export function createPendingDb(dbName, storeName) {
     return run("readonly", (store) => store.getAll());
   }
 
+  function read(id) {
+    return run("readonly", (store) => store.get(id));
+  }
+
   function add(entry) {
     return run("readwrite", (store) => store.add(entry));
   }
@@ -111,5 +115,5 @@ export function createPendingDb(dbName, storeName) {
     db?.close();
   }
 
-  return { readAll, add, update, remove, close };
+  return { readAll, read, add, update, remove, close };
 }

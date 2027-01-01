@@ -184,6 +184,65 @@ describe("useExpenseDraft: entry", () => {
   });
 });
 
+describe("useExpenseDraft: queued entry", () => {
+  const QUEUED = {
+    id: 1,
+    amount: 12.5,
+    currency: "EUR",
+    category_id: 12,
+    event_id: null,
+    tag_ids: [1, 2, 99],
+    category_name: "taxi",
+    comment: "home",
+    expense_datetime: "2026-12-03T08:15:00+01:00",
+  };
+
+  beforeEach(() => {
+    catalog.replaceSnapshot({
+      ...SNAPSHOT,
+      events: [...SNAPSHOT.events, { ...SNAPSHOT.events[1], id: 104, is_active: false }],
+      tags: [
+        { id: 1, name: "dog", is_active: true },
+        { id: 2, name: "old", is_active: false },
+      ],
+    });
+  });
+
+  it("shows the entry's values, which the defaults leave alone", async () => {
+    const draft = makeDraft();
+    draft.load(QUEUED);
+    draft.applyDefaults();
+    await nextTick();
+    expect(draft.amount.value).toBe("12.5");
+    expect(draft.currency.value).toBe("EUR");
+    expect(draft.date.value).toBe("2026-12-03");
+    expect(draft.categoryId.value).toBe(12);
+    expect(draft.eventId.value).toBeNull();
+    expect(draft.comment.value).toBe("home");
+  });
+
+  it("keeps the time of day while the day stays, and drops inactive and unknown tags", () => {
+    const draft = makeDraft();
+    draft.load(QUEUED);
+    const { entry } = draft.buildEntry();
+    expect(entry.expense_datetime).toBe(QUEUED.expense_datetime);
+    expect(entry.tag_ids).toEqual([1]);
+    draft.date.value = "2026-12-04";
+    expect(draft.buildEntry().entry.expense_datetime).toBe(expenseDatetime("2026-12-04"));
+  });
+
+  it.each([
+    [101, 101],
+    [103, 103],
+    [104, null],
+    [999, null],
+  ])("turns event %s into %s", (eventId, expected) => {
+    const draft = makeDraft();
+    draft.load({ ...QUEUED, event_id: eventId });
+    expect(draft.buildEntry().entry.event_id).toBe(expected);
+  });
+});
+
 describe("expenseDatetime", () => {
   it.each([[-120, "+02:00"], [0, "+00:00"], [210, "-03:30"]])(
     "writes the offset of %s minutes as %s",
