@@ -14,7 +14,7 @@ import llmbroker
 import pytest
 
 from dinary.adapters.rates.helpers import save_db_rate
-from dinary.api.controllers.expenses import ExpenseEditRequest, edit_expense_sync
+from dinary.api.controllers.expense_editing import ExpenseEditRequest, edit_expense_sync
 from dinary.api.controllers.rules import approve_rule_category, build_rules_feed, confirm_rules_bulk
 from dinary.background.classification import examples
 from dinary.background.classification.receipt_classifier import (

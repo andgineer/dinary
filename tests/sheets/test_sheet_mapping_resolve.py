@@ -1,5 +1,5 @@
-"""Database-side tests for ``sheet_mapping``: ``_atomic_swap``'s crash-safety, ``_load_catalog``'s
-inactive-row tolerance, and event ``auto_tags`` JSON helpers. Parsing and the
+"""Database-side tests for ``sheet_mapping``: ``_atomic_swap``'s crash-safety and
+``_load_catalog``'s inactive-row tolerance. Parsing and the
 reload/``ensure_fresh`` pipeline live in the sibling ``test_sheet_mapping_parse.py``
 and ``test_sheet_mapping_reload.py``."""
 
@@ -153,50 +153,3 @@ class TestLoadCatalog:
         )
         assert len(rows) == 1
         assert rows[0].tag_ids == (3,)
-
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet mapping")
-class TestEventAutoTags:
-    def test_load_returns_stored_tag_ids(self):
-        con = storage.get_connection()
-        try:
-            con.execute("UPDATE events SET auto_tags = '[3]' WHERE id = 1")
-            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
-        finally:
-            con.close()
-        assert ids == [3]
-
-    def test_missing_event_returns_empty(self):
-        con = storage.get_connection()
-        try:
-            assert sheet_mapping.load_event_auto_tag_ids(con, 999) == []
-        finally:
-            con.close()
-
-    def test_malformed_json_is_treated_as_empty(self):
-        con = storage.get_connection()
-        try:
-            con.execute("UPDATE events SET auto_tags = 'not-json' WHERE id = 1")
-            assert sheet_mapping.load_event_auto_tag_ids(con, 1) == []
-        finally:
-            con.close()
-
-    def test_unknown_tag_ids_are_returned(self):
-        con = storage.get_connection()
-        try:
-            con.execute("UPDATE events SET auto_tags = '[3, 9999]' WHERE id = 1")
-            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
-        finally:
-            con.close()
-        assert ids == [3, 9999]
-
-    def test_inactive_tag_id_still_resolves(self):
-        con = storage.get_connection()
-        try:
-            con.execute("UPDATE tags SET is_active = FALSE WHERE id = 3")
-            con.execute("UPDATE events SET auto_tags = '[3]' WHERE id = 1")
-            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
-        finally:
-            con.close()
-        assert ids == [3]

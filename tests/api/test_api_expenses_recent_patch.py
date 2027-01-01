@@ -234,7 +234,7 @@ class TestPatchExpense:
         finally:
             con.close()
 
-        with caplog.at_level(logging.ERROR, logger="dinary.api.controllers.expenses"):
+        with caplog.at_level(logging.ERROR, logger="dinary.api.controllers.expense_editing"):
             resp = client.patch("/api/expenses/1", json={"update_rule": True})
         assert resp.status_code == 204
 
@@ -411,7 +411,9 @@ def _rate_by_day(_con, amount: Decimal, currency: str, expense_date: date) -> De
 @allure.epic("Expenses")
 @allure.feature("API")
 @allure.story("PATCH /api/expenses/{id} date")
-@patch("dinary.api.controllers.expenses.convert_to_accounting_amount", side_effect=_rate_by_day)
+@patch(
+    "dinary.api.controllers.expense_editing.convert_to_accounting_amount", side_effect=_rate_by_day
+)
 class TestPatchExpenseDate:
     def _seed_manual(self, *, receipt_id=None):
         con = storage.get_connection()

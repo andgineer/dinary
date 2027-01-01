@@ -25,6 +25,7 @@ from dinary.db.classification_rules import (
     classify_by_rules,
     create_or_update_rule,
 )
+from dinary.db.event_tags import resolve_effective_tag_ids
 from dinary.db.expenses import enqueue_for_logging
 from dinary.db.receipts import (
     JOURNAL_CORRECTION_COMMENT,
@@ -34,7 +35,6 @@ from dinary.db.receipts import (
     update_receipt_item,
 )
 from dinary.db.storage import connection, transaction
-from dinary.sheets.sheet_mapping import load_event_auto_tag_ids
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,6 @@ class _ReceiptContext:
     currency: str
     accounting_rate: Decimal
     auto_event_id: int | None
-    event_auto_tag_ids: list[int]
     rule_hits: dict[int, RuleHit]
     llm_results: dict[int, ClassificationResult]
     store_id: int | None
@@ -89,6 +88,19 @@ def _user_rule(conn: sqlite3.Connection, chain_id: int | None, norm: str) -> Rul
     """The user may have corrected this product while the model was answering."""
     hit = classify_by_rules(conn, chain_id, norm) if norm else None
     return hit if hit is not None and hit.source == "user_correction" else None
+
+
+def _write_tags(
+    conn: sqlite3.Connection,
+    expense_id: int,
+    tag_ids: list[int],
+    event_id: int | None,
+) -> None:
+    for tag_id in resolve_effective_tag_ids(conn, tag_ids, event_id):
+        conn.execute(
+            "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?, ?)",
+            [expense_id, tag_id],
+        )
 
 
 def _write_single_item(
@@ -171,14 +183,7 @@ def _write_single_item(
             ),
         )
 
-    seen: set[int] = set()
-    for tag_id in [*tag_ids_for_item, *ctx.event_auto_tag_ids]:
-        if tag_id not in seen:
-            seen.add(tag_id)
-            conn.execute(
-                "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?, ?)",
-                [expense_id, tag_id],
-            )
+    _write_tags(conn, expense_id, tag_ids_for_item, ctx.auto_event_id)
 
 
 def _write_journal_correction(
@@ -211,11 +216,7 @@ def _write_journal_correction(
     )
     expense_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
     enqueue_for_logging(conn, expense_id)
-    for tag_id in ctx.event_auto_tag_ids:
-        conn.execute(
-            "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?, ?)",
-            [expense_id, tag_id],
-        )
+    _write_tags(conn, expense_id, [], ctx.auto_event_id)
 
 
 def _journal_reconciliation(
@@ -307,9 +308,6 @@ def persist_classification_results(
         reconciliation = _journal_reconciliation(conn, job, receipt_total)
 
         auto_event_id = _find_auto_attach_event(conn, receipt_dt)
-        event_auto_tag_ids: list[int] = (
-            load_event_auto_tag_ids(conn, auto_event_id) if auto_event_id is not None else []
-        )
         currency = receipt_currency(job.url)
         if settings.accounting_currency.upper() != currency:
             try:
@@ -332,7 +330,6 @@ def persist_classification_results(
             currency=currency,
             accounting_rate=accounting_rate,
             auto_event_id=auto_event_id,
-            event_auto_tag_ids=event_auto_tag_ids,
             rule_hits=rule_hits,
             llm_results=llm_results,
             store_id=store_id,

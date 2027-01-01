@@ -210,7 +210,7 @@ class TestPostExpenseFailurePropagation:
             raise RuntimeError(msg)
 
         with (
-            patch("dinary.api.controllers.expenses.insert_expense", side_effect=boom),
+            patch("dinary.api.controllers.expense_creation.insert_expense", side_effect=boom),
             patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate),
         ):
             resp = client.post(
@@ -244,7 +244,9 @@ class TestPostExpenseFailurePropagation:
             msg = "simulated constraint"
             raise sqlite3.IntegrityError(msg)
 
-        with patch("dinary.api.controllers.expenses.insert_expense", side_effect=bad_insert):
+        with patch(
+            "dinary.api.controllers.expense_creation.insert_expense", side_effect=bad_insert
+        ):
             resp = client.post(
                 "/api/expenses",
                 json={

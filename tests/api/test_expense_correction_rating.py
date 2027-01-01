@@ -25,7 +25,7 @@ from dinary.api.controllers.expense_corrections import (
     CategoryCorrectionRequest,
     correct_category_sync,
 )
-from dinary.api.controllers.expenses import ExpenseEditRequest, edit_expense_sync
+from dinary.api.controllers.expense_editing import ExpenseEditRequest, edit_expense_sync
 from dinary.api.controllers.rules import approve_rule_category
 from dinary.db import db_migrations, storage
 from dinary.db.classification_rules import RuleSpec, create_or_update_rule

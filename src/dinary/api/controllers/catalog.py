@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from dinary.api.controllers.catalog_writer_errors import CatalogWriteError
 from dinary.db.catalog import VISIBLE_CATEGORY_PREDICATE, get_catalog_version
 from dinary.db.classification_rules import count_rule_tag_references
-from dinary.sheets.sheet_mapping import decode_auto_tags_value
+from dinary.db.event_tags import decode_auto_tags_value
 
 # ---------------------------------------------------------------------------
 # Shared Pydantic models

@@ -15,10 +15,10 @@ from dinary.adapters.receipts.types import QrPayload
 from dinary.api.http_errors import value_error_as_422
 from dinary.background.sheet_logging.sheet_logging import notify_new_work
 from dinary.config import settings
+from dinary.db.event_tags import resolve_effective_tag_ids
 from dinary.db.expenses import enqueue_for_logging, validate_expense_refs
 from dinary.db.receipts import complete_job
 from dinary.db.storage import transaction
-from dinary.sheets.sheet_mapping import resolve_effective_tag_ids
 
 
 class ResolveReceiptRequest(BaseModel):
