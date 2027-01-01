@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { getReviewFeed, confirmAllRules } from "../src/api/review.js";
+import { approveRule, getReviewFeed, confirmAllRules } from "../src/api/review.js";
 
 beforeEach(async () => {
   await allure.epic("Review & Rules");
@@ -47,5 +47,22 @@ describe("review API URLs", () => {
     expect(url).toBe("/api/rules/confirm-all");
     expect(opts.method).toBe("POST");
     expect(JSON.parse(opts.body)).toEqual({ rule_ids: [1, 2, 3] });
+  });
+
+  it("approveRule PATCHes the rule category with its tags", async () => {
+    globalThis.fetch = vi.fn(async () => okJson({ updated_expenses_count: 1 }));
+    await approveRule(7, 2, [5]);
+    const [url, opts] = globalThis.fetch.mock.calls[0];
+    expect(url).toBe("/api/rules/7/category");
+    expect(opts.method).toBe("PATCH");
+    expect(JSON.parse(opts.body)).toEqual({ category_id: 2, tag_ids: [5] });
+  });
+
+  it("approveRule sends an empty tag list and omits tags that are not given", async () => {
+    globalThis.fetch = vi.fn(async () => okJson({ updated_expenses_count: 1 }));
+    await approveRule(7, 2, []);
+    await approveRule(7, 2);
+    const bodies = globalThis.fetch.mock.calls.map(([, opts]) => JSON.parse(opts.body));
+    expect(bodies).toEqual([{ category_id: 2, tag_ids: [] }, { category_id: 2 }]);
   });
 });

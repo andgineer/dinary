@@ -15,9 +15,9 @@ export function confirmAllRules(ruleIds) {
   });
 }
 
-export function approveRule(ruleId, categoryId) {
+export function approveRule(ruleId, categoryId, tagIds) {
   return apiRequest(`/api/rules/${ruleId}/category`, {
     method: "PATCH",
-    body: { category_id: categoryId },
+    body: { category_id: categoryId, tag_ids: tagIds },
   });
 }

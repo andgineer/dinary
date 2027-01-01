@@ -6,7 +6,10 @@ import ExpenseEditSheet from "../src/components/ExpenseEditSheet.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useReviewStore } from "../src/stores/review.js";
 import { useCommentsStore } from "../src/stores/comments.js";
+import { useToastStore } from "../src/stores/toast.js";
+import * as expenseCorrections from "../src/api/expenseCorrections.js";
 import * as recurringApi from "../src/api/recurring.js";
+import * as reviewApi from "../src/api/review.js";
 import { makePrefill } from "./_recurringFixtures.js";
 
 beforeEach(async () => {
@@ -389,7 +392,7 @@ describe("ExpenseEditSheet — save (expense path)", () => {
   });
 });
 
-describe("ExpenseEditSheet — save (rule item path)", () => {
+describe("ExpenseEditSheet — rule mode", () => {
   const RULE_ITEM = {
     id: 7,
     expense_id: 42,
@@ -397,47 +400,76 @@ describe("ExpenseEditSheet — save (rule item path)", () => {
     tags: [{ id: 2, name: "health" }],
   };
 
-  it("calls correct() then updateExpense() with tag_ids and update_rule, and emits close", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    useCatalogStore(pinia).replaceSnapshot(CATALOG);
-    const reviewStore = useReviewStore(pinia);
-    const correctSpy = vi.spyOn(reviewStore, "correct").mockResolvedValue();
-    const updateSpy = vi.spyOn(reviewStore, "updateExpense").mockResolvedValue();
+  function mountRule(ruleItem = RULE_ITEM) {
+    const { pinia, wrapper } = mountSheet({ expense: null, ruleItem });
+    const approve = vi.spyOn(reviewApi, "approveRule").mockResolvedValue({ updated_expenses_count: 1 });
+    const edit = vi.spyOn(expenseCorrections, "editExpense").mockResolvedValue({});
+    const toast = vi.spyOn(useToastStore(pinia), "show");
+    return { pinia, wrapper, approve, edit, toast };
+  }
 
-    const wrapper = mount(ExpenseEditSheet, {
-      props: { open: true, expense: null, suggestions: [], ruleItem: RULE_ITEM },
-      global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB, CategorySheet: true } },
-    });
-
+  async function clickSave(wrapper) {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
+  }
 
-    expect(correctSpy).toHaveBeenCalledWith(RULE_ITEM, 11);
-    expect(updateSpy).toHaveBeenCalledWith(
-      42,
-      expect.objectContaining({ tag_ids: expect.arrayContaining([2]), update_rule: true }),
-    );
-    expect(wrapper.emitted("close")).toBeTruthy();
+  it("shows only the category and tags", () => {
+    const { wrapper } = mountRule();
+    expect(wrapper.find('[data-testid="category-chip"]').text()).toContain("cafe");
+    expect(wrapper.find('[data-testid="tag-toggle-2"]').classes()).toContain("is-on");
+    expect(wrapper.find('[data-testid="event-select"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="comment-input"]').exists()).toBe(false);
   });
 
-  it("uses ruleItem.id as expenseId when expense_id is absent", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    useCatalogStore(pinia).replaceSnapshot(CATALOG);
-    const reviewStore = useReviewStore(pinia);
-    vi.spyOn(reviewStore, "correct").mockResolvedValue();
-    const updateSpy = vi.spyOn(reviewStore, "updateExpense").mockResolvedValue();
+  it("saves the category and tags with one approval and no expense write", async () => {
+    const { wrapper, approve, edit } = mountRule();
+    await wrapper.find('[data-testid="tag-toggle-1"]').trigger("click");
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
+    await clickSave(wrapper);
 
-    const wrapper = mount(ExpenseEditSheet, {
-      props: { open: true, expense: null, suggestions: [], ruleItem: { id: 99, category_id: 10, tags: [] } },
-      global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB, CategorySheet: true } },
-    });
+    expect(approve.mock.calls).toEqual([[7, 10, [2, 1]]]);
+    expect(edit).not.toHaveBeenCalled();
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
 
-    await wrapper.find('[data-testid="save-btn"]').trigger("click");
-    await flushPromises();
+  it("sends an empty tag list when every tag is removed", async () => {
+    const { wrapper, approve } = mountRule();
+    await wrapper.find('[data-testid="tag-toggle-2"]').trigger("click");
+    await clickSave(wrapper);
+    expect(approve.mock.calls).toEqual([[7, 11, []]]);
+  });
 
-    expect(updateSpy).toHaveBeenCalledWith(99, expect.objectContaining({ update_rule: true }));
+  it("drops a rule tag that was hidden after the list was loaded", async () => {
+    const { wrapper, approve } = mountRule({ ...RULE_ITEM, tags: [{ id: 2 }, { id: 3 }] });
+    expect(wrapper.find('[data-testid="tag-toggle-3"]').exists()).toBe(false);
+    await clickSave(wrapper);
+    expect(approve.mock.calls).toEqual([[7, 11, [2]]]);
+  });
+
+  it("approves a rule that has no expense ID", async () => {
+    const { wrapper, approve, edit } = mountRule({ ...RULE_ITEM, id: 99, expense_id: null });
+    await clickSave(wrapper);
+    expect(approve.mock.calls).toEqual([[99, 11, [2]]]);
+    expect(edit).not.toHaveBeenCalled();
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+
+  it("keeps the sheet open with its draft after a failure, and a retry saves it", async () => {
+    const { wrapper, approve, edit, toast } = mountRule();
+    approve.mockRejectedValueOnce(new Error("Server error"));
+    await wrapper.find('[data-testid="tag-toggle-1"]').trigger("click");
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
+    await clickSave(wrapper);
+
+    expect(toast.mock.calls).toEqual([["Server error", "error"]]);
+    expect(wrapper.emitted("close")).toBeFalsy();
+    expect(wrapper.find('[data-testid="category-chip"]').text()).toContain("groceries");
+    expect(wrapper.find('[data-testid="tag-toggle-1"]').classes()).toContain("is-on");
+
+    await clickSave(wrapper);
+    expect(approve.mock.calls).toEqual([[7, 10, [2, 1]], [7, 10, [2, 1]]]);
+    expect(edit).not.toHaveBeenCalled();
+    expect(wrapper.emitted("close")).toHaveLength(1);
   });
 });
 

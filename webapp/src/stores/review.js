@@ -131,16 +131,17 @@ export const useReviewStore = defineStore("review", () => {
     }
   }
 
-  async function correct(item, categoryId) {
+  // Resolves to whether the correction was saved; a failure has already been shown.
+  async function correct(item, categoryId, tagIds) {
     const toast = useToastStore();
     const catalog = useCatalogStore();
     try {
       let result;
       const isExpenseCorrection = item.review_kind === "expense_correction";
       if (isExpenseCorrection) {
-        result = await correctCategory(item.expense_id ?? item.id, categoryId, "single");
+        result = await correctCategory(item.expense_id, categoryId, "single");
       } else {
-        result = await approveRule(item.id, categoryId);
+        result = await approveRule(item.id, categoryId, tagIds);
       }
       const count = result?.updated_expenses_count ?? result?.count ?? item.count ?? 1;
       const cat = catalog.findCategoryById(categoryId);
@@ -152,9 +153,8 @@ export const useReviewStore = defineStore("review", () => {
       );
       doubtfulCount.value = Math.max(0, doubtfulCount.value - 1);
       if (isExpenseCorrection) {
-        const expenseId = item.expense_id ?? item.id;
         expenses.value = expenses.value.map((e) =>
-          e.id === expenseId
+          e.id === item.expense_id
             ? { ...e, category_id: categoryId, category_name: catName, confidence_level: 4 }
             : e,
         );
@@ -170,8 +170,10 @@ export const useReviewStore = defineStore("review", () => {
       _markLedgerChanged();
       const suffix = isExpenseCorrection ? "" : " · rule saved";
       toast.show(`Updated ${count} expenses → ${catName}${suffix}`, "success");
+      return true;
     } catch (err) {
       toast.show(err?.message || "Correction failed", "error");
+      return false;
     }
   }
 
@@ -251,12 +253,12 @@ export const useReviewStore = defineStore("review", () => {
         items.value.some(
           (i) =>
             i.review_kind === "expense_correction" &&
-            (i.expense_id ?? i.id) === id,
+            i.expense_id === id,
         );
       if (payload.update_rule || confirmsCorrection) {
         const removed = items.value.filter(
           (i) =>
-            (i.expense_id ?? i.id) === id &&
+            i.expense_id === id &&
             i.is_doubtful &&
             (payload.update_rule || i.review_kind === "expense_correction"),
         );

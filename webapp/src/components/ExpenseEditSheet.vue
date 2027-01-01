@@ -89,7 +89,12 @@ watch(
     const src = source.value;
     selectedCategoryId.value = src?.category_id != null ? Number(src.category_id) : null;
     categorySelected.value = false;
-    selectedTagIds.value = new Set((src?.tags ?? []).map((t) => Number(t.id ?? t)));
+    const tagIds = (src?.tags ?? []).map((t) => Number(t.id ?? t));
+    // The server refuses hidden tags on a rule, and a loaded rule can still list one.
+    const hiddenTagIds = new Set(
+      props.expense ? [] : catalog.inactiveTags.map((t) => Number(t.id)),
+    );
+    selectedTagIds.value = new Set(tagIds.filter((id) => !hiddenTagIds.has(id)));
     selectedEventId.value = props.expense?.event_id != null ? Number(props.expense.event_id) : null;
     scope.value = "single";
     updateRule.value = false;
@@ -220,10 +225,10 @@ async function save() {
           : {}),
       });
     } else if (props.ruleItem) {
-      await reviewStore.correct(props.ruleItem, selectedCategoryId.value);
-      const expenseId = props.ruleItem.expense_id ?? props.ruleItem.id;
-      await reviewStore.updateExpense(expenseId, { tag_ids: [...selectedTagIds.value], update_rule: true });
-      reviewStore.patchExpense(expenseId, { tags: _resolvedTags() });
+      const saved = await reviewStore.correct(props.ruleItem, selectedCategoryId.value, [
+        ...selectedTagIds.value,
+      ]);
+      if (!saved) return;
     }
     emit("close");
   } finally {
@@ -334,7 +339,7 @@ function onReceiptResolved() {
     </div>
 
     <!-- Event -->
-    <div class="field-block">
+    <div v-if="expense" class="field-block">
       <div class="field-label">EVENT</div>
       <select
         class="event-select"
@@ -350,7 +355,7 @@ function onReceiptResolved() {
     </div>
 
     <!-- Comment -->
-    <div class="field-block">
+    <div v-if="expense" class="field-block">
       <div class="field-label">COMMENT</div>
       <CommentField v-model="comment" :category-id="selectedCategoryId" />
     </div>

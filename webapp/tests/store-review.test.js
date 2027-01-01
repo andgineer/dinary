@@ -68,7 +68,34 @@ describe("review store: correct()", () => {
 
     await store.correct(store.items[0], 2);
 
-    expect(spy).toHaveBeenCalledWith(7, 2);
+    expect(spy).toHaveBeenCalledWith(7, 2, undefined);
+  });
+
+  it("passes the rule tags to approveRule and reports that the rule was saved", async () => {
+    const spy = vi.spyOn(reviewApi, "approveRule").mockResolvedValueOnce({ updated_expenses_count: 1 });
+    seedCatalog();
+    const store = useReviewStore();
+    store.items = [{ id: 7, expense_id: null, is_doubtful: true, name: "hleb", count: 1 }];
+
+    expect(await store.correct(store.items[0], 2, [5])).toBe(true);
+
+    expect(spy).toHaveBeenCalledWith(7, 2, [5]);
+    expect(store.items).toHaveLength(0);
+  });
+
+  it("shows one error, keeps the item and reports the failure when approval fails", async () => {
+    vi.spyOn(reviewApi, "approveRule").mockRejectedValueOnce(new Error("Server error"));
+    seedCatalog();
+    const showSpy = vi.spyOn(useToastStore(), "show");
+    const store = useReviewStore();
+    store.items = [{ id: 7, expense_id: 42, is_doubtful: true, name: "hleb", count: 1 }];
+    store.doubtfulCount = 1;
+
+    expect(await store.correct(store.items[0], 2, [5])).toBe(false);
+
+    expect(showSpy.mock.calls).toEqual([["Server error", "error"]]);
+    expect(store.items).toHaveLength(1);
+    expect(store.doubtfulCount).toBe(1);
   });
 
   it("confirms an expense correction without calling the rules API", async () => {
@@ -531,6 +558,18 @@ describe("review store: updateExpense()", () => {
     await store.updateExpense(42, { update_rule: true });
 
     expect(store.items.map((i) => i.id)).toEqual([8]);
+    expect(store.doubtfulCount).toBe(1);
+  });
+
+  it("keeps a rule without an expense ID whose own ID equals the edited expense", async () => {
+    vi.spyOn(expenseCorrections, "editExpense").mockResolvedValueOnce({});
+    const store = useReviewStore();
+    store.items = [{ id: 42, expense_id: null, is_doubtful: true, name: "hleb" }];
+    store.doubtfulCount = 1;
+
+    await store.updateExpense(42, { update_rule: true });
+
+    expect(store.items).toHaveLength(1);
     expect(store.doubtfulCount).toBe(1);
   });
 

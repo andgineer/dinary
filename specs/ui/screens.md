@@ -462,6 +462,9 @@ Tapping any row, the Edit pencil, the Edit panel button (or releasing a long swi
 
 - **Manual expense** (`receipt_id == null`): AMOUNT block visible at top, followed by a DATE field prefilled with the expense's date as the user sees it. Footer Delete is ghost-danger (outline only).
 - **Receipt-backed expense**: no AMOUNT block and no DATE field, because the fiscal receipt fixes both; instead a small `FROM RECEIPT` pill next to the EDIT EXPENSE eyebrow. SCOPE radios appear at the bottom of the body (`Only this` / `Last month` / `This year` / `All history`, default `single`). "Also update rule" checkbox below SCOPE if the source has `has_rule`. Footer Delete reads "Delete receipt" with a danger-tint background fill.
+- **Doubtful rule**: only CATEGORY and TAGS, prefilled from the rule. Save approves the rule with both in one request, and the category reaches every linked expense. The tags belong to the rule: they apply to expenses created from it later, and the tags of existing expenses stay as they are.
+
+If saving fails, the sheet shows one error and stays open with everything the user entered.
 
 Save is sky-blue `#60a5fa`, disabled until a category is selected.
 
