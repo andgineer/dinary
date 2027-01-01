@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, enableAutoUnmount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ExpenseForm from "../src/components/ExpenseForm.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
@@ -62,12 +62,15 @@ async function resetQueueDb() {
 
 let pinia;
 
+enableAutoUnmount(afterEach);
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 15, 12) });
-  pinia = createPinia();
-  setActivePinia(pinia);
   localStorage.clear();
   await resetQueueDb();
+  // After the awaits: a store action left over from an earlier test re-activates its own pinia.
+  pinia = createPinia();
+  setActivePinia(pinia);
   vi.spyOn(flushQueueModule, "flushQueue").mockResolvedValue();
   globalThis.fetch = vi.fn(async (url) => {
     const u = String(url);
