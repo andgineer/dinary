@@ -1,7 +1,11 @@
 """Tests for healthcheck pure helpers."""
 
+import importlib
+from unittest.mock import MagicMock
+
 import allure
 
+from dinary.db import storage
 from tasks.devtools.constants import REPLICA_DB_NAME, REPLICA_LITESTREAM_DIR
 from tasks.healthcheck import (
     _build_replica_sync_script,
@@ -9,7 +13,10 @@ from tasks.healthcheck import (
     _parse_litestream_errors,
     _parse_sync_output,
     _sync_divergence_messages,
+    healthcheck,
 )
+
+from _local_clock import set_clock
 
 
 @allure.epic("Infrastructure")
@@ -145,3 +152,36 @@ class TestParseLitestreamErrors:
 
     def test_non_numeric_first_line_is_ignored(self):
         assert _parse_litestream_errors("bash: journalctl: not found") == (0, "")
+
+
+@allure.epic("Infrastructure")
+@allure.feature("Healthcheck")
+@allure.story("Yesterday's total")
+def test_yesterday_is_the_recorded_local_day(db, monkeypatch, capsys):  # noqa: ARG001
+    """Belgrade time: 00:10 on 2 June and the current moment are both still the day before in UTC."""
+    set_clock(monkeypatch, "2026-06-03T00:30:00+02:00")
+    monkeypatch.setattr("tasks.db._LOCAL_DB_PATH", storage.DB_PATH)
+    # The task of the same name hides the module in the ``tasks`` package.
+    monkeypatch.setattr(importlib.import_module("tasks.healthcheck"), "_env", dict)
+    with storage.connection() as con:
+        con.execute("INSERT INTO category_groups (id, name, sort_order) VALUES (1, 'Food', 1)")
+        con.execute(
+            "INSERT INTO categories (id, name, group_id, code) VALUES (1, 'food', 1, 'food')"
+        )
+        con.execute(
+            "INSERT INTO exchange_rates (source_currency, target_currency, date, rate)"
+            " VALUES ('EUR', 'RSD', '2026-06-02', 117)"
+        )
+        con.executemany(
+            "INSERT INTO expenses"
+            " (datetime, amount, amount_original, currency_original, category_id)"
+            " VALUES (?, 0, ?, 'RSD', 1)",
+            [
+                ("2026-06-01 23:50:00+02:00", 1),
+                ("2026-06-02 00:10:00+02:00", 10),
+                ("2026-06-02 23:50:00+02:00", 100),
+                ("2026-06-03 00:10:00+02:00", 1000),
+            ],
+        )
+    healthcheck.body(MagicMock())
+    assert "yesterday total 110 RSD" in capsys.readouterr().out

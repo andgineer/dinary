@@ -2,12 +2,12 @@
 
 import sys
 from datetime import UTC
-from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import timedelta as _timedelta
 
 from invoke import task
 
+from dinary.local_day import local_today
 from tasks.db import open_local_db
 from tasks.devtools.constants import REPLICA_DB_NAME, REPLICA_LITESTREAM_DIR
 from tasks.devtools.env import _env, tunnel
@@ -329,7 +329,7 @@ def healthcheck(c, prod=False):  # noqa: ARG001
         print("OK: no litestream errors in last 24h")
         _healthcheck_replica_sync()
 
-    yesterday = (_date.today() - _timedelta(days=1)).isoformat()
+    yesterday = (local_today() - _timedelta(days=1)).isoformat()
     results = _healthcheck_run_queries(
         c,
         prod,
@@ -397,10 +397,11 @@ def healthcheck(c, prod=False):  # noqa: ARG001
             " ORDER BY e.id DESC LIMIT 1),"
             " '')"
         ),
+        # The sqlite3 CLI on the server has no local_day().
         prev_day_total=(
             f"SELECT COALESCE(GROUP_CONCAT(currency_original || ':' || total, ','), '')"  # noqa: S608
             f" FROM (SELECT currency_original, SUM(amount_original) AS total"
-            f" FROM expenses WHERE DATE(datetime) = '{yesterday}'"
+            f" FROM expenses WHERE substr(datetime, 1, 10) = '{yesterday}'"
             f" GROUP BY currency_original)"
         ),
     )
