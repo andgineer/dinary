@@ -197,6 +197,35 @@ describe("ReceiptCascadeCard — job error banner", () => {
   });
 });
 
+describe("ReceiptCascadeCard — job times with an offset", () => {
+  const withOffset = (minutesAgo) =>
+    `${sqliteTimestamp(new Date(Date.now() - minutesAgo * 60_000))}+00:00`;
+  const mountJob = (job) =>
+    mountCard({
+      loading: false,
+      cascade: { ...CASCADE, job: { retry_count: 1, last_error: null, retry_after: null, ...job } },
+    });
+
+  it.each([
+    [1, false],
+    [6, true],
+  ])("in_progress for %i min: stuck is %s", (minutes, stuck) => {
+    const wrapper = mountJob({ status: "in_progress", last_attempted_at: withOffset(minutes) });
+    expect(wrapper.text().includes("appears stuck")).toBe(stuck);
+    expect(wrapper.find('[data-testid="job-resolve-btn"]').exists()).toBe(stuck);
+  });
+
+  it("poisoned: shows the age of the last attempt", () => {
+    const wrapper = mountJob({ status: "poisoned", last_attempted_at: withOffset(7) });
+    expect(wrapper.text()).toContain("Last attempt: 7m ago");
+  });
+
+  it("pending: shows when the next retry is", () => {
+    const wrapper = mountJob({ status: "pending", retry_after: withOffset(-10) });
+    expect(wrapper.text()).not.toContain("Invalid Date");
+  });
+});
+
 describe("ReceiptCascadeCard — resolve flow", () => {
   function poisonedCascade() {
     return {

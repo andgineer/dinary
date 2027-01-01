@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import { Power } from "@lucide/vue";
+import { parseServerTime } from "../composables/serverTime.js";
 import StatusDot from "./StatusDot.vue";
 
 const props = defineProps({
@@ -28,8 +29,7 @@ const statusDot = computed(() => STATUS_DOTS[props.provider.status] ?? "off");
 
 function formatRemaining(iso, now) {
   if (!iso) return null;
-  const deadline = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
-  const ms = deadline.getTime() - now;
+  const ms = parseServerTime(iso) - now;
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return "<1 min";

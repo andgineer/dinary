@@ -121,6 +121,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 | `ruleForm` | `composables/ruleForm.js` | Form state of `RuleSheet`: built from a server proposal, an existing rule, or an expense still waiting to sync, and validated into a request body with per-field errors. |
 | `recurringFormat` | `composables/recurringFormat.js` | Local-day, money, totals, period and cache-age formatting shared by the Recurring screen, `RuleSheet` and `LastSavedCard`. |
 | `ruleList` | `composables/ruleList.js` | Order of the rules in **My rules** and which of them are shown before the section is expanded. |
+| `parseServerTime` | `composables/serverTime.js` | Every time the server sends, with or without a UTC offset, as epoch milliseconds. A time without an offset is UTC. |
 | `createPendingDb` | `composables/pendingDb.js` | IndexedDB access shared by the expense and receipt queue stores, one connection per database (see [pwa-offline.md](../reference/pwa-offline.md#indexeddb-reconnect-pattern)). |
 | `useCatalogManage` | `composables/catalogManage.js` | Local manage-mode state + action runner shared by every catalog-editing surface inside `ExpenseForm`. |
 | `resolveUiLang` | `composables/uiLang.js` | Resolves the category-template UI language: first two letters of `navigator.language`, lowercased, falling back to `ru` if absent from the available language set. Used by the category template store when the user has not chosen a language yet. |

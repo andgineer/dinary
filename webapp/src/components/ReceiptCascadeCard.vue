@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref } from "vue";
 import CategorySheet from "./CategorySheet.vue";
+import { formatAge } from "../composables/recurringFormat.js";
+import { parseServerTime } from "../composables/serverTime.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 
@@ -27,19 +29,8 @@ function formatDate(iso) {
 
 function formatDateTime(iso) {
   if (!iso) return "—";
-  const d = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
+  const d = new Date(parseServerTime(iso));
   return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-function formatRelative(iso) {
-  if (!iso) return "—";
-  const then = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
-  const diffMin = Math.floor((Date.now() - then.getTime()) / 60_000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
 }
 
 const job = computed(() => props.cascade?.job ?? null);
@@ -64,7 +55,7 @@ const jobHeading = computed(() => {
 
 const isStuckInProgress = computed(() => {
   if (job.value?.status !== "in_progress" || !job.value.last_attempted_at) return false;
-  return Date.now() - new Date(`${job.value.last_attempted_at.replace(" ", "T")}Z`).getTime() > STUCK_THRESHOLD_MS;
+  return Date.now() - parseServerTime(job.value.last_attempted_at) > STUCK_THRESHOLD_MS;
 });
 
 const showResolveButton = computed(() => {
@@ -107,7 +98,7 @@ async function onCategorySelect(categoryId) {
           <template v-else-if="job.status === 'in_progress'">Tried {{ job.retry_count }} times, currently running.</template>
         </div>
         <div v-if="job.status === 'poisoned'" class="job-banner-footer">
-          Tried {{ job.retry_count }} times · Last attempt: {{ formatRelative(job.last_attempted_at) }}
+          Tried {{ job.retry_count }} times · Last attempt: {{ job.last_attempted_at ? formatAge(parseServerTime(job.last_attempted_at)) : "—" }}
         </div>
         <div v-if="job.status === 'in_progress' && isStuckInProgress" class="job-banner-warning">
           Processing appears stuck — you can create an expense manually. If the automatic

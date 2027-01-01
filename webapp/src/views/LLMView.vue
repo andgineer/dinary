@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import { useLlmStore } from "../stores/llm.js";
 import { useNow } from "../composables/useNow.js";
+import { parseServerTime } from "../composables/serverTime.js";
 import { useOnline } from "../composables/useOnline.js";
 import { useToastStore } from "../stores/toast.js";
 import HealthSummaryCard from "../components/HealthSummaryCard.vue";
@@ -30,7 +31,7 @@ function hasExpiredCooldown() {
     (p) =>
       p.status === "cooling" &&
       p.cooldown_until &&
-      new Date(p.cooldown_until).getTime() <= Date.now(),
+      parseServerTime(p.cooldown_until) <= Date.now(),
   );
 }
 

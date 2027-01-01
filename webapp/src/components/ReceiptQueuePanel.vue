@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from "vue";
 import CategorySheet from "./CategorySheet.vue";
+import { formatAge } from "../composables/recurringFormat.js";
+import { parseServerTime } from "../composables/serverTime.js";
 import { useOnline } from "../composables/useOnline.js";
 import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
@@ -22,17 +24,6 @@ function statusLabel(status) {
 
 function statusChipClass(status) {
   return STATUS_CHIP_CLASSES[status] ?? "";
-}
-
-function formatAge(iso) {
-  if (!iso) return "";
-  const then = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
-  const diffMin = Math.floor((Date.now() - then.getTime()) / 60_000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
 }
 
 const resolveItem = ref(null);
@@ -102,7 +93,7 @@ async function onCategorySelect(categoryId) {
       <div class="stuck-row-meta">
         <span class="queue-chip" :class="statusChipClass(item.status)">{{ statusLabel(item.status) }}</span>
         <span v-if="item.retry_count > 0" class="stuck-retries">{{ item.retry_count }} retries</span>
-        <span class="stuck-age">{{ formatAge(item.created_at) }}</span>
+        <span class="stuck-age">{{ item.created_at ? formatAge(parseServerTime(item.created_at)) : "" }}</span>
         <button
           type="button"
           class="stuck-resolve-btn"
