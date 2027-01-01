@@ -9,6 +9,8 @@
 //
 // The country is detected from the URL itself — the user never picks one.
 
+import { localIsoDay } from "./recurringFormat.js";
+
 const SERBIAN_HOST_FRAGMENT = "suf.purs.gov.rs";
 const MONTENEGRIN_HOST_FRAGMENTS = ["mapr.tax.gov.me", "efitest.tax.gov.me"];
 
@@ -41,7 +43,7 @@ function parseSerbianReceiptUrl(url) {
   const msLo = view.getUint32(37, false);
   const ms = msHi * 0x100000000 + msLo;
 
-  const date = new Date(ms).toISOString().slice(0, 10);
+  const date = localIsoDay(new Date(ms));
   return { amount, date, currency: "RSD" };
 }
 

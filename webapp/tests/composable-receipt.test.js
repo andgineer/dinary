@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { isFiscalReceiptUrl, parseReceiptUrl } from "../src/composables/receipt.js";
 
 beforeEach(async () => {
@@ -36,6 +36,8 @@ describe("isFiscalReceiptUrl", () => {
 });
 
 describe("parseReceiptUrl", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   function buildVlPayload(amountUnits, ms) {
     // The fiscal receipt v= payload has:
     //   bytes 25..32 : amount (uint64 little-endian, in 1/10000 units)
@@ -53,12 +55,19 @@ describe("parseReceiptUrl", () => {
   }
 
   it("extracts amount (in 1/10000 of a unit) and date from a known payload", () => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
     const ms = Date.UTC(2026, 4, 4, 12, 30, 0);
     const vl = buildVlPayload(1234500, ms);
     const out = parseReceiptUrl(`https://suf.purs.gov.rs/v/?vl=${vl}`);
     expect(out.amount).toBeCloseTo(123.45, 5);
     expect(out.date).toBe("2026-05-04");
     expect(out.currency).toBe("RSD");
+  });
+
+  it("dates a Serbian receipt by the local day of the purchase", () => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    const vl = buildVlPayload(1234500, Date.UTC(2026, 4, 4, 22, 30));
+    expect(parseReceiptUrl(`https://suf.purs.gov.rs/v/?vl=${vl}`).date).toBe("2026-05-05");
   });
 
   it("throws when the vl parameter is missing", () => {

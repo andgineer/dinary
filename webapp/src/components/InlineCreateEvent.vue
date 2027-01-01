@@ -2,20 +2,17 @@
 import { computed, onMounted, ref } from "vue";
 import { X, Check } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
+import { localIsoDay } from "../composables/recurringFormat.js";
 import TagPicker from "./TagPicker.vue";
 
 const emit = defineEmits(["save", "cancel"]);
 
 const catalog = useCatalogStore();
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 const nameInput = ref(null);
 const name = ref("");
-const dateFrom = ref(todayIso());
-const dateTo = ref(todayIso());
+const dateFrom = ref(localIsoDay());
+const dateTo = ref(localIsoDay());
 const autoAttachEnabled = ref(false);
 const tagIds = ref([]);
 const error = ref("");

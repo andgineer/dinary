@@ -3,10 +3,7 @@ import { useCatalogStore } from "../stores/catalog.js";
 import { isActive } from "../stores/catalog/selectors.js";
 import { useCurrencyStore } from "../stores/currency.js";
 import { queuedCurrency, queuedDay } from "./queuedExpense.js";
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
+import { localIsoDay } from "./recurringFormat.js";
 
 /** The chosen day at the current local time, with the local UTC offset. */
 export function expenseDatetime(day, now = new Date()) {
@@ -25,7 +22,7 @@ export function useExpenseDraft() {
 
   const amount = ref("");
   const currency = ref("");
-  const date = ref(todayIso());
+  const date = ref(localIsoDay());
   const categoryId = ref(null);
   const eventId = ref(null);
   const tagIds = ref([]);
@@ -44,7 +41,7 @@ export function useExpenseDraft() {
 
   function applyAutoAttachedEvent() {
     if (eventPicked) return;
-    const [match] = catalog.autoAttachEventsOn(date.value || todayIso());
+    const [match] = catalog.autoAttachEventsOn(date.value || localIsoDay());
     const selectable = match && catalog.activeEventsLast().some((e) => e.id === match.id);
     eventId.value = selectable ? match.id : null;
   }
@@ -85,7 +82,7 @@ export function useExpenseDraft() {
     loaded = null;
     amount.value = "";
     comment.value = "";
-    date.value = todayIso();
+    date.value = localIsoDay();
     tagIds.value = [];
     categoryPicked = false;
     eventPicked = false;

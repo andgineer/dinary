@@ -132,6 +132,35 @@ describe("useExpenseDraft: event", () => {
   });
 });
 
+describe("useExpenseDraft: today", () => {
+  const PARTY_ON_15 = { ...SNAPSHOT.events[2], auto_attach_enabled: true };
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Europe/Belgrade", "2026-12-14T23:30:00Z", "2026-12-15", 102],
+    ["Europe/Belgrade", "2026-12-15T23:30:00Z", "2026-12-16", 100],
+    ["America/New_York", "2026-12-16T02:00:00Z", "2026-12-15", 102],
+  ])("in %s at %s is %s, for the date and for the event", (zone, instant, day, eventId) => {
+    vi.stubEnv("TZ", zone);
+    vi.setSystemTime(new Date(instant));
+    catalog.replaceSnapshot({ ...SNAPSHOT, events: [SNAPSHOT.events[0], PARTY_ON_15] });
+    const draft = makeDraft();
+    draft.applyDefaults();
+    expect(draft.date.value).toBe(day);
+    expect(draft.eventId.value).toBe(eventId);
+
+    draft.date.value = "";
+    draft.reset();
+    expect(draft.date.value).toBe(day);
+    expect(draft.eventId.value).toBe(eventId);
+
+    draft.date.value = "";
+    draft.applyDefaults();
+    expect(draft.eventId.value).toBe(eventId);
+  });
+});
+
 describe("useExpenseDraft: entry", () => {
   it("builds the entry to queue", () => {
     const draft = makeDraft();

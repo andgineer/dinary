@@ -126,6 +126,37 @@ describe("IncomeView — currency pill color", () => {
   });
 });
 
+describe("IncomeView — just after midnight in Belgrade", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-14T22:30:00Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("starts on the local day, and returns to it after a save", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    vi.spyOn(income, "add").mockResolvedValue();
+    const wrapper = mountView(pinia);
+    await flushPromises();
+    const date = wrapper.find('[aria-label="Received date"]');
+    expect(date.element.value).toBe("2026-07-15");
+
+    await date.setValue("2026-07-01");
+    await wrapper.find('[aria-label="Amount"]').setValue("5");
+    await wrapper.find(".btn-save-income").trigger("click");
+    await flushPromises();
+    expect(date.element.value).toBe("2026-07-15");
+    wrapper.unmount();
+  });
+});
+
 describe("IncomeView — saving", () => {
   it("starts on the default currency and sends every field", async () => {
     localStorage.setItem("dinary.currency.lastUsed", "EUR");

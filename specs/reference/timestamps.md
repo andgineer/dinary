@@ -23,3 +23,6 @@ The PWA sends a full ISO 8601 timestamp with the client's local timezone offset.
 The server converts it to the user's configured timezone before storing. This
 means the accounting date (used for exchange-rate lookup and display) matches what
 the user sees on their device, not what UTC would report.
+
+The PWA takes "today" from the calendar of the device: the dates a form starts on,
+and the event attached to an expense by its date, follow the local day.

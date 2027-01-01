@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import InlineCreateEvent from "../src/components/InlineCreateEvent.vue";
@@ -19,6 +19,24 @@ beforeEach(() => {
 });
 
 describe("InlineCreateEvent", () => {
+  describe("just after midnight in Belgrade", () => {
+    beforeEach(() => {
+      vi.stubEnv("TZ", "Europe/Belgrade");
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-14T22:30:00Z") });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    it("starts on the local day", () => {
+      const wrapper = mountEvent(createPinia());
+      expect(wrapper.find("#ice-from").element.value).toBe("2026-07-15");
+      expect(wrapper.find("#ice-to").element.value).toBe("2026-07-15");
+    });
+  });
+
   it("emits cancel when the Cancel button is clicked", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

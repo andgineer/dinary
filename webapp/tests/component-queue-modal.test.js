@@ -44,6 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await resetQueueDb();
 });
 
@@ -117,6 +118,7 @@ describe("QueueModal", () => {
   });
 
   it("renders receipt queue items with parsed amount and date", async () => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
     function buildVlPayload(amountUnits, ms) {
       const buf = new Uint8Array(64);
       const view = new DataView(buf.buffer);

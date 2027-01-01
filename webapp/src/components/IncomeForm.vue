@@ -5,6 +5,7 @@ import IncomeFields from "./IncomeFields.vue";
 import { useCurrencyStore } from "../stores/currency.js";
 import { useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";
+import { localIsoDay } from "../composables/recurringFormat.js";
 
 const currency = useCurrencyStore();
 const incomeStore = useIncomeStore();
@@ -14,10 +15,6 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
 });
 const emit = defineEmits(["saved"]);
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function defaultIncomeMonth() {
   const now = new Date();
@@ -30,7 +27,7 @@ function defaultIncomeMonth() {
 const amount = ref("");
 const selectedCurrency = ref("");
 const monthValue = ref(defaultIncomeMonth());
-const dateValue = ref(today());
+const dateValue = ref(localIsoDay());
 const comment = ref("");
 const submitting = ref(false);
 
@@ -72,7 +69,7 @@ async function save() {
     amount.value = "";
     comment.value = "";
     monthValue.value = defaultIncomeMonth();
-    dateValue.value = today();
+    dateValue.value = localIsoDay();
     window.dispatchEvent(new Event("online"));
     emit("saved");
   } catch {
