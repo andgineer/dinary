@@ -3,6 +3,7 @@ import { useCatalogStore } from "../stores/catalog.js";
 import { isActive } from "../stores/catalog/selectors.js";
 import { useCurrencyStore } from "../stores/currency.js";
 import { isDayEntered } from "./dateInput.js";
+import { followingDefault } from "./followingDefault.js";
 import { queuedCurrency, queuedDay } from "./queuedExpense.js";
 import { localIsoDay } from "./recurringFormat.js";
 
@@ -27,7 +28,8 @@ export function useExpenseDraft() {
 
   const amount = ref("");
   const currency = ref("");
-  const date = ref(localIsoDay());
+  const day = followingDefault(() => localIsoDay());
+  const date = day.value;
   const categoryId = ref(null);
   const eventId = ref(null);
   const tagIds = ref([]);
@@ -49,6 +51,11 @@ export function useExpenseDraft() {
     const [match] = catalog.autoAttachEventsOn(date.value || localIsoDay());
     const selectable = match && catalog.activeEventsLast().some((e) => e.id === match.id);
     eventId.value = selectable ? match.id : null;
+  }
+
+  /** Moves a date the user did not pick to the current local day, with its event. */
+  function followToday() {
+    if (day.follow()) applyAutoAttachedEvent();
   }
 
   function applyDefaults() {
@@ -87,7 +94,7 @@ export function useExpenseDraft() {
     loaded = null;
     amount.value = "";
     comment.value = "";
-    date.value = localIsoDay();
+    day.restart();
     tagIds.value = [];
     categoryPicked = false;
     eventPicked = false;
@@ -107,6 +114,7 @@ export function useExpenseDraft() {
 
   // Either the entry to queue or the reason it cannot be saved.
   function buildEntry() {
+    followToday();
     const parsedAmount = Number.parseFloat(String(amount.value).replace(",", "."));
     if (!(parsedAmount > 0)) return { error: "Enter a valid amount" };
     if (!isDayEntered(date.value)) return { error: "Enter a valid date" };
@@ -143,6 +151,7 @@ export function useExpenseDraft() {
     tagIds,
     comment,
     applyDefaults,
+    followToday,
     pickCategory,
     toggleEvent,
     load,

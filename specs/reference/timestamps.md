@@ -32,4 +32,8 @@ takes the offset of the new day. The exchange rate is looked up for that day, an
 expense list shows it as recorded, whatever the timezone of the device.
 
 The PWA takes "today" from the calendar of the device: the dates a form starts on,
-and the event attached to an expense by its date, follow the local day.
+and the event attached to an expense by its date, follow the local day. A form left
+open past midnight moves to the new day when the user returns to the app or saves,
+with the event attached by that day; the income form's month moves by the same rule.
+A date or month the user picked stays, and so does the date of an existing entry being
+corrected.

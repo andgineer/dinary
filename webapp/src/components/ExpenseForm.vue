@@ -19,6 +19,7 @@ import { useCurrencyStore } from "../stores/currency.js";
 import { useCommentsStore } from "../stores/comments.js";
 import { flushQueue } from "../composables/flushQueue.js";
 import { useCatalogManage } from "../composables/catalogManage.js";
+import { onReturnToApp } from "../composables/followingDefault.js";
 import { useExpenseDraft } from "../composables/useExpenseDraft.js";
 import { addResultMessage, validateTagName } from "../composables/addResult.js";
 
@@ -171,6 +172,8 @@ async function handleCreate(kind, value) {
     toast.show(err?.message || `Failed to add ${kind}`, "error");
   }
 }
+
+onReturnToApp(draft.followToday);
 
 function onOnline() {
   void flushQueue();

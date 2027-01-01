@@ -116,6 +116,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 | `receiptGroups` | `composables/receiptGroups.js` | Turns the expense list of `ReviewView` into rows, joining neighbouring expenses of one receipt under a header. |
 | `useExpenseDraft` | `composables/useExpenseDraft.js` | State of the expense entered in `ExpenseForm`: defaults, the picks that beat them (see `screens.md#category-card-replaces-the-v07-groupcategory-dropdowns`), and the validated entry to queue. |
 | `queuedExpense` | `composables/queuedExpense.js` | Currency and day of a queued expense, also of one queued by an early version, as `QueueModal`, the correction form and the queue sweep read them. |
+| `followingDefault` | `composables/followingDefault.js` | A form value that follows its default until the user picks one, and the hook that tells a form the user has returned to the app. Used for the dates of `ExpenseForm` and `IncomeForm` (see [timestamps.md](../reference/timestamps.md#client-supplied-timestamps)). |
 | `dateInput` | `composables/dateInput.js` | Whether a date or month input holds a usable value. The expense and income forms and their edit sheets refuse to save without one. |
 | `useStaleCache` | `composables/useStaleCache.js` | localStorage-backed cache with dirty + last-fetched timestamps. Used by review, income, recurring and comment-suggestion stores. |
 | `commentSuggestions` | `composables/commentSuggestions.js` | Comment normalisation, decayed use weights and the ranking behind `CommentField`. |

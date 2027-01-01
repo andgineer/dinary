@@ -158,6 +158,65 @@ describe("IncomeView — just after midnight in Belgrade", () => {
   });
 });
 
+describe("IncomeView — left open past midnight in Belgrade", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-05T21:50:00Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  async function mountBeforeMidnight() {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    const add = vi.spyOn(income, "add").mockResolvedValue();
+    const wrapper = mountView(pinia);
+    await flushPromises();
+    const field = (name) => wrapper.find(`[aria-label="${name}"]`);
+    await field("Amount").setValue("5");
+    const shown = () => [field("Accounting month").element.value, field("Received date").element.value];
+    expect(shown()).toEqual(["2026-06", "2026-07-05"]);
+    return { wrapper, add, field, shown };
+  }
+
+  const passMidnight = () => vi.setSystemTime(new Date("2026-07-05T22:10:00Z"));
+
+  it("moves the month and the date to the new day on return", async () => {
+    const { wrapper, shown } = await mountBeforeMidnight();
+    passMidnight();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(shown()).toEqual(["2026-07", "2026-07-06"]);
+    wrapper.unmount();
+  });
+
+  it("moves them on save without leaving", async () => {
+    const { wrapper, add } = await mountBeforeMidnight();
+    passMidnight();
+    await wrapper.find(".btn-save-income").trigger("click");
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ month: 7, income_date: "2026-07-06" }));
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["Received date", "2026-07-01", ["2026-07", "2026-07-01"]],
+    ["Accounting month", "2026-05", ["2026-05", "2026-07-06"]],
+  ])("keeps a picked %s", async (label, value, expected) => {
+    const { wrapper, field, shown } = await mountBeforeMidnight();
+    await field(label).setValue(value);
+    passMidnight();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(shown()).toEqual(expected);
+    wrapper.unmount();
+  });
+});
+
 describe("IncomeView — saving", () => {
   it("starts on the default currency and sends every field", async () => {
     localStorage.setItem("dinary.currency.lastUsed", "EUR");

@@ -161,6 +161,91 @@ describe("useExpenseDraft: today", () => {
   });
 });
 
+describe("useExpenseDraft: left open past midnight in Belgrade", () => {
+  const ON_16 = { id: 105, name: "next day", date_from: "2026-12-16", date_to: "2026-12-16", auto_attach_enabled: true };
+
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    vi.setSystemTime(new Date("2026-12-15T22:50:00Z"));
+    catalog.replaceSnapshot({ ...SNAPSHOT, events: [SNAPSHOT.events[0], ON_16] });
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  function startedBeforeMidnight(change = () => {}) {
+    const draft = makeDraft();
+    draft.applyDefaults();
+    draft.amount.value = "5";
+    change(draft);
+    vi.setSystemTime(new Date("2026-12-15T23:10:00Z"));
+    return draft;
+  }
+
+  it("moves to the new day, with its event, when the user returns", () => {
+    const draft = startedBeforeMidnight();
+    expect(draft.date.value).toBe("2026-12-15");
+    draft.followToday();
+    expect(draft.date.value).toBe("2026-12-16");
+    expect(draft.eventId.value).toBe(105);
+  });
+
+  it("moves to the new day, with its event, when saved without leaving", () => {
+    expect(startedBeforeMidnight().buildEntry().entry).toMatchObject({
+      expense_datetime: "2026-12-16T00:10:00+01:00",
+      event_id: 105,
+    });
+  });
+
+  it.each([
+    ["another day", ["2026-12-14"], "2026-12-14", 100],
+    ["the same day again", ["2026-12-14", "2026-12-15"], "2026-12-15", 100],
+    ["no day", [""], "", 105],
+  ])("keeps %s when picked", async (_name, picks, kept, eventId) => {
+    const draft = startedBeforeMidnight((d) => picks.forEach((day) => (d.date.value = day)));
+    draft.followToday();
+    draft.buildEntry();
+    await nextTick();
+    expect(draft.date.value).toBe(kept);
+    expect(draft.eventId.value).toBe(eventId);
+
+    draft.reset();
+    expect(draft.date.value).toBe("2026-12-16");
+    vi.setSystemTime(new Date("2026-12-16T23:10:00Z"));
+    draft.followToday();
+    expect(draft.date.value).toBe("2026-12-17");
+  });
+
+  it("keeps a picked event, and an unselected one while the day stays", () => {
+    const picked = startedBeforeMidnight((d) => {
+      d.toggleEvent(100);
+      d.toggleEvent(100);
+    });
+    expect(picked.buildEntry().entry.event_id).toBe(100);
+
+    const draft = makeDraft();
+    draft.applyDefaults();
+    draft.toggleEvent(105);
+    draft.followToday();
+    expect(draft.eventId.value).toBeNull();
+  });
+
+  it("keeps the day of a queued entry being corrected", () => {
+    const entry = {
+      amount: 5,
+      currency: "EUR",
+      category_id: 12,
+      category_name: "taxi",
+      expense_datetime: "2026-12-15T23:40:00+01:00",
+    };
+    const draft = startedBeforeMidnight((d) => d.load(entry));
+    draft.followToday();
+    expect(draft.buildEntry().entry).toMatchObject({
+      expense_datetime: entry.expense_datetime,
+      event_id: null,
+    });
+  });
+});
+
 describe("useExpenseDraft: entry", () => {
   it("builds the entry to queue", () => {
     const draft = makeDraft();

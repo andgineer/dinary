@@ -6,6 +6,7 @@ import { useCurrencyStore } from "../stores/currency.js";
 import { useIncomeStore } from "../stores/income.js";
 import { useToastStore } from "../stores/toast.js";
 import { incomeDatesError } from "../composables/dateInput.js";
+import { followingDefault, onReturnToApp } from "../composables/followingDefault.js";
 import { localIsoDay } from "../composables/recurringFormat.js";
 
 const currency = useCurrencyStore();
@@ -27,8 +28,10 @@ function defaultIncomeMonth() {
 
 const amount = ref("");
 const selectedCurrency = ref("");
-const monthValue = ref(defaultIncomeMonth());
-const dateValue = ref(localIsoDay());
+const month = followingDefault(defaultIncomeMonth);
+const day = followingDefault(() => localIsoDay());
+const monthValue = month.value;
+const dateValue = day.value;
 const comment = ref("");
 const submitting = ref(false);
 
@@ -40,6 +43,13 @@ onMounted(async () => {
     selectedCurrency.value = currency.defaultCode || "RSD";
   }
 });
+
+function followToday() {
+  month.follow();
+  day.follow();
+}
+
+onReturnToApp(followToday);
 
 async function save() {
   if (props.disabled || submitting.value) return;
@@ -53,6 +63,7 @@ async function save() {
     toast.show("Enter a valid amount", "error");
     return;
   }
+  followToday();
   const datesError = incomeDatesError(monthValue.value, dateValue.value);
   if (datesError) {
     toast.show(datesError, "error");
@@ -74,8 +85,8 @@ async function save() {
     currency.setLastUsed(code);
     amount.value = "";
     comment.value = "";
-    monthValue.value = defaultIncomeMonth();
-    dateValue.value = localIsoDay();
+    month.restart();
+    day.restart();
     window.dispatchEvent(new Event("online"));
     emit("saved");
   } catch {

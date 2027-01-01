@@ -351,6 +351,38 @@ describe("ExpenseForm: save flow", () => {
   });
 });
 
+describe("ExpenseForm: left open past midnight in Belgrade", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Europe/Belgrade");
+    vi.setSystemTime(new Date("2026-12-15T22:50:00Z"));
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["the app is shown again", () => document.dispatchEvent(new Event("visibilitychange"))],
+    ["the window gets the focus", () => window.dispatchEvent(new Event("focus"))],
+  ])("shows the new day when %s", async (_name, comeBack) => {
+    seedCatalog();
+    const wrapper = mountForm();
+    await flushPromises();
+    vi.setSystemTime(new Date("2026-12-15T23:10:00Z"));
+    comeBack();
+    await flushPromises();
+    expect(wrapper.find("#date").element.value).toBe("2026-12-16");
+  });
+
+  it("queues the expense on the new day when saved without leaving", async () => {
+    seedCatalog();
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find("[data-testid='amount-input']").setValue("5");
+    vi.setSystemTime(new Date("2026-12-15T23:10:00Z"));
+    await wrapper.vm.save();
+    expect(useQueueStore().items[0].expense_datetime).toBe("2026-12-16T00:10:00+01:00");
+  });
+});
+
 describe("ExpenseForm: repeated taps on Save", () => {
   async function mountWithAmount(amount) {
     seedCatalog();
