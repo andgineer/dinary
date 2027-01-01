@@ -9,6 +9,7 @@ from unittest.mock import patch
 import allure
 import pytest
 
+from dinary.config import settings
 from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401
@@ -447,6 +448,31 @@ class TestPatchExpenseDate:
         resp = client.patch("/api/expenses/1", json={"expense_date": "2026-05-03"})
         assert resp.status_code == 204
         assert str(self._row()[0]) == "2026-05-03 18:45:12+02:00"
+
+    @pytest.mark.parametrize(
+        ("stored", "day", "moved"),
+        [
+            ("2026-07-14 00:30:00+02:00", "2026-01-20", "2026-01-20 00:30:00+01:00"),
+            ("2026-01-20 23:30:00+01:00", "2026-07-14", "2026-07-14 23:30:00+02:00"),
+        ],
+    )
+    def test_date_change_across_a_clock_change_takes_the_offset_of_the_new_day(
+        self,
+        _convert,
+        client,
+        db,
+        monkeypatch,
+        stored,
+        day,
+        moved,  # noqa: ARG002
+    ):
+        monkeypatch.setattr(settings, "user_timezone", "Europe/Belgrade")
+        self._seed_manual()
+        with storage.connection() as con:
+            con.execute("UPDATE expenses SET datetime = ? WHERE id = 1", [stored])
+        resp = client.patch("/api/expenses/1", json={"expense_date": day})
+        assert resp.status_code == 204
+        assert str(self._row()[0]) == moved
 
     def test_date_change_reconverts_amount_at_new_date(self, _convert, client, db):  # noqa: ARG002
         self._seed_manual()

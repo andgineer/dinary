@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useReviewStore } from "../stores/review.js";
 import { groupByReceipt } from "../composables/receiptGroups.js";
+import { formatRecordedDay } from "../composables/recurringFormat.js";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll.js";
 import { useOnline } from "../composables/useOnline.js";
 import { useToastStore } from "../stores/toast.js";
@@ -72,12 +73,6 @@ async function handleConfirmAll() {
   const ruleIds = doubtfulRules.value.map((i) => i.id);
   await reviewStore.confirmAll(ruleIds);
   window.dispatchEvent(new Event("online"));
-}
-
-function formatDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })}`;
 }
 
 async function forceRefresh() {
@@ -160,7 +155,7 @@ onMounted(async () => {
       />
       <div v-else class="receipt-group">
         <div class="receipt-group-header">
-          <span v-if="item.date" class="receipt-group-date">{{ formatDate(item.date) }}</span>
+          <span v-if="item.date" class="receipt-group-date">{{ formatRecordedDay(item.date) }}</span>
           <span class="receipt-group-store">{{ item.store }}</span>
           <span class="receipt-group-total">
             {{ item.total.toLocaleString(undefined, { maximumFractionDigits: 2 }) }}

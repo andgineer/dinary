@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { Pencil } from "@lucide/vue";
 import SwipeRow from "./SwipeRow.vue";
+import { formatRecordedDay } from "../composables/recurringFormat.js";
 
 const props = defineProps({
   expense: { type: Object, required: true },
@@ -22,6 +23,11 @@ const secondaryText = computed(() => {
   return null;
 });
 
+const rowDate = computed(() => {
+  const day = props.expense.date ?? props.expense.datetime;
+  return day ? formatRecordedDay(day) : "";
+});
+
 const commentText = computed(() => props.expense.comment?.trim() || null);
 
 const amountText = computed(() => {
@@ -32,12 +38,6 @@ const amountText = computed(() => {
   const fmt = n.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return cur ? `${fmt} ${cur}` : fmt;
 });
-
-function formatDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })}`;
-}
 </script>
 
 <template>
@@ -66,7 +66,7 @@ function formatDate(iso) {
       <span v-if="secondaryText" class="row-store">{{ secondaryText }}</span>
     </div>
     <div class="row-bottom">
-      <span v-if="!hideDate" class="row-date">{{ formatDate(expense.date ?? expense.datetime) }}</span>
+      <span v-if="!hideDate" class="row-date">{{ rowDate }}</span>
       <span class="row-category">{{ expense.category_name }}</span>
       <template v-if="expense.tags?.length">
         <span

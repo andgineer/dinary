@@ -6,6 +6,7 @@ import { useReviewStore } from "../stores/review.js";
 import { useToastStore } from "../stores/toast.js";
 import { useCurrencyStore } from "../stores/currency.js";
 import { useCommentsStore } from "../stores/comments.js";
+import { parseDay } from "../composables/recurringFormat.js";
 import { useExpenseDeleteFlow } from "../composables/useExpenseDeleteFlow.js";
 import BaseSheet from "./BaseSheet.vue";
 import CategorySheet from "./CategorySheet.vue";
@@ -240,12 +241,7 @@ async function save() {
 }
 
 function _formatDate(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  } catch {
-    return iso;
-  }
+  return parseDay(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 function onReceiptResolved() {

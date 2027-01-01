@@ -5,13 +5,17 @@ import { useCurrencyStore } from "../stores/currency.js";
 import { queuedCurrency, queuedDay } from "./queuedExpense.js";
 import { localIsoDay } from "./recurringFormat.js";
 
-/** The chosen day at the current local time, with the local UTC offset. */
+const pad = (n) => String(n).padStart(2, "0");
+const localTime = (at) => [at.getHours(), at.getMinutes(), at.getSeconds()].map(pad).join(":");
+
+/** The chosen day at the current local time, with the UTC offset in force on that day. */
 export function expenseDatetime(day, now = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  const offset = now.getTimezoneOffset();
+  const at = new Date(`${day}T${localTime(now)}`);
+  const offset = at.getTimezoneOffset();
   const sign = offset <= 0 ? "+" : "-";
   const minutes = Math.abs(offset);
-  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join(":");
+  // A time skipped by a clock change moves forward, so it is read back from the date.
+  const time = localTime(at);
   return `${day}T${time}${sign}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 

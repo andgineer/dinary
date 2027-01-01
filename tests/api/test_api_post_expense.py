@@ -12,6 +12,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import allure
+import pytest
 
 from dinary.config import settings
 from dinary.db import storage
@@ -56,6 +57,31 @@ class TestPostExpenseHappyPath:
         # callers identify the row by ``client_expense_id`` they sent.
         assert "id" not in data
         assert "expense_id" not in data
+
+    @pytest.mark.parametrize(
+        ("sent", "stored"),
+        [
+            ("2026-01-20T00:30:00+02:00", "2026-01-20 00:30:00+01:00"),
+            ("2026-07-14T23:30:00+01:00", "2026-07-14 23:30:00+02:00"),
+            ("2026-04-15T20:00:00-04:00", "2026-04-15 20:00:00+02:00"),
+            ("2026-04-15T12:00:00+01:00", "2026-04-15 13:00:00+02:00"),
+        ],
+    )
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_stored_day_is_the_day_sent(self, _mock_convert_fn, client, monkeypatch, sent, stored):
+        monkeypatch.setattr(settings, "user_timezone", "Europe/Belgrade")
+        body = {
+            "client_expense_id": "day",
+            "amount": 50.0,
+            "currency": "RSD",
+            "category_id": 1,
+            "expense_datetime": sent,
+        }
+        assert client.post("/api/expenses", json=body).json()["status"] == "ok"
+        assert client.post("/api/expenses", json=body).json()["status"] == "duplicate"
+        with storage.connection() as con:
+            rows = con.execute("SELECT datetime FROM expenses").fetchall()
+        assert [str(row[0]) for row in rows] == [stored]
 
     @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
     def test_replay_returns_duplicate(self, _mock_convert_fn, client):

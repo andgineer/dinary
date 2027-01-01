@@ -273,12 +273,17 @@ describe("useExpenseDraft: queued entry", () => {
 });
 
 describe("expenseDatetime", () => {
-  it.each([[-120, "+02:00"], [0, "+00:00"], [210, "-03:30"]])(
-    "writes the offset of %s minutes as %s",
-    (offset, text) => {
-      const now = new Date(2026, 11, 15, 7, 8, 9);
-      vi.spyOn(now, "getTimezoneOffset").mockReturnValue(offset);
-      expect(expenseDatetime("2026-05-04", now)).toBe(`2026-05-04T07:08:09${text}`);
-    },
-  );
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Europe/Belgrade", "2026-07-14T22:30:00Z", "2026-01-20", "2026-01-20T00:30:00+01:00"],
+    ["Europe/Belgrade", "2026-01-20T22:30:00Z", "2026-07-14", "2026-07-14T23:30:00+02:00"],
+    ["Europe/Belgrade", "2026-07-15T00:30:00Z", "2026-03-29", "2026-03-29T03:30:00+02:00"],
+    ["Europe/Belgrade", "2026-07-15T05:08:09Z", "2026-07-15", "2026-07-15T07:08:09+02:00"],
+    ["UTC", "2026-12-15T07:08:09Z", "2026-05-04", "2026-05-04T07:08:09+00:00"],
+    ["America/St_Johns", "2026-12-15T10:38:09Z", "2026-05-04", "2026-05-04T07:08:09-02:30"],
+  ])("in %s at %s dates an expense of %s as %s", (zone, instant, day, text) => {
+    vi.stubEnv("TZ", zone);
+    expect(expenseDatetime(day, new Date(instant))).toBe(text);
+  });
 });

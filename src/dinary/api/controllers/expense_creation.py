@@ -58,7 +58,7 @@ def create_expense_sync(req: ExpenseRequest, con: sqlite3.Connection) -> Expense
     _validate_event(con, req)
     _validate_tags(con, req)
 
-    expense_dt = req.expense_datetime.astimezone(ZoneInfo(settings.user_timezone))
+    expense_dt = _on_sent_day(req.expense_datetime, ZoneInfo(settings.user_timezone))
 
     with value_error_as_422():
         amount_acc = convert_to_accounting_amount(con, req.amount, currency, expense_dt.date())
@@ -102,6 +102,12 @@ def create_expense_sync(req: ExpenseRequest, con: sqlite3.Connection) -> Expense
         default_category_ids={str(k): v for k, v in category_defaults.items()},
         frequent_categories=freq_cats,
     )
+
+
+def _on_sent_day(sent: datetime, timezone: ZoneInfo) -> datetime:
+    """The moment in the user's timezone, or the sent clock time when that is another day."""
+    converted = sent.astimezone(timezone)
+    return converted if converted.date() == sent.date() else sent.replace(tzinfo=timezone)
 
 
 def _is_replay(con: sqlite3.Connection, client_expense_id: str) -> bool:

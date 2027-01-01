@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ExpenseRow from "../src/components/ExpenseRow.vue";
@@ -26,6 +26,19 @@ describe("ExpenseRow — renders fields", () => {
   it("renders formatted date", () => {
     const w = mount(ExpenseRow, { props: { expense: BASE } });
     expect(w.text()).toContain("18 May");
+  });
+
+  it.each([
+    ["Europe/Belgrade", "2026-07-14 23:30:00+01:00"],
+    ["America/New_York", "2026-07-14 00:30:00+02:00"],
+  ])("shows the recorded day in %s for %s", (zone, datetime) => {
+    vi.stubEnv("TZ", zone);
+    try {
+      const w = mount(ExpenseRow, { props: { expense: { ...BASE, date: undefined, datetime } } });
+      expect(w.find(".row-date").text()).toBe("14 Jul");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("renders store name", () => {

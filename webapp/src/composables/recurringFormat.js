@@ -4,8 +4,8 @@ export function localIsoDay(date = new Date()) {
 }
 
 // new Date("2026-12-08") is UTC midnight, which is the previous day west of Greenwich.
-function parseDay(iso) {
-  const [year, month, day = 1] = iso.split("-").map(Number);
+export function parseDay(iso) {
+  const [year, month, day = 1] = iso.slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, day);
 }
 
@@ -13,6 +13,12 @@ export function formatDay(iso, now = new Date()) {
   const date = parseDay(iso);
   const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year });
+}
+
+/** The recorded day, whatever the time zone of the device. */
+export function formatRecordedDay(iso) {
+  const date = parseDay(iso);
+  return `${date.getDate()} ${date.toLocaleString("en", { month: "short" })}`;
 }
 
 export function formatMonth(iso) {

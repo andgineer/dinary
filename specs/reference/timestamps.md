@@ -20,9 +20,16 @@ impact of the rare edge case.
 ## Client-supplied timestamps
 
 The PWA sends a full ISO 8601 timestamp with the client's local timezone offset.
-The server converts it to the user's configured timezone before storing. This
-means the accounting date (used for exchange-rate lookup and display) matches what
-the user sees on their device, not what UTC would report.
+The offset is the one in force on the chosen day, which differs from today's when a
+clock change lies between them. The server converts the timestamp to the user's
+configured timezone before storing.
+
+The day of a manually entered expense is always the day the user chose. When the
+conversion would land on another day, as it can near midnight or on a device in
+another timezone, the server keeps the sent day and clock time and stores them in the
+configured timezone. Moving a stored expense to another day keeps its clock time and
+takes the offset of the new day. The exchange rate is looked up for that day, and the
+expense list shows it as recorded, whatever the timezone of the device.
 
 The PWA takes "today" from the calendar of the device: the dates a form starts on,
 and the event attached to an expense by its date, follow the local day.

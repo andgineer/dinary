@@ -5,6 +5,7 @@ import logging
 import sqlite3
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -64,8 +65,8 @@ def _plan_amount_update(
     stored = datetime.fromisoformat(str(row[0]))
     moved = None
     if req.expense_date is not None:
-        new_date = req.expense_date
-        moved = stored.replace(year=new_date.year, month=new_date.month, day=new_date.day)
+        timezone = stored.tzinfo and ZoneInfo(settings.user_timezone)
+        moved = datetime.combine(req.expense_date, stored.time(), timezone)
     if req.amount_original is not None and amount_changes:
         amount_original = req.amount_original
         currency = req.currency_original or settings.app_currency
