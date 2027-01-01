@@ -12,7 +12,6 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
     startY: 0,
     locked: null,
     visual: 0,
-    moveDelta: 0,
     wasOpen: false,
   };
 
@@ -36,24 +35,29 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
   }
 
   function onPointerDown(e) {
-    sliderEl.value?.setPointerCapture?.(e.pointerId);
     drag.active = true;
     drag.startX = e.clientX;
     drag.startY = e.clientY;
     drag.locked = null;
-    drag.moveDelta = 0;
     drag.wasOpen = isOpen.value;
     drag.visual = isOpen.value ? -panelWidth : 0;
   }
 
   function onPointerMove(e) {
     if (!drag.active) return;
+    if (e.buttons === 0) {
+      // the mouse left the row before the drag began and was released outside it
+      drag.active = false;
+      return;
+    }
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
 
     if (!drag.locked) {
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
         drag.locked = Math.abs(dx) >= Math.abs(dy) ? "h" : "v";
+        // Capturing on press would send the click of a pressed control to the slider.
+        if (drag.locked === "h") sliderEl.value?.setPointerCapture?.(e.pointerId);
       }
       return;
     }
@@ -64,7 +68,6 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
     const base = isOpen.value ? -panelWidth : 0;
     const clamped = Math.max(-panelWidth, Math.min(0, base + dx));
     applyTransform(clamped);
-    drag.moveDelta = Math.abs(dx);
     isCommit.value = Math.abs(clamped) >= commitOver;
     phase.value = "h";
   }
@@ -88,7 +91,7 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
   }
 
   function shouldFireTap() {
-    return Math.abs(drag.visual) <= 4;
+    return drag.locked !== "h";
   }
 
   function close() {

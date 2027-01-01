@@ -32,6 +32,11 @@ watch(openRow, (key) => {
   if (isOpen.value && key !== rowKey) close();
 });
 
+// The browser clicks whatever a drag ends on; a keyboard click has no pointer and detail 0.
+function swallowDragClick(event) {
+  if (event.detail > 0 && !shouldFireTap()) event.stopPropagation();
+}
+
 function onRowClick() {
   if (shouldFireTap()) emit("tap");
 }
@@ -54,6 +59,7 @@ function onRowClick() {
       @pointermove="onPointerMove"
       @pointerup="endDrag"
       @pointercancel="endDrag"
+      @click.capture="swallowDragClick"
       @click="onRowClick"
     >
       <slot :close="close" />

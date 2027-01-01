@@ -1,4 +1,5 @@
-import { beforeEach, describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { h } from "vue";
 import { mount } from "@vue/test-utils";
 import SwipeRow from "../src/components/SwipeRow.vue";
 
@@ -8,9 +9,9 @@ beforeEach(async () => {
   await allure.story("SwipeRow");
 });
 
-function pointer(slider, type, clientX) {
+function pointer(slider, type, clientX, { buttons = 1 } = {}) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, { clientX, clientY: 50, pointerId: 1 });
+  Object.assign(event, { clientX, clientY: 50, pointerId: 1, buttons });
   slider.element.dispatchEvent(event);
 }
 
@@ -77,6 +78,58 @@ describe("SwipeRow — gestures", () => {
     pointer(slider, "pointermove", 230);
     await w.vm.$nextTick();
     expect(w.find(".act").attributes("data-commit")).toBe("true");
+  });
+});
+
+describe("SwipeRow — mouse", () => {
+  const click = (target) => target.trigger("click", { detail: 1 });
+
+  it("captures the pointer only when a horizontal drag starts", () => {
+    const slider = mountRow().find(".row-slider");
+    const capture = vi.fn();
+    slider.element.setPointerCapture = capture;
+    pointer(slider, "pointerdown", 300);
+    pointer(slider, "pointermove", 295);
+    expect(capture).not.toHaveBeenCalled();
+    pointer(slider, "pointermove", 285);
+    expect(capture).toHaveBeenCalledWith(1);
+  });
+
+  it("does not tap after a drag too short to open the panel", async () => {
+    const w = mountRow();
+    await swipe(w, 30);
+    await click(w.find(".text"));
+    expect(offset(w)).toBe("");
+    expect(w.emitted("tap")).toBeUndefined();
+  });
+
+  it("does not press a control the drag ended on", async () => {
+    const chip = vi.fn();
+    const w = mount(SwipeRow, { slots: { default: () => h("button", { class: "chip", onClick: chip }) } });
+    await swipe(w, 30);
+    await click(w.find(".chip"));
+    expect(chip).not.toHaveBeenCalled();
+    pointer(w.find(".row-slider"), "pointerdown", 300);
+    pointer(w.find(".row-slider"), "pointerup", 300);
+    await click(w.find(".chip"));
+    expect(chip).toHaveBeenCalledOnce();
+  });
+
+  it("presses a control from the keyboard after a drag", async () => {
+    const chip = vi.fn();
+    const w = mount(SwipeRow, { slots: { default: () => h("button", { class: "chip", onClick: chip }) } });
+    await swipe(w, 30);
+    await w.find(".chip").trigger("click", { detail: 0 });
+    expect(chip).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a hover after the button was released outside the row", async () => {
+    const w = mountRow();
+    const slider = w.find(".row-slider");
+    pointer(slider, "pointerdown", 300);
+    pointer(slider, "pointermove", 280, { buttons: 0 });
+    pointer(slider, "pointermove", 220, { buttons: 0 });
+    expect(offset(w)).toBe("");
   });
 });
 

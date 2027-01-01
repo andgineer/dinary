@@ -342,7 +342,7 @@ At rest                          Mid-swipe                       Past commit
 - **`touch-action: pan-y`** on the slider — vertical page scroll keeps working through the row.
 - **Don't replace row content during commit.** The commit cue lives on the *panel button* (widens + brightens). The user keeps reading what they're acting on.
 - **Single open row** in the whole app — opening any swipe row closes the currently-open one. No multi-open state to reason about.
-- **A drag is never a tap** — a drag-induced click (release after a horizontal move) doesn't fire `tap`.
+- **A drag is never a tap** — the click a browser sends after a horizontal drag reaches neither the row nor a control inside it, however short the drag was. A press that never becomes a horizontal drag clicks whatever is under it, with a mouse as with a finger.
 
 References: `components/SwipeRow.vue`, `composables/useSwipeRow.js`, `components/RuleRow.vue`, `components/ExpenseRow.vue`, `components/IncomeRow.vue`.
 
