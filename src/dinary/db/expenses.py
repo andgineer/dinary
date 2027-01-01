@@ -97,26 +97,14 @@ class ExpensePayload:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-_EXPENSE_DIFF_FIELDS: tuple[str, ...] = (
-    "amount",
-    "amount_original",
-    "currency_original",
-    "category_id",
-    "event_id",
-    "comment",
-    "datetime",
-    "sheet_category",
-    "sheet_group",
-    "tag_ids",
-)
 
-
-def _format_expense_diff(stored: tuple, incoming: tuple) -> str:
+def _format_expense_diff(stored: dict[str, object], incoming: dict[str, object]) -> str:
     """Return a compact list of the columns that differ between stored + incoming."""
-    diffs: list[str] = []
-    for field, a, b in zip(_EXPENSE_DIFF_FIELDS, stored, incoming, strict=True):
-        if a != b:
-            diffs.append(f"{field}: stored={a!r} incoming={b!r}")
+    diffs = [
+        f"{field}: stored={value!r} incoming={incoming[field]!r}"
+        for field, value in stored.items()
+        if value != incoming[field]
+    ]
     return "; ".join(diffs) if diffs else "(no field difference observed)"
 
 
@@ -208,22 +196,53 @@ def _commit_expense_row(
         return False
 
 
+def _load_stored_values(
+    con: sqlite3.Connection,
+    client_expense_id: str | None,
+) -> dict[str, object] | None:
+    existing = lookup_existing_expense(client_expense_id, con=con)
+    if existing is None:
+        return None
+    return {
+        "amount": existing.amount,
+        "amount_original": existing.amount_original,
+        "currency_original": existing.currency_original,
+        "category_id": existing.category_id,
+        "event_id": existing.event_id,
+        "comment": existing.comment,
+        "datetime": existing.datetime,
+        "sheet_category": existing.sheet_category,
+        "sheet_group": existing.sheet_group,
+        "tag_ids": get_expense_tags(con, existing.id),
+    }
+
+
+def _incoming_values(payload: ExpensePayload) -> dict[str, object]:
+    return {
+        "amount": _to_decimal(payload.amount),
+        "amount_original": _to_decimal(payload.amount_original),
+        "currency_original": payload.currency_original,
+        "category_id": payload.category_id,
+        "event_id": payload.event_id,
+        "comment": payload.comment,
+        "datetime": payload.expense_datetime,
+        "sheet_category": payload.sheet_category,
+        "sheet_group": payload.sheet_group,
+        "tag_ids": sorted(int(t) for t in payload.tag_ids),
+    }
+
+
 def _compare_with_stored(
     con: sqlite3.Connection,
     client_expense_id: str | None,
-    incoming: tuple,
+    incoming: dict[str, object],
 ) -> InsertExpenseResult:
     """Load the committed winner row and compare to incoming payload.
 
     Returns 'duplicate' if all fields match, 'conflict' otherwise.
     """
-    existing = fetchone_as(
-        ExistingExpenseRow,
-        con,
-        load_sql("get_existing_expense.sql"),
-        [client_expense_id],
-    )
-    if existing is None:
+    stored = _load_stored_values(con, client_expense_id)
+    if stored is None:
         msg = (
             f"insert_expense: client_expense_id={client_expense_id!r} "
             "disappeared between ON CONFLICT/race recovery and the "
@@ -231,25 +250,6 @@ def _compare_with_stored(
             "its commit? DB state is inconsistent with our assumptions."
         )
         raise RuntimeError(msg)
-    existing_tag_ids = sorted(
-        int(r[0])
-        for r in con.execute(
-            "SELECT tag_id FROM expense_tags WHERE expense_id = ?",
-            [existing.id],
-        ).fetchall()
-    )
-    stored = (
-        existing.amount,
-        existing.amount_original,
-        existing.currency_original,
-        existing.category_id,
-        existing.event_id,
-        existing.comment,
-        existing.datetime,
-        existing.sheet_category,
-        existing.sheet_group,
-        existing_tag_ids,
-    )
     if stored == incoming:
         return "duplicate"
     logger.info(
@@ -279,8 +279,16 @@ def enqueue_for_logging(con: sqlite3.Connection, expense_id: int) -> None:
     )
 
 
+def delete_expenses(con: sqlite3.Connection, expense_ids: list[int]) -> None:
+    """Delete expenses with their tags and export jobs, inside the caller's transaction."""
+    keys = [(expense_id,) for expense_id in expense_ids]
+    con.executemany("DELETE FROM expense_tags WHERE expense_id = ?", keys)
+    con.executemany("DELETE FROM sheet_logging_jobs WHERE expense_id = ?", keys)
+    con.executemany("DELETE FROM expenses WHERE id = ?", keys)
+
+
 def lookup_existing_expense(
-    client_expense_id: str,
+    client_expense_id: str | None,
     *,
     con: sqlite3.Connection | None = None,
 ) -> ExistingExpenseRow | None:
@@ -306,46 +314,10 @@ def describe_expense_conflict(
     payload: ExpensePayload,
 ) -> str | None:
     """Re-run the stored-vs-incoming compare and return a human-readable diff."""
-    existing = fetchone_as(
-        ExistingExpenseRow,
-        con,
-        load_sql("get_existing_expense.sql"),
-        [payload.client_expense_id],
-    )
-    if existing is None:
+    stored = _load_stored_values(con, payload.client_expense_id)
+    if stored is None:
         return None
-    existing_tag_ids = sorted(
-        int(r[0])
-        for r in con.execute(
-            "SELECT tag_id FROM expense_tags WHERE expense_id = ?",
-            [existing.id],
-        ).fetchall()
-    )
-    stored = (
-        existing.amount,
-        existing.amount_original,
-        existing.currency_original,
-        existing.category_id,
-        existing.event_id,
-        existing.comment,
-        existing.datetime,
-        existing.sheet_category,
-        existing.sheet_group,
-        existing_tag_ids,
-    )
-    incoming = (
-        _to_decimal(payload.amount),
-        _to_decimal(payload.amount_original),
-        payload.currency_original,
-        payload.category_id,
-        payload.event_id,
-        payload.comment,
-        payload.expense_datetime,
-        payload.sheet_category,
-        payload.sheet_group,
-        sorted(int(t) for t in payload.tag_ids),
-    )
-    return _format_expense_diff(stored, incoming)
+    return _format_expense_diff(stored, _incoming_values(payload))
 
 
 def insert_expense(
@@ -366,26 +338,12 @@ def insert_expense(
         raise ValueError(msg)
 
     tag_ids = list(payload.tag_ids) if payload.tag_ids else []
-    incoming_tag_ids = sorted(int(t) for t in tag_ids)
-    amount_dec = _to_decimal(payload.amount)
-    amount_original_dec = _to_decimal(payload.amount_original)
-    incoming = (
-        amount_dec,
-        amount_original_dec,
-        payload.currency_original,
-        payload.category_id,
-        payload.event_id,
-        payload.comment,
-        payload.expense_datetime,
-        payload.sheet_category,
-        payload.sheet_group,
-        incoming_tag_ids,
-    )
+    incoming = _incoming_values(payload)
     sql_params = [
         payload.client_expense_id,
         payload.expense_datetime,
-        amount_dec,
-        amount_original_dec,
+        incoming["amount"],
+        incoming["amount_original"],
         payload.currency_original,
         payload.category_id,
         payload.event_id,

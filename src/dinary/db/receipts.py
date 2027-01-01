@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from dinary.adapters.receipts.types import ParsedReceipt
+from dinary.db.expenses import delete_expenses
 from dinary.db.storage import transaction
 
 JOURNAL_CORRECTION_COMMENT = "Коррекция в результате ошибки обработки чека"
@@ -401,16 +402,11 @@ def get_receipt_summary(conn: sqlite3.Connection, receipt_id: int) -> dict | Non
 
 def _delete_receipt_expenses(conn: sqlite3.Connection, receipt_ids: list[int]) -> None:
     placeholders = ",".join("?" * len(receipt_ids))
-    for table in ("expense_tags", "sheet_logging_jobs"):
-        conn.execute(
-            f"DELETE FROM {table} WHERE expense_id IN ("  # noqa: S608
-            f"SELECT id FROM expenses WHERE receipt_id IN ({placeholders}))",
-            receipt_ids,
-        )
-    conn.execute(
-        f"DELETE FROM expenses WHERE receipt_id IN ({placeholders})",  # noqa: S608
+    rows = conn.execute(
+        f"SELECT id FROM expenses WHERE receipt_id IN ({placeholders})",  # noqa: S608
         receipt_ids,
-    )
+    ).fetchall()
+    delete_expenses(conn, [int(row[0]) for row in rows])
 
 
 def delete_receipt_cascade(conn: sqlite3.Connection, receipt_id: int) -> None:

@@ -6,6 +6,7 @@ surface the compare path's 409 rather than silently 200-duplicate.
 from unittest.mock import patch
 
 import allure
+import pytest
 
 from _api_helpers import _mock_get_rate, db  # noqa: F401  (autouse + helper)
 
@@ -70,3 +71,51 @@ class TestPostExpenseConflict:
         modified = {**base, "category_id": 2}
         resp = client.post("/api/expenses", json=modified)
         assert resp.status_code == 409
+
+    @pytest.mark.parametrize(
+        ("change", "field"),
+        [
+            ({"amount": 99.0}, "amount_original"),
+            ({"category_id": 2}, "category_id"),
+            ({"event_id": 1}, "event_id"),
+            ({"comment": "dinner"}, "comment"),
+            ({"expense_datetime": "2026-04-16T12:00:00+02:00"}, "datetime"),
+            ({"tag_ids": [1]}, "tag_ids"),
+        ],
+    )
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_conflict_names_only_the_changed_field(self, _mock_convert_fn, client, change, field):
+        base = {
+            "client_expense_id": "e_named",
+            "amount": 50.0,
+            "currency": "RSD",
+            "category_id": 1,
+            "comment": "lunch",
+            "tag_ids": [1, 2],
+            "expense_datetime": "2026-04-15T12:00:00+02:00",
+        }
+        assert client.post("/api/expenses", json=base).status_code == 200
+
+        resp = client.post("/api/expenses", json={**base, **change})
+        assert resp.status_code == 409
+        diff = resp.json()["detail"].split("different data: ", 1)[1]
+        named = [part.split(":", 1)[0] for part in diff.split("; ")]
+        expected = ["amount", "amount_original"] if field == "amount_original" else [field]
+        assert named == expected
+
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_reordered_tags_are_a_duplicate(self, _mock_convert_fn, client):
+        base = {
+            "client_expense_id": "e_tag_order",
+            "amount": 50.0,
+            "currency": "RSD",
+            "category_id": 1,
+            "comment": "",
+            "tag_ids": [1, 2],
+            "expense_datetime": "2026-04-15T12:00:00+02:00",
+        }
+        assert client.post("/api/expenses", json=base).status_code == 200
+
+        resp = client.post("/api/expenses", json={**base, "tag_ids": [2, 1]})
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "duplicate"

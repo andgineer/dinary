@@ -69,13 +69,14 @@ deliberate manual choices.
 ## Expense and receipt deletion
 
 Manual expenses and receipt-backed expenses follow different deletion paths.
-Manual expense DELETE removes a single row. Receipt-backed expense DELETE is
-rejected (409) — those expenses must be deleted through their receipt.
+Manual expense DELETE atomically removes the expense together with its tags and
+its queued Sheets export. A failed delete changes nothing. Receipt-backed expense
+DELETE is rejected (409) — those expenses must be deleted through their receipt.
 
 Receipt DELETE cascades server-side, atomically removing the receipt row and
-every expense derived from it. Cascading in the server (not the client) ensures
-no orphaned expense rows can exist without their receipt, regardless of client
-failures or partial retries.
+every expense derived from it, with their tags and queued exports. Cascading in
+the server (not the client) ensures no orphaned expense rows can exist without
+their receipt, regardless of client failures or partial retries.
 
 Receipt-backed expense amounts are not editable through the expense PATCH
 endpoint. The receipt is the source of truth for item amounts; allowing edits

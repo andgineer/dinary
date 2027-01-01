@@ -31,6 +31,7 @@ from dinary.db.catalog import activate_category, get_catalog_version
 from dinary.db.classification_feedback import Decision
 from dinary.db.expenses import (
     ExpensePayload,
+    delete_expenses,
     describe_expense_conflict,
     insert_expense,
     lookup_existing_expense,
@@ -117,45 +118,22 @@ def create_expense_sync(req: ExpenseRequest, con: sqlite3.Connection) -> Expense
 
     effective_tag_ids = sheet_mapping.resolve_effective_tag_ids(con, req.tag_ids, req.event_id)
 
-    amount_acc_f = float(amount_acc)
-    amount_orig_f = float(req.amount)
-    comment = req.comment or ""
+    payload = ExpensePayload(
+        client_expense_id=req.client_expense_id,
+        expense_datetime=expense_dt,
+        amount=float(amount_acc),
+        amount_original=float(req.amount),
+        currency_original=currency,
+        category_id=req.category_id,
+        event_id=req.event_id,
+        comment=req.comment or "",
+        tag_ids=effective_tag_ids,
+    )
     with value_error_as_422():
-        result = insert_expense(
-            con,
-            ExpensePayload(
-                client_expense_id=req.client_expense_id,
-                expense_datetime=expense_dt,
-                amount=amount_acc_f,
-                amount_original=amount_orig_f,
-                currency_original=currency,
-                category_id=req.category_id,
-                event_id=req.event_id,
-                comment=comment,
-                sheet_category=None,
-                sheet_group=None,
-                tag_ids=effective_tag_ids,
-            ),
-            enqueue_logging=settings.sheet_logging_enabled,
-        )
+        result = insert_expense(con, payload, enqueue_logging=settings.sheet_logging_enabled)
 
     if result == "conflict":
-        diff = describe_expense_conflict(
-            con,
-            ExpensePayload(
-                client_expense_id=req.client_expense_id,
-                expense_datetime=expense_dt,
-                amount=amount_acc_f,
-                amount_original=amount_orig_f,
-                currency_original=currency,
-                category_id=req.category_id,
-                event_id=req.event_id,
-                comment=comment,
-                sheet_category=None,
-                sheet_group=None,
-                tag_ids=effective_tag_ids,
-            ),
-        )
+        diff = describe_expense_conflict(con, payload)
         detail = f"client_expense_id {req.client_expense_id!r} already exists with different data"
         if diff:
             detail = f"{detail}: {diff}"
@@ -314,19 +292,19 @@ def _apply_amount_update(con: sqlite3.Connection, expense_id: int, update: _Amou
 
 def delete_expense_sync(expense_id: int, con: sqlite3.Connection) -> None:
     """Delete a manual expense. Raises 404 if not found, 409 if receipt-backed."""
-    row = con.execute(
-        "SELECT id, receipt_id FROM expenses WHERE id = ?",
-        [expense_id],
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Expense not found")
-    if row[1] is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Receipt-backed expenses must be deleted via DELETE /api/receipts/:id",
-        )
-    con.execute("DELETE FROM expense_tags WHERE expense_id = ?", [expense_id])
-    con.execute("DELETE FROM expenses WHERE id = ?", [expense_id])
+    with transaction(con):
+        row = con.execute(
+            "SELECT id, receipt_id FROM expenses WHERE id = ?",
+            [expense_id],
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Expense not found")
+        if row[1] is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Receipt-backed expenses must be deleted via DELETE /api/receipts/:id",
+            )
+        delete_expenses(con, [expense_id])
 
 
 def edit_expense_sync(
