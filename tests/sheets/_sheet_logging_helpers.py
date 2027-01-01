@@ -1,11 +1,14 @@
 """Underscore prefix keeps pytest from collecting this as a test module."""
 
+import json
 import shutil
 from datetime import datetime
 from decimal import Decimal
 from unittest.mock import MagicMock
 
+import gspread
 import pytest
+import requests
 
 from dinary.config import settings
 from dinary.db import storage
@@ -25,9 +28,9 @@ def _reset_backoff():
     # Circuit breaker state is module-level; clear it between tests so
     # a prior "transient error" test doesn't stall the next drain with
     # ``{backoff_active: True}``.
-    sheet_logging._reset_backoff()
+    sheet_logging._backoff.reset()
     yield
-    sheet_logging._reset_backoff()
+    sheet_logging._backoff.reset()
 
 
 @pytest.fixture
@@ -111,4 +114,11 @@ def _expense_row(
     )
 
 
-__all__ = ["_expense_row", "_reset_backoff", "data_dir", "setup", "sheet_view"]
+def api_error(status_code: int, body: dict) -> gspread.exceptions.APIError:
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = json.dumps(body).encode()
+    return gspread.exceptions.APIError(response)
+
+
+__all__ = ["_expense_row", "_reset_backoff", "api_error", "data_dir", "setup", "sheet_view"]

@@ -3,14 +3,11 @@ short-circuit, circuit-breaker state, job-lock conflict, rate-limit knobs. Sibli
 files cover derive (``test_sheet_logging_derive.py``), drain happy-path
 (``test_sheet_logging_drain.py``), and single-job drain (``test_sheet_logging_drain_one.py``)."""
 
-import json
 import sqlite3
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import allure
-import gspread
-import requests
 
 from dinary.config import settings
 from dinary.db import storage
@@ -20,6 +17,7 @@ from dinary.db.expenses import ExpensePayload, insert_expense
 
 from _sheet_logging_helpers import (  # noqa: F401  (autouse + fixtures)
     _reset_backoff,
+    api_error,
     data_dir,
     setup,
 )
@@ -87,7 +85,7 @@ class TestCircuitBreaker:
     re-hammering Sheets."""
 
     def test_backoff_active_short_circuits_drain(self, setup):
-        sheet_logging._activate_backoff()
+        sheet_logging._backoff.activate()
         result = sheet_logging.drain_pending()
         assert result == {"backoff_active": True}
 
@@ -193,74 +191,6 @@ class TestDrainRateLimit:
             assert call.args[0] == 0.001
 
 
-def _api_error(status_code: int, body: dict) -> gspread.exceptions.APIError:
-    response = requests.Response()
-    response.status_code = status_code
-    response._content = json.dumps(body).encode()
-    return gspread.exceptions.APIError(response)
-
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestTransientClassification:
-    """A rate limit is a 4xx that self-heals, so it must reach the circuit breaker
-    instead of poisoning the row — poisoned is terminal and needs a manual requeue."""
-
-    def test_rate_limit_429_is_transient(self):
-        exc = _api_error(
-            429,
-            {
-                "error": {
-                    "code": 429,
-                    "message": "Quota exceeded for quota metric 'Read requests'",
-                    "status": "RESOURCE_EXHAUSTED",
-                },
-            },
-        )
-        assert sheet_logging._is_transient(exc) is True
-
-    def test_per_user_rate_limit_403_is_transient(self):
-        exc = _api_error(
-            403,
-            {
-                "error": {
-                    "code": 403,
-                    "message": "User Rate Limit Exceeded",
-                    "status": "PERMISSION_DENIED",
-                    "errors": [{"reason": "userRateLimitExceeded"}],
-                },
-            },
-        )
-        assert sheet_logging._is_transient(exc) is True
-
-    def test_permission_denied_403_stays_permanent(self):
-        exc = _api_error(
-            403,
-            {
-                "error": {
-                    "code": 403,
-                    "message": "The caller does not have permission",
-                    "status": "PERMISSION_DENIED",
-                },
-            },
-        )
-        assert sheet_logging._is_transient(exc) is False
-
-    def test_not_found_404_stays_permanent(self):
-        exc = _api_error(404, {"error": {"code": 404, "message": "Requested entity was not found"}})
-        assert sheet_logging._is_transient(exc) is False
-
-    def test_server_error_500_is_transient(self):
-        exc = _api_error(500, {"error": {"code": 500, "message": "Internal error"}})
-        assert sheet_logging._is_transient(exc) is True
-
-    def test_connection_error_is_transient(self):
-        assert sheet_logging._is_transient(ConnectionError("reset by peer")) is True
-
-    def test_plain_exception_is_permanent(self):
-        assert sheet_logging._is_transient(ValueError("bad category")) is False
-
-
 @allure.epic("Sheets Sync")
 @allure.feature("Sheet logging")
 class TestSweepReadsGridOnce:
@@ -299,7 +229,7 @@ class TestSweepReadsGridOnce:
 
     @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
     def test_rate_limited_grid_read_backs_off_without_poisoning(self, mock_sheet, setup):
-        mock_sheet.side_effect = _api_error(
+        mock_sheet.side_effect = api_error(
             429,
             {"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED"}},
         )
@@ -308,7 +238,7 @@ class TestSweepReadsGridOnce:
 
         assert summary["failed"] == 1
         assert summary["poisoned"] == 0
-        assert sheet_logging._backoff_until is not None
+        assert sheet_logging._backoff.is_active()
         con = storage.get_connection()
         try:
             assert list_logging_jobs(con) == [setup]

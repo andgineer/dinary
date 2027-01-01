@@ -10,10 +10,10 @@ same logging spreadsheet.  Column layout:
   F = Idempotency marker "{year}-{month}"
 """
 
-import contextlib
+import dataclasses
 import logging
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -22,22 +22,17 @@ from gspread.utils import ValueInputOption
 
 from dinary.adapters.rates.service import get_rate
 from dinary.adapters.sheets_client import get_sheet
-from dinary.background.sheet_logging.sheet_logging import (
-    _is_transient,
-    get_logging_spreadsheet_id,
-)
+from dinary.background.sheet_logging.backoff import Backoff, is_transient
+from dinary.background.sheet_logging.sheet_logging import get_logging_spreadsheet_id
 from dinary.config import settings
 from dinary.db import storage
 from dinary.db.income import get_income_total_for_month
-from dinary.db.storage import best_effort_rollback
+from dinary.db.storage import best_effort_rollback, default_claim_stale_timeout
 from dinary.sheets.sheets import fetch_row_years
 
 logger = logging.getLogger(__name__)
 
-_income_backoff_until: datetime | None = None
-_income_current_backoff_sec: float = 0.0
-_BACKOFF_INITIAL_SEC = 60.0
-_BACKOFF_MAX_SEC = 1800.0
+_backoff = Backoff("Income export")
 
 _INC_COL_DATE = 1
 _INC_COL_AMOUNT = 2
@@ -50,78 +45,75 @@ _INCOME_HEADER_ROWS = 1
 
 
 # ---------------------------------------------------------------------------
-# Backoff helpers (independent from the expense drain's backoff state)
-# ---------------------------------------------------------------------------
-
-
-def _activate_backoff() -> None:
-    global _income_backoff_until, _income_current_backoff_sec  # noqa: PLW0603
-    if _income_current_backoff_sec == 0:
-        _income_current_backoff_sec = _BACKOFF_INITIAL_SEC
-    else:
-        _income_current_backoff_sec = min(_income_current_backoff_sec * 2, _BACKOFF_MAX_SEC)
-    _income_backoff_until = datetime.now() + timedelta(seconds=_income_current_backoff_sec)
-    logger.warning("Income drain circuit breaker: backoff for %.0fs", _income_current_backoff_sec)
-
-
-def _reset_backoff() -> None:
-    global _income_backoff_until, _income_current_backoff_sec  # noqa: PLW0603
-    _income_backoff_until = None
-    _income_current_backoff_sec = 0.0
-
-
-# ---------------------------------------------------------------------------
 # Income logging jobs queue helpers
 # ---------------------------------------------------------------------------
 
 
 def _list_income_jobs(con: sqlite3.Connection) -> list[tuple[int, int]]:
     rows = con.execute(
-        "SELECT year, month FROM income_logging_jobs WHERE status = 'pending'"
+        "SELECT year, month FROM income_logging_jobs"
+        " WHERE status = 'pending' OR (status = 'in_progress' AND claimed_at < ?)"
         " ORDER BY year DESC, month DESC",
+        [datetime.now() - default_claim_stale_timeout()],
     ).fetchall()
     return [(int(r[0]), int(r[1])) for r in rows]
 
 
-def _claim_income_job(con: sqlite3.Connection, year: int, month: int) -> bool:
+@dataclasses.dataclass(frozen=True, slots=True)
+class _ClaimedMonth:
+    """Re-enqueueing a month resets ``claimed_at``, so a claim taken before an edit
+    no longer owns the row."""
+
+    year: int
+    month: int
+    claimed_at: datetime
+
+
+def _claim_income_job(con: sqlite3.Connection, year: int, month: int) -> _ClaimedMonth | None:
     now = datetime.now()
     try:
         con.execute("BEGIN IMMEDIATE")
     except sqlite3.OperationalError:
-        return False
+        return None
     try:
-        row = con.execute(
-            "SELECT status FROM income_logging_jobs WHERE year = ? AND month = ?",
-            [year, month],
-        ).fetchone()
-        if row is None or row[0] != "pending":
-            con.execute("COMMIT")
-            return False
-        con.execute(
+        claimed = con.execute(
             "UPDATE income_logging_jobs SET status = 'in_progress', claimed_at = ?"
-            " WHERE year = ? AND month = ?",
-            [now, year, month],
-        )
+            " WHERE year = ? AND month = ?"
+            " AND (status = 'pending' OR (status = 'in_progress' AND claimed_at < ?))"
+            " RETURNING year",
+            [now, year, month, now - default_claim_stale_timeout()],
+        ).fetchall()
         con.execute("COMMIT")
-        return True
     except Exception:
         best_effort_rollback(con, context=f"_claim_income_job({year}, {month}) generic error")
         raise
+    return _ClaimedMonth(year, month, now) if claimed else None
 
 
-def _clear_income_job(con: sqlite3.Connection, year: int, month: int) -> None:
+def _clear_income_job(con: sqlite3.Connection, job: _ClaimedMonth) -> None:
     con.execute(
-        "DELETE FROM income_logging_jobs WHERE year = ? AND month = ?",
-        [year, month],
+        "DELETE FROM income_logging_jobs"
+        " WHERE year = ? AND month = ? AND status = 'in_progress' AND claimed_at = ?",
+        [job.year, job.month, job.claimed_at],
     )
 
 
-def _poison_income_job(con: sqlite3.Connection, year: int, month: int, error: str) -> None:
+def _release_income_job(con: sqlite3.Connection, job: _ClaimedMonth) -> None:
     con.execute(
+        "UPDATE income_logging_jobs SET status = 'pending', claimed_at = NULL"
+        " WHERE year = ? AND month = ? AND status = 'in_progress' AND claimed_at = ?",
+        [job.year, job.month, job.claimed_at],
+    )
+
+
+def _poison_income_job(con: sqlite3.Connection, job: _ClaimedMonth, error: str) -> bool:
+    """Returns False when the month was re-enqueued since the claim and stays pending."""
+    cursor = con.execute(
         "UPDATE income_logging_jobs SET status = 'poisoned', last_error = ?"
-        " WHERE year = ? AND month = ?",
-        [error, year, month],
+        " WHERE year = ? AND month = ? AND status = 'in_progress' AND claimed_at = ?",
+        [error, job.year, job.month, job.claimed_at],
     )
+    return cursor.rowcount > 0
 
 
 # ---------------------------------------------------------------------------
@@ -157,27 +149,21 @@ def _find_income_row(
     return None
 
 
-def _get_rate_str(con: sqlite3.Connection, for_date: date) -> str | None:
-    try:
-        accounting = settings.accounting_currency.upper()
-        app = settings.app_currency.upper()
-        if accounting == app:
-            return None
-        rate = get_rate(con, for_date, accounting, app)
-        return str(rate)
-    except (ValueError, OSError):
-        return None
-
-
-def _derive_app_amount(total: Decimal, rate_str: str | None) -> float:
+def _to_app_currency(
+    con: sqlite3.Connection,
+    total: Decimal,
+    for_date: date,
+) -> tuple[float, str | None] | None:
+    """Returns (amount, rate used if any), or None when a needed rate is unavailable."""
     accounting = settings.accounting_currency.upper()
     app = settings.app_currency.upper()
     if accounting == app:
-        return float(total)
-    if rate_str is not None:
-        rate = Decimal(rate_str)
-        return float((total * rate).quantize(Decimal("0.01")))
-    return float(total)
+        return float(total), None
+    try:
+        rate = get_rate(con, for_date, accounting, app)
+    except (ValueError, OSError):
+        return None
+    return float((total * rate).quantize(Decimal("0.01"))), str(rate)
 
 
 def _write_row_to_worksheet(
@@ -228,54 +214,47 @@ def _write_row_to_worksheet(
     return "appended"
 
 
-def _drain_one(year: int, month: int, *, spreadsheet_id: str) -> str:
-    """Drain one income job. Returns 'appended', 'updated', 'skipped', or 'orphan'."""
+def _export_month(job: _ClaimedMonth, *, spreadsheet_id: str) -> str:
+    """Returns 'appended', 'updated', 'skipped', 'orphan' or 'failed' (no rate yet)."""
+    year, month = job.year, job.month
     with storage.connection() as con:
-        if not _claim_income_job(con, year, month):
-            return "skipped"
-
-    try:
-        with storage.connection() as con:
-            total = get_income_total_for_month(con, year, month)
-            if total is None:
-                logger.warning("Income job (%d, %d) has no income rows; clearing", year, month)
-                _clear_income_job(con, year, month)
-                return "orphan"
-            rate_str = _get_rate_str(con, date(year, month, 1))
-
-        app_amount = _derive_app_amount(total, rate_str)
-        marker = f"{year}-{month}"
-        ss = get_sheet(spreadsheet_id)
-        ws = _get_or_create_income_worksheet(ss)
-        all_values = ws.get_all_values()
-        years_by_row = fetch_row_years(ws, len(all_values))
-        result = _write_row_to_worksheet(
-            ws,
-            all_values,
-            years_by_row,
-            year,
-            month,
-            app_amount,
-            marker,
-            rate_str,
-        )
-
-        if result == "skipped":
-            logger.info("Income (%d, %d) already logged; skipping", year, month)
-        else:
-            logger.info("Income (%d, %d) %s to sheet", year, month, result)
-        with storage.connection() as con:
-            _clear_income_job(con, year, month)
-        return result
-
-    except Exception:
-        with storage.connection() as con, contextlib.suppress(Exception):
-            con.execute(
-                "UPDATE income_logging_jobs SET status = 'pending'"
-                " WHERE year = ? AND month = ? AND status = 'in_progress'",
-                [year, month],
+        total = get_income_total_for_month(con, year, month)
+        if total is None:
+            logger.warning("Income job (%d, %d) has no income rows; clearing", year, month)
+            _clear_income_job(con, job)
+            return "orphan"
+        converted = _to_app_currency(con, total, date(year, month, 1))
+        if converted is None:
+            logger.warning(
+                "Skip income export for (%d, %d): no exchange rate; will retry on next sweep",
+                year,
+                month,
             )
-        raise
+            _release_income_job(con, job)
+            return "failed"
+
+    app_amount, rate_str = converted
+    ws = _get_or_create_income_worksheet(get_sheet(spreadsheet_id))
+    all_values = ws.get_all_values()
+    years_by_row = fetch_row_years(ws, len(all_values))
+    result = _write_row_to_worksheet(
+        ws,
+        all_values,
+        years_by_row,
+        year,
+        month,
+        app_amount,
+        f"{year}-{month}",
+        rate_str,
+    )
+
+    if result == "skipped":
+        logger.info("Income (%d, %d) already logged; skipping", year, month)
+    else:
+        logger.info("Income (%d, %d) %s to sheet", year, month, result)
+    with storage.connection() as con:
+        _clear_income_job(con, job)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -289,8 +268,7 @@ def drain_income_pending() -> dict:
     if spreadsheet_id is None:
         return {"disabled": True}
 
-    now = datetime.now()
-    if _income_backoff_until is not None and now < _income_backoff_until:
+    if _backoff.is_active():
         return {"backoff_active": True}
 
     summary: dict = {
@@ -307,23 +285,30 @@ def drain_income_pending() -> dict:
         jobs = _list_income_jobs(con)
 
     if not jobs:
-        _reset_backoff()
+        _backoff.reset()
         return summary
 
     for year, month in jobs:
         summary["attempted"] += 1
+        with storage.connection() as con:
+            job = _claim_income_job(con, year, month)
+        if job is None:
+            summary["skipped"] += 1
+            continue
         try:
-            outcome = _drain_one(year, month, spreadsheet_id=spreadsheet_id)
-            summary[outcome] = summary.get(outcome, 0) + 1
+            outcome = _export_month(job, spreadsheet_id=spreadsheet_id)
         except Exception as exc:
             logger.exception("Error draining income (%d, %d)", year, month)
-            if _is_transient(exc):
-                _activate_backoff()
+            if is_transient(exc):
+                _backoff.activate()
+                with storage.connection() as con:
+                    _release_income_job(con, job)
                 summary["failed"] += 1
                 return summary
             with storage.connection() as con:
-                _poison_income_job(con, year, month, f"{type(exc).__name__}: {exc}")
-            summary["poisoned"] += 1
+                poisoned = _poison_income_job(con, job, f"{type(exc).__name__}: {exc}")
+            outcome = "poisoned" if poisoned else "failed"
+        summary[outcome] += 1
 
-    _reset_backoff()
+    _backoff.reset()
     return summary

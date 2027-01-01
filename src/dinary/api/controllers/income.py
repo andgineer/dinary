@@ -138,7 +138,7 @@ def update_income_sync(
 def delete_income_sync(income_id: int, con: sqlite3.Connection) -> None:
     try:
         with transaction(con):
-            delete_income(con, income_id)
+            delete_income(con, income_id, enqueue_logging=settings.sheet_logging_enabled)
     except ValueError:
         raise HTTPException(status_code=404, detail=f"Income {income_id} not found") from None
 

@@ -59,4 +59,6 @@ def delete_income(
     con: sqlite3.Connection = Depends(get_db),  # noqa: B008
 ) -> Response:
     delete_income_sync(income_id, con)
+    if settings.sheet_logging_enabled:
+        notify_new_work()
     return Response(status_code=204)

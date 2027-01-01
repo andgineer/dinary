@@ -43,6 +43,20 @@ def _enqueue_logging(con: sqlite3.Connection, year: int, month: int) -> None:
     )
 
 
+def _month_lost_row(
+    con: sqlite3.Connection,
+    year: int,
+    month: int,
+    *,
+    enqueue_logging: bool,
+) -> None:
+    """A month left without income has nothing to export; its Sheets row stays as it is."""
+    if get_income_total_for_month(con, year, month) is None:
+        con.execute("DELETE FROM income_logging_jobs WHERE year = ? AND month = ?", [year, month])
+    elif enqueue_logging:
+        _enqueue_logging(con, year, month)
+
+
 def insert_income(
     con: sqlite3.Connection,
     data: IncomeData,
@@ -113,40 +127,24 @@ def update_income(
     )
     if enqueue_logging:
         _enqueue_logging(con, row.year, row.month)
-        if (old_year, old_month) != (row.year, row.month):
-            remaining = con.execute(
-                "SELECT COUNT(*) FROM income WHERE year=? AND month=?",
-                [old_year, old_month],
-            ).fetchone()[0]
-            if remaining > 0:
-                _enqueue_logging(con, old_year, old_month)
-            else:
-                con.execute(
-                    "DELETE FROM income_logging_jobs WHERE year=? AND month=?",
-                    [old_year, old_month],
-                )
+    if (old_year, old_month) != (row.year, row.month):
+        _month_lost_row(con, old_year, old_month, enqueue_logging=enqueue_logging)
     return row
 
 
-def delete_income(con: sqlite3.Connection, income_id: int) -> None:
-    """Also deletes the month's logging job when its last income row is removed
-    (no FK cascade — year/month is no longer a unique key)."""
+def delete_income(
+    con: sqlite3.Connection,
+    income_id: int,
+    *,
+    enqueue_logging: bool = True,
+) -> None:
     result = con.execute(
         "DELETE FROM income WHERE id = ? RETURNING year, month",
         [income_id],
     ).fetchone()
     if result is None:
         raise ValueError(f"Income {income_id} not found")
-    year, month = int(result[0]), int(result[1])
-    remaining = con.execute(
-        "SELECT COUNT(*) FROM income WHERE year = ? AND month = ?",
-        [year, month],
-    ).fetchone()[0]
-    if remaining == 0:
-        con.execute(
-            "DELETE FROM income_logging_jobs WHERE year = ? AND month = ?",
-            [year, month],
-        )
+    _month_lost_row(con, int(result[0]), int(result[1]), enqueue_logging=enqueue_logging)
 
 
 def list_incomes(

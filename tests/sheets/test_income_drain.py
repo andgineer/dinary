@@ -1,4 +1,6 @@
 import shutil
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 import allure
@@ -8,7 +10,7 @@ from dinary.background.sheet_logging import income_sheet_logging
 from dinary.background.sheet_logging.income_sheet_logging import drain_income_pending
 from dinary.config import settings
 from dinary.db import storage
-from dinary.db.income import IncomeData, insert_income
+from dinary.db.income import IncomeData, insert_income, update_income
 
 
 @pytest.fixture(autouse=True)
@@ -19,8 +21,6 @@ def _setup(tmp_path, monkeypatch, blank_db):
     monkeypatch.setattr(settings, "sheet_logging_spreadsheet", "test-ss-id")
     monkeypatch.setattr(settings, "accounting_currency", "EUR")
     monkeypatch.setattr(settings, "app_currency", "EUR")
-    from datetime import date
-
     con = storage.get_connection()
     insert_income(
         con,
@@ -35,7 +35,7 @@ def _setup(tmp_path, monkeypatch, blank_db):
         enqueue_logging=True,
     )
     con.close()
-    income_sheet_logging._reset_backoff()
+    income_sheet_logging._backoff.reset()
 
 
 def _make_ws(all_values=None):
@@ -124,3 +124,146 @@ class TestIncomeDrain:
             ):
                 drain_income_pending()
         ss.add_worksheet.assert_called_once()
+
+
+_HEADER = ["Date", "Amount", "EUR", "Rate", "Month", "Key"]
+
+
+def _jobs() -> dict[tuple[int, int], str]:
+    with storage.connection() as con:
+        rows = con.execute("SELECT year, month, status FROM income_logging_jobs").fetchall()
+    return {(r[0], r[1]): r[2] for r in rows}
+
+
+def _income_data(year: int, month: int, amount: float) -> IncomeData:
+    return IncomeData(
+        year=year,
+        month=month,
+        income_date=date(year, month, 15),
+        amount=amount,
+        amount_original=amount,
+        currency_original="EUR",
+    )
+
+
+def _claim(claimed_at: datetime) -> None:
+    with storage.connection() as con:
+        con.execute(
+            "UPDATE income_logging_jobs SET status = 'in_progress', claimed_at = ?",
+            [claimed_at],
+        )
+
+
+def _edit_income(amount: float) -> None:
+    with storage.connection() as con:
+        income_id = con.execute("SELECT id FROM income").fetchone()[0]
+        update_income(con, income_id, _income_data(2026, 5, amount))
+
+
+@pytest.fixture
+def ws(monkeypatch):
+    ss, ws = _make_ss()
+    ws.get_all_values.return_value = [_HEADER]
+    monkeypatch.setattr(income_sheet_logging, "get_sheet", MagicMock(return_value=ss))
+    monkeypatch.setattr(income_sheet_logging, "fetch_row_years", lambda *_: [None])
+    return ws
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+class TestMissingRate:
+    def test_month_waits_for_rate_while_another_is_exported(self, ws, monkeypatch):
+        monkeypatch.setattr(settings, "app_currency", "RSD")
+        with storage.connection() as con:
+            insert_income(con, _income_data(2026, 4, 100.0))
+        known = {date(2026, 4, 1): Decimal(117)}
+
+        def get_rate(_con, for_date, _source, _target):
+            if for_date not in known:
+                raise ValueError("no rate")
+            return known[for_date]
+
+        monkeypatch.setattr(income_sheet_logging, "get_rate", get_rate)
+
+        summary = drain_income_pending()
+
+        assert (summary["appended"], summary["failed"], summary["poisoned"]) == (1, 1, 0)
+        assert [c.args[0][1] for c in ws.append_row.call_args_list] == [11700.0]
+        assert _jobs() == {(2026, 5): "pending"}
+
+        known[date(2026, 5, 1)] = Decimal(118)
+        ws.append_row.reset_mock()
+
+        assert drain_income_pending()["appended"] == 1
+        assert [c.args[0][1] for c in ws.append_row.call_args_list] == [63720.0]
+        assert _jobs() == {}
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+class TestInterruptedClaims:
+    def test_stale_claim_is_exported(self, ws):
+        _claim(datetime.now() - storage.default_claim_stale_timeout() - timedelta(seconds=1))
+
+        assert drain_income_pending()["appended"] == 1
+        assert _jobs() == {}
+
+    def test_fresh_claim_is_left_alone(self, ws):
+        _claim(datetime.now())
+
+        assert drain_income_pending()["attempted"] == 0
+        ws.append_row.assert_not_called()
+        assert _jobs() == {(2026, 5): "in_progress"}
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+class TestEditDuringExport:
+    def test_successful_write_keeps_the_edited_month_queued(self, ws):
+        ws.append_row.side_effect = lambda *_, **__: _edit_income(700.0)
+
+        drain_income_pending()
+        assert _jobs() == {(2026, 5): "pending"}
+
+        ws.append_row.side_effect = None
+        drain_income_pending()
+        assert ws.append_row.call_args.args[0][1] == 700.0
+        assert _jobs() == {}
+
+    @pytest.mark.parametrize("error", [ValueError("bad row"), ConnectionError("reset")])
+    def test_failed_write_keeps_the_edited_month_queued(self, ws, error):
+        def edit_then_fail(*_, **__):
+            _edit_income(700.0)
+            raise error
+
+        ws.append_row.side_effect = edit_then_fail
+
+        summary = drain_income_pending()
+
+        assert (summary["failed"], summary["poisoned"]) == (1, 0)
+        assert _jobs() == {(2026, 5): "pending"}
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+class TestFailedWrite:
+    def test_permanent_error_poisons_and_continues(self, ws):
+        with storage.connection() as con:
+            insert_income(con, _income_data(2026, 4, 100.0))
+        ws.append_row.side_effect = [ValueError("bad row"), None]
+
+        summary = drain_income_pending()
+
+        assert (summary["appended"], summary["poisoned"]) == (1, 1)
+        with storage.connection() as con:
+            rows = con.execute(
+                "SELECT month, status, last_error FROM income_logging_jobs"
+            ).fetchall()
+        assert [tuple(r) for r in rows] == [(5, "poisoned", "ValueError: bad row")]
+
+    def test_transient_error_releases_and_backs_off(self, ws):
+        ws.append_row.side_effect = ConnectionError("reset")
+
+        assert drain_income_pending()["failed"] == 1
+        assert _jobs() == {(2026, 5): "pending"}
+        assert drain_income_pending() == {"backoff_active": True}

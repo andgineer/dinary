@@ -13,13 +13,14 @@ import dataclasses
 import enum
 import logging
 import time
-from datetime import date, datetime, timedelta
+from datetime import date
 from decimal import Decimal
 
 import gspread
 
 from dinary.adapters.rates.service import get_rate
 from dinary.adapters.sheets_client import get_sheet
+from dinary.background.sheet_logging.backoff import Backoff, is_transient
 from dinary.background.sheet_logging.logging_jobs import (
     claim_logging_job,
     clear_logging_job,
@@ -38,16 +39,7 @@ from dinary.sheets.sheets import fetch_row_years
 
 logger = logging.getLogger(__name__)
 
-_backoff_until: datetime | None = None
-_current_backoff_sec: float = 0.0
-_BACKOFF_INITIAL_SEC = 60.0
-_BACKOFF_MAX_SEC = 1800.0
-
-_HTTP_CLIENT_ERROR_MIN = 400
-_HTTP_CLIENT_ERROR_MAX = 499
-_HTTP_TOO_MANY_REQUESTS = 429
-_QUOTA_STATUS = "RESOURCE_EXHAUSTED"
-_QUOTA_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"})
+_backoff = Backoff("Expense export")
 
 # Wake-up channel: the lifespan drain loop registers an asyncio.Event
 # and its loop reference at startup; producers (e.g. POST /api/expenses)
@@ -105,58 +97,6 @@ class DrainResult(enum.Enum):
     RECOVERED_WITH_DUPLICATE = "recovered_with_duplicate"
     NOOP_ORPHAN = "noop_orphan"
     POISONED = "poisoned"
-
-
-def _api_error_code(exc: gspread.exceptions.APIError) -> int:
-    code = getattr(exc, "code", None) or getattr(
-        getattr(exc, "response", None),
-        "status_code",
-        500,
-    )
-    try:
-        return int(code)
-    except (TypeError, ValueError):
-        return 500
-
-
-def _is_quota_error(exc: gspread.exceptions.APIError) -> bool:
-    """Sheets answers a rate limit with 429/``RESOURCE_EXHAUSTED``, but per-user limits
-    still arrive as a plain 403 carrying only ``reason: userRateLimitExceeded``."""
-    error = getattr(exc, "error", None)
-    if not isinstance(error, dict):
-        return False
-    if error.get("status") == _QUOTA_STATUS:
-        return True
-    details = error.get("errors")
-    if not isinstance(details, list):
-        return False
-    return any(isinstance(d, dict) and d.get("reason") in _QUOTA_REASONS for d in details)
-
-
-def _is_transient(exc: Exception) -> bool:
-    """Return True for errors that should trigger the circuit breaker backoff."""
-    if isinstance(exc, gspread.exceptions.APIError):
-        code = _api_error_code(exc)
-        if code == _HTTP_TOO_MANY_REQUESTS or _is_quota_error(exc):
-            return True
-        return not (_HTTP_CLIENT_ERROR_MIN <= code <= _HTTP_CLIENT_ERROR_MAX)
-    return isinstance(exc, ConnectionError | TimeoutError | OSError)
-
-
-def _activate_backoff() -> None:
-    global _backoff_until, _current_backoff_sec  # noqa: PLW0603
-    if _current_backoff_sec == 0:
-        _current_backoff_sec = _BACKOFF_INITIAL_SEC
-    else:
-        _current_backoff_sec = min(_current_backoff_sec * 2, _BACKOFF_MAX_SEC)
-    _backoff_until = datetime.now() + timedelta(seconds=_current_backoff_sec)
-    logger.warning("Circuit breaker: backoff for %.0fs", _current_backoff_sec)
-
-
-def _reset_backoff() -> None:
-    global _backoff_until, _current_backoff_sec  # noqa: PLW0603
-    _backoff_until = None
-    _current_backoff_sec = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -486,8 +426,8 @@ def _sweep_jobs(expense_pks: list[int], view: _SheetView, summary: dict) -> bool
             outcome = _drain_one_job(expense_pk, view=view)
         except Exception as exc:
             logger.exception("Error draining expense pk=%d", expense_pk)
-            if _is_transient(exc):
-                _activate_backoff()
+            if is_transient(exc):
+                _backoff.activate()
                 summary["failed"] += 1
                 return True
             _poison_failing_job(expense_pk, exc)
@@ -505,8 +445,7 @@ def drain_pending() -> dict:
     if spreadsheet_id is None:
         return {"disabled": True}
 
-    now = datetime.now()
-    if _backoff_until is not None and now < _backoff_until:
+    if _backoff.is_active():
         return {"backoff_active": True}
 
     summary = _new_drain_summary()
@@ -514,7 +453,7 @@ def drain_pending() -> dict:
         expense_pks = list_logging_jobs(con)
 
     if not expense_pks:
-        _reset_backoff()
+        _backoff.reset()
         return summary
 
     # Lazy sheet-mapping refresh: cheap modifiedTime check via Drive API;
@@ -525,12 +464,12 @@ def drain_pending() -> dict:
         view = _open_sheet_view(spreadsheet_id)
     except Exception as exc:
         logger.exception("Failed to open the logging sheet; skipping sweep")
-        if _is_transient(exc):
-            _activate_backoff()
+        if is_transient(exc):
+            _backoff.activate()
         summary["failed"] += 1
         return summary
 
     halted = _sweep_jobs(expense_pks, view, summary)
     if not halted and not summary["cap_reached"]:
-        _reset_backoff()
+        _backoff.reset()
     return summary

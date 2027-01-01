@@ -1,12 +1,14 @@
 """API tests for GET/POST/PATCH/DELETE /api/incomes."""
 
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import allure
 import pytest
 
+from dinary.api import income as income_api
 from dinary.config import settings
+from dinary.db import storage
 
 from _api_helpers import db  # noqa: F401
 
@@ -172,3 +174,75 @@ class TestIncomeApi:
 
     def test_delete_404_if_missing(self, client):
         assert client.delete("/api/incomes/9999").status_code == 404
+
+
+def _income_ids(client, *dates):
+    for day in dates:
+        resp = client.post(
+            "/api/incomes",
+            json={
+                "year": 2026,
+                "month": int(day[5:7]),
+                "income_date": day,
+                "amount_original": 540.0,
+                "currency_original": "EUR",
+            },
+        )
+        assert resp.status_code == 204, resp.text
+    items = client.get("/api/incomes?page=1&page_size=20").json()["items"]
+    return [item["id"] for item in items]
+
+
+def _finish_exports():
+    with storage.connection() as con:
+        con.execute("DELETE FROM income_logging_jobs")
+
+
+def _queued_months():
+    with storage.connection() as con:
+        rows = con.execute("SELECT month FROM income_logging_jobs ORDER BY month").fetchall()
+    return [r[0] for r in rows]
+
+
+@allure.epic("Income")
+@allure.feature("API")
+class TestExportQueueAfterRowLeavesMonth:
+    @pytest.fixture(autouse=True)
+    def notify(self, monkeypatch):
+        monkeypatch.setattr(settings, "accounting_currency", "EUR")
+        monkeypatch.setattr(settings, "sheet_logging_spreadsheet", "test-ss-id")
+        notify = MagicMock()
+        monkeypatch.setattr(income_api, "notify_new_work", notify)
+        return notify
+
+    def test_delete_requeues_exported_month_and_wakes_the_drain(self, client, notify):
+        income_id, _ = _income_ids(client, "2026-05-15", "2026-05-20")
+        _finish_exports()
+        notify.reset_mock()
+
+        assert client.delete(f"/api/incomes/{income_id}").status_code == 204
+
+        assert _queued_months() == [5]
+        notify.assert_called_once_with()
+
+    def test_move_requeues_both_months(self, client):
+        income_id, _ = _income_ids(client, "2026-05-15", "2026-05-20")
+        _finish_exports()
+
+        resp = client.patch(
+            f"/api/incomes/{income_id}", json={"month": 6, "income_date": "2026-06-01"}
+        )
+
+        assert resp.status_code == 204, resp.text
+        assert _queued_months() == [5, 6]
+
+    def test_logging_disabled_queues_nothing(self, client, notify, monkeypatch):
+        monkeypatch.setattr(settings, "sheet_logging_spreadsheet", "")
+        deleted, moved, _ = _income_ids(client, "2026-05-15", "2026-05-18", "2026-05-20")
+
+        assert client.delete(f"/api/incomes/{deleted}").status_code == 204
+        resp = client.patch(f"/api/incomes/{moved}", json={"month": 6, "income_date": "2026-06-01"})
+
+        assert resp.status_code == 204, resp.text
+        assert _queued_months() == []
+        notify.assert_not_called()

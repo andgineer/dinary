@@ -167,6 +167,49 @@ class TestDeleteIncome:
         assert count == 1
 
 
+def _job_months(con):
+    rows = con.execute("SELECT year, month, status FROM income_logging_jobs").fetchall()
+    return sorted((r[0], r[1], r[2]) for r in rows)
+
+
+@allure.epic("Income")
+@allure.feature("DB layer")
+class TestExportedMonthLosesARow:
+    """Rows are inserted without a job, as after a completed export."""
+
+    _OTHER_MONTH = date(2026, 6, 10)
+
+    def test_delete_requeues_the_month_when_income_remains(self, con):
+        row = _insert(con)
+        _insert(con, income_date=_D2)
+        delete_income(con, row.id, enqueue_logging=True)
+        assert _job_months(con) == [(2026, 5, "pending")]
+
+    def test_delete_of_the_last_row_queues_nothing(self, con):
+        row = _insert(con)
+        delete_income(con, row.id, enqueue_logging=True)
+        assert _job_months(con) == []
+
+    def test_move_requeues_both_months_when_income_remains(self, con):
+        row = _insert(con)
+        _insert(con, income_date=_D2)
+        update_income(con, row.id, _data(income_date=self._OTHER_MONTH), enqueue_logging=True)
+        assert _job_months(con) == [(2026, 5, "pending"), (2026, 6, "pending")]
+
+    def test_move_of_the_last_row_queues_only_the_new_month(self, con):
+        row = insert_income(con, _data(), enqueue_logging=True)
+        update_income(con, row.id, _data(income_date=self._OTHER_MONTH), enqueue_logging=True)
+        assert _job_months(con) == [(2026, 6, "pending")]
+
+    def test_logging_disabled_queues_nothing(self, con):
+        moved = _insert(con)
+        deleted = _insert(con)
+        _insert(con, income_date=_D2)
+        update_income(con, moved.id, _data(income_date=self._OTHER_MONTH), enqueue_logging=False)
+        delete_income(con, deleted.id, enqueue_logging=False)
+        assert _job_months(con) == []
+
+
 @allure.epic("Income")
 @allure.feature("DB layer")
 class TestListIncomes:

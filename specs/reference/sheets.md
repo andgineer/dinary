@@ -49,6 +49,27 @@ Each row in the logging spreadsheet covers one expense. Columns:
 
 Column B is always RSD regardless of the accounting currency, so switching `accounting_currency` does not invalidate historical sheet values.
 
+## Income export
+
+Income goes to a separate `Income` worksheet of the same spreadsheet, one row per calendar
+month holding the month's total in the app currency. The export queue is keyed by month:
+adding, editing, deleting or moving an income queues every affected month that still has
+income, and the drain rewrites the month's row with the current total. Nothing is queued
+while sheet logging is disabled.
+
+A month left without income is removed from the queue, and its existing spreadsheet row
+stays as it is.
+
+An edit made while its month is being exported queues the month again. The export that was
+already running cannot finish, release or poison that newer request, so the edited total
+always reaches the spreadsheet. An export interrupted by a restart is picked up again after
+the same stale-claim timeout as an expense export.
+
+## Missing exchange rate
+
+An amount that needs converting is never written without a rate. The expense or income
+month stays queued, the sweep continues with the other rows, and the next sweep tries again.
+
 ## Read quota is the drain's binding constraint
 
 The Sheets API caps read requests per minute per service account, and a single receipt
@@ -62,7 +83,8 @@ writer, so the snapshot can only go stale on a manual edit made mid-sweep.
 A rate limit is a client error by HTTP status but self-heals with time, so it takes the
 circuit-breaker backoff path, never the poison path. This distinction matters because
 poisoning is terminal: nothing retries a poisoned row, and the expense stays out of the
-spreadsheet until an operator requeues it.
+spreadsheet until an operator requeues it. The expense and income exports follow the same
+rule but back off independently.
 
 Poisoned rows are therefore reported by the healthcheck as a whole-queue count. Watching
 only the newest expense would let the alert clear itself as soon as any later expense logged
