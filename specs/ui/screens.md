@@ -153,7 +153,7 @@ Two ways to save:
 1. **Bottom action bar Save** — always visible at the bottom, orange.
 2. **`KeyboardSaveBar`** — appears just above the soft keyboard while it's open, also orange (`accentColor="var(--expense)"`).
 
-After save: the form resets but keeps the default group/category and currency. A toast confirms the saved amount.
+After save: the form resets but keeps the default group/category and currency. A toast confirms the saved amount. Further taps on Save until the form has reset are ignored; after a failed save the same values can be saved again at once.
 
 ### Last saved card
 

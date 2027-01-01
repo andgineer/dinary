@@ -90,6 +90,7 @@ async function init() {
 }
 
 async function save() {
+  if (submitting.value) return;
   const { entry, error } = draft.buildEntry();
   if (error) {
     toast.show(error, "error");
@@ -129,7 +130,6 @@ async function save() {
 }
 
 async function correctQueued(entry) {
-  if (submitting.value) return;
   submitting.value = true;
   const { id, client_expense_id } = props.queued;
   try {

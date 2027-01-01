@@ -194,6 +194,49 @@ describe("IncomeView — saving", () => {
   });
 });
 
+describe("IncomeView — repeated taps on Save", () => {
+  async function mountWithAmount(add) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const income = useIncomeStore(pinia);
+    vi.spyOn(income, "loadIfNeeded").mockResolvedValue();
+    vi.spyOn(income, "add").mockImplementation(add);
+    const wrapper = mountView(pinia);
+    await flushPromises();
+    await wrapper.find('[aria-label="Amount"]').setValue("5");
+    return wrapper;
+  }
+
+  it("sends one income while the first tap is being saved, and a later one separately", async () => {
+    let finish;
+    const add = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const wrapper = await mountWithAmount(add);
+    const save = wrapper.find(".btn-save-income");
+    await save.trigger("click");
+    await save.trigger("click");
+    expect(add).toHaveBeenCalledTimes(1);
+
+    finish();
+    await flushPromises();
+    await wrapper.find('[aria-label="Amount"]').setValue("7");
+    await save.trigger("click");
+    expect(add.mock.calls.map(([income]) => income.amount_original)).toEqual([5, 7]);
+    wrapper.unmount();
+  });
+
+  it("can be saved again at once after a failed save", async () => {
+    const add = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue();
+    const wrapper = await mountWithAmount(add);
+    const save = wrapper.find(".btn-save-income");
+    await save.trigger("click");
+    await flushPromises();
+    await save.trigger("click");
+    await flushPromises();
+    expect(add).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+});
+
 describe("IncomeView — infinite scroll", () => {
   it("observes the sentinel again after the list changes", async () => {
     const observer = { observe: vi.fn(), disconnect: vi.fn() };

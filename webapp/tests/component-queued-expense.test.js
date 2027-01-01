@@ -145,6 +145,16 @@ describe("a rejected entry in the queue window", () => {
     expect(wrapper.find('[data-testid="queue-edit"]').exists()).toBe(false);
   });
 
+  it("is replaced once when Save is tapped twice", async () => {
+    const wrapper = await openEdit(REJECTED);
+    const correct = vi.spyOn(queue, "correct");
+    const form = wrapper.findComponent({ name: "ExpenseForm" });
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 11);
+    await Promise.all([form.vm.save(), form.vm.save()]);
+    expect(correct).toHaveBeenCalledTimes(1);
+    expect(form.emitted("corrected")).toHaveLength(1);
+  });
+
   it("stays as it was when its hidden category is kept or the edit is cancelled", async () => {
     const wrapper = await openEdit(REJECTED);
     const before = { ...queue.items[0] };

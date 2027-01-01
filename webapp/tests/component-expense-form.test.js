@@ -326,6 +326,53 @@ describe("ExpenseForm: save flow", () => {
   });
 });
 
+describe("ExpenseForm: repeated taps on Save", () => {
+  async function mountWithAmount(amount) {
+    seedCatalog();
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find("[data-testid='amount-input']").setValue(amount);
+    return wrapper;
+  }
+
+  const amountInput = (wrapper) => wrapper.find("[data-testid='amount-input']");
+  const savedAmounts = async () => (await useQueueStore().refresh()).map((item) => item.amount);
+
+  it("queues one expense for taps before the form resets, and a later one separately", async () => {
+    const toast = vi.spyOn(useToastStore(), "show");
+    const wrapper = await mountWithAmount("5");
+    await Promise.all([wrapper.vm.save(), wrapper.vm.save()]);
+    await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([5]);
+
+    await vi.waitFor(() => expect(amountInput(wrapper).element.value).toBe(""), { timeout: 3000 });
+    expect(toast.mock.calls).toEqual([["5 RSD", "success"]]);
+
+    await amountInput(wrapper).setValue("7");
+    await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([5, 7]);
+  });
+
+  it("can be saved again at once after a failed save", async () => {
+    const wrapper = await mountWithAmount("5");
+    vi.spyOn(useQueueStore(), "enqueue").mockRejectedValueOnce(new Error("disk full"));
+    await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([]);
+    expect(amountInput(wrapper).element.value).toBe("5");
+
+    await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([5]);
+  });
+
+  it("can be saved at once after a rejected amount", async () => {
+    const wrapper = await mountWithAmount("0");
+    await wrapper.vm.save();
+    await amountInput(wrapper).setValue("5");
+    await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([5]);
+  });
+});
+
 describe("ExpenseForm: + New buttons open inline create rows", () => {
   it("opens inline event form when the event + New button is clicked", async () => {
     seedCatalog();

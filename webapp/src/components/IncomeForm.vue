@@ -41,7 +41,7 @@ onMounted(async () => {
 });
 
 async function save() {
-  if (props.disabled) return;
+  if (props.disabled || submitting.value) return;
   if (!navigator.onLine) {
     toast.show("Not available offline", "info");
     return;
