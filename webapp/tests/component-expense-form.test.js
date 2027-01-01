@@ -63,6 +63,7 @@ async function resetQueueDb() {
 let pinia;
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 15, 12) });
   pinia = createPinia();
   setActivePinia(pinia);
   localStorage.clear();
@@ -82,6 +83,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await resetQueueDb();
 });

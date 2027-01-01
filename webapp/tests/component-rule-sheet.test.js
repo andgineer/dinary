@@ -23,6 +23,7 @@ let pinia;
 let wrapper;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 15, 12) });
   localStorage.clear();
   pinia = createPinia();
   setActivePinia(pinia);
@@ -30,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   wrapper.unmount();
   vi.restoreAllMocks();
 });
