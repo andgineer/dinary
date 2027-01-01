@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from dinary.adapters.rates.service import get_rate
 from dinary.adapters.receipts.dispatch import receipt_currency
 from dinary.background.classification.item_normalizer import normalize_item_name
+from dinary.background.classification.journal import JournalReconciliation, reconcile_journal
 from dinary.background.classification.receipt_classifier import ClassificationResult
 from dinary.background.recurrence.signal import request_refresh
 from dinary.background.sheet_logging import sheet_logging
@@ -67,12 +68,6 @@ class _ReceiptContext:
     llm_call_id: str | None
     batch_id: int | None
     used_frequency_fallback: bool
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class _JournalReconciliation:
-    amount_original: Decimal | None = None
-    discard_items: bool = False
 
 
 def _find_auto_attach_event(conn: sqlite3.Connection, receipt_dt: str) -> int | None:
@@ -226,21 +221,16 @@ def _write_journal_correction(
 def _journal_reconciliation(
     conn: sqlite3.Connection,
     job: ReceiptJobRow,
-    receipt_total: Decimal,
-) -> _JournalReconciliation:
+    receipt_total: float,
+) -> JournalReconciliation:
     if not job.used_journal_fallback:
-        return _JournalReconciliation()
+        return JournalReconciliation()
 
     stored_total_row = conn.execute(
         "SELECT COALESCE(SUM(total_price), 0) FROM receipt_items WHERE receipt_id = ?",
         [job.receipt_id],
     ).fetchone()
-    stored_total = Decimal(str(stored_total_row[0])).quantize(Decimal("0.01"))
-    if stored_total < receipt_total:
-        return _JournalReconciliation(receipt_total - stored_total)
-    if stored_total > receipt_total:
-        return _JournalReconciliation(receipt_total, discard_items=True)
-    return _JournalReconciliation()
+    return reconcile_journal(receipt_total, stored_total_row[0])
 
 
 def _write_results(
@@ -249,7 +239,7 @@ def _write_results(
     items: list[ReceiptItemRow],
     classifications: dict[int, tuple[int | None, int]],
     norms: dict[int, str],
-    reconciliation: _JournalReconciliation,
+    reconciliation: JournalReconciliation,
     options: PersistenceOptions,
 ) -> None:
     if reconciliation.discard_items:
@@ -313,9 +303,7 @@ def persist_classification_results(
             receipt_dt_obj = datetime.now(_user_tz)
         receipt_dt = receipt_dt_obj.isoformat()
 
-        receipt_total = Decimal(str(receipt_row[1] if receipt_row else 0)).quantize(
-            Decimal("0.01"),
-        )
+        receipt_total = receipt_row[1] if receipt_row else 0
         reconciliation = _journal_reconciliation(conn, job, receipt_total)
 
         auto_event_id = _find_auto_attach_event(conn, receipt_dt)

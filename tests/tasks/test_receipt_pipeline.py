@@ -180,11 +180,11 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("HLEB", 100.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome([_result("hleb", 1, 3)]),
             ),
         ):
@@ -201,11 +201,11 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("Raid Family tec/el.ap.", 849.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome([_result("raid family tec/el.ap.", None, 1)]),
             ),
         ):
@@ -221,7 +221,7 @@ class TestReceiptPipelineNeverLost:
         receipt_id = _post(pipeline)
 
         with patch(
-            "dinary.background.classification.task.parse_receipt",
+            "dinary.background.classification.workflow.parse_receipt",
             return_value=_parsed(),  # zero items
         ):
             asyncio.run(_drain_all_pending(_broker()))
@@ -237,7 +237,7 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt"),
@@ -256,7 +256,7 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserNotIndexedError("no items yet"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt"),
@@ -274,7 +274,7 @@ class TestReceiptPipelineNeverLost:
         receipt_id = _post(pipeline)
 
         with patch(
-            "dinary.background.classification.task.parse_receipt",
+            "dinary.background.classification.workflow.parse_receipt",
             side_effect=ParserParseError("unrecognised receipt format"),
         ):
             asyncio.run(_drain_all_pending(_broker()))
@@ -299,7 +299,7 @@ class TestReceiptPipelineNeverLost:
         receipt_id = int(resp.json()["receipt_id"])
 
         with patch(
-            "dinary.background.classification.task.parse_receipt",
+            "dinary.background.classification.workflow.parse_receipt",
             side_effect=ParserParseError("unrecognised receipt format"),
         ):
             asyncio.run(_drain_all_pending(_broker()))
@@ -322,11 +322,11 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("MLEKO", 80.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [_result("mleko", None, 1)], broker_unavailable=True
                 ),
@@ -345,11 +345,11 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("HLEB", 100.0), _item("NEPOZNATO", 50.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [_result("hleb", 1, 3), _result("nepoznato", None, 1)]
                 ),
@@ -391,11 +391,11 @@ class TestReceiptPipelineNeverLost:
         # First pass: parse completes, classify fails (broker down) → pending
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("SIR", 120.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [_result("sir", None, 1)], broker_unavailable=True
                 ),
@@ -417,9 +417,9 @@ class TestReceiptPipelineNeverLost:
 
         # Second pass: parse_receipt must NOT be called (receipt already parsed)
         with (
-            patch("dinary.background.classification.task.parse_receipt") as mock_parse,
+            patch("dinary.background.classification.workflow.parse_receipt") as mock_parse,
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome([_result("sir", 1, 3)]),
             ),
         ):
@@ -435,11 +435,11 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed(_item("A", 100.0), _item("B", 200.0), _item("C", 50.0)),
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         _result("a", 1, 4),
@@ -466,14 +466,14 @@ class TestReceiptPipelineNeverLost:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=[
                     _parsed(_item("HLEB", 100.0)),
                     _parsed(_item("RAID", 849.0)),
                 ],
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 side_effect=classify_side_effect,
             ),
         ):
@@ -489,10 +489,10 @@ class TestReceiptPipelineNeverLost:
 # Chaos invariant infrastructure
 # ---------------------------------------------------------------------------
 
-_PARSE = "dinary.background.classification.task.parse_receipt"
-_CLASSIFY = "dinary.background.classification.task.classify_receipt"
-_RESOLVE = "dinary.background.classification.task.resolve_store"
-_PERSIST = "dinary.background.classification.persist.persist_classification_results"
+_PARSE = "dinary.background.classification.workflow.parse_receipt"
+_CLASSIFY = "dinary.background.classification.workflow.classify_receipt"
+_RESOLVE = "dinary.background.classification.workflow.resolve_store"
+_PERSIST = "dinary.background.classification.workflow.persist_classification_results"
 
 _HLEB = _item("HLEB", 100.0)
 _PARSED = _parsed(_HLEB)

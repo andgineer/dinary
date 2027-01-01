@@ -29,14 +29,17 @@ from dinary.background.classification.persist import (
     persist_classification_results,
 )
 from dinary.db.storage import connect
-from dinary.background.classification.task import (
+from dinary.background.classification.batch import (
+    InsufficientCategoriesError,
+    PreparedBatch,
+    load_top_fallback_categories,
+)
+from dinary.background.classification.task import _drain_all_pending
+from dinary.background.classification.workflow import (
     _check_store_already_resolved,
     _classify_and_persist,
-    _drain_all_pending,
-    _load_top_fallback_categories,
     _run_llm_pass,
     ClassificationExhaustedError,
-    InsufficientCategoriesError,
 )
 from dinary.config import settings
 from dinary.db import db_migrations, storage
@@ -85,7 +88,7 @@ def _seed_catalog(conn):
     conn.execute(
         "INSERT INTO categories (id, name, group_id, is_active) VALUES (2, 'household', 1, 1)"
     )
-    # Add more categories so _load_top_fallback_categories pre-check (>= 5) passes
+    # Add more categories so load_top_fallback_categories pre-check (>= 5) passes
     conn.execute("INSERT INTO categories (id, name, group_id, is_active) VALUES (3, 'cat3', 1, 1)")
     conn.execute("INSERT INTO categories (id, name, group_id, is_active) VALUES (4, 'cat4', 1, 1)")
     conn.execute("INSERT INTO categories (id, name, group_id, is_active) VALUES (5, 'cat5', 1, 1)")
@@ -147,7 +150,7 @@ def _classify_patch(results: list[ClassificationResult], execution_failed: bool 
         execution=execution,
     )
     return patch(
-        "dinary.background.classification.task.classify_receipt",
+        "dinary.background.classification.workflow.classify_receipt",
         return_value=outcome,
     )
 
@@ -181,7 +184,7 @@ class TestClassifyAndPersist:
         broker = _broker()
         with (
             _classify_patch([_hleb_result(conf=4)]) as mock_classify,
-            patch("dinary.background.classification.task.select_examples") as mock_select,
+            patch("dinary.background.classification.batch.select_examples") as mock_select,
         ):
             asyncio.run(_classify_and_persist(broker, job, items, None, None))
             mock_classify.assert_not_called()
@@ -374,7 +377,7 @@ class TestClassifyAndPersist:
             )
 
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=correct_then_answer,
         ):
             asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
@@ -535,7 +538,7 @@ class TestClassifyAndPersist:
         # classify_receipt returns execution_failed=True (any None) → retry loop exhausted
         # → ClassificationExhaustedError → fallback
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_exhausted_classify_side_effect(),
         ):
             asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
@@ -819,11 +822,11 @@ class TestClassifyAndPersist:
 
         with (
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 side_effect=_exhausted_classify_side_effect(),
             ),
             patch(
-                "dinary.background.classification.task.persist_classification_results",
+                "dinary.background.classification.workflow.persist_classification_results",
                 _cap_persist,
             ),
         ):
@@ -847,15 +850,15 @@ class TestClassifyAndPersist:
 
         with (
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 side_effect=_exhausted_classify_side_effect(),
             ),
             patch(
-                "dinary.background.classification.task._load_top_fallback_categories",
+                "dinary.background.classification.workflow.load_top_fallback_categories",
                 return_value=[3, 1, 2, 4, 5],
             ),
             patch(
-                "dinary.background.classification.task.persist_classification_results",
+                "dinary.background.classification.workflow.persist_classification_results",
                 _cap_persist,
             ),
         ):
@@ -913,7 +916,7 @@ class TestClassifyAndPersist:
             )
 
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_failing_record_quality,
         ):
             asyncio.run(_classify_and_persist(_broker(), job, items, None, None))
@@ -996,7 +999,7 @@ class TestLoadTopFallbackCategories:
         conn.close()
 
         with pytest.raises(InsufficientCategoriesError):
-            _load_top_fallback_categories(6)
+            load_top_fallback_categories(6)
 
     def test_pads_with_active_categories_when_no_history(self, conn):
         conn.execute(
@@ -1008,7 +1011,7 @@ class TestLoadTopFallbackCategories:
             )
         conn.close()
 
-        result = _load_top_fallback_categories(6)
+        result = load_top_fallback_categories(6)
 
         assert result == [1, 2, 3, 4, 5, 6]
 
@@ -1019,7 +1022,7 @@ class TestLoadTopFallbackCategories:
         conn.execute("INSERT INTO categories (id, name, group_id) VALUES (1, 'only', 1)")
         conn.close()
 
-        assert _load_top_fallback_categories(1) == [1]
+        assert load_top_fallback_categories(1) == [1]
 
     def test_returns_top_history_then_pads(self, conn):
         conn.execute(
@@ -1046,7 +1049,7 @@ class TestLoadTopFallbackCategories:
         )
         conn.close()
 
-        result = _load_top_fallback_categories(4)
+        result = load_top_fallback_categories(4)
 
         assert result[0] == 5
         assert result[1] == 6
@@ -1073,12 +1076,25 @@ class TestLoadTopFallbackCategories:
             )
         conn.close()
 
-        result = _load_top_fallback_categories(6)
+        result = load_top_fallback_categories(6)
 
         assert len(result) == 6
         assert len(set(result)) == 6, "no duplicates"
         for cat_id in [1, 2, 3, 4, 5, 6]:
             assert cat_id in result
+
+
+_HLEB_BATCH = PreparedBatch(
+    items=[],
+    needs_journal_correction=False,
+    rule_hits={},
+    llm_queue=[(1, "hleb")],
+    norms={1: "hleb"},
+    cutoff=("2026-05-01T10:00:00+02:00", 0),
+    categories={1: "x"},
+    tags={},
+    examples=[],
+)
 
 
 @allure.epic("Receipts")
@@ -1099,12 +1115,10 @@ class TestRunLLMPass:
             execution=_make_execution(),
         )
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             return_value=outcome,
         ) as mock_classify:
-            results, execution = asyncio.run(
-                _run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {})
-            )
+            results, execution = asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
         assert mock_classify.call_count == 1
         assert results[1] == expected
         assert execution.call_id == "call-test-model"
@@ -1124,10 +1138,10 @@ class TestRunLLMPass:
             execution=execution,
         )
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             return_value=outcome,
         ):
-            asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+            asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
         execution.record_quality.assert_awaited_once_with(1.0)
 
     def test_three_providers_all_fail_raises_exhausted_after_3_calls(self):
@@ -1136,11 +1150,11 @@ class TestRunLLMPass:
         broker.count = AsyncMock(return_value=3)
         job = _make_job(receipt_id=1)
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_exhausted_classify_side_effect(),
         ) as mock_classify:
             with pytest.raises(ClassificationExhaustedError):
-                asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+                asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
         assert mock_classify.call_count == 3
 
     def test_provider_count_above_3_caps_attempts_at_3(self):
@@ -1149,11 +1163,11 @@ class TestRunLLMPass:
         broker.count = AsyncMock(return_value=5)
         job = _make_job(receipt_id=1)
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_exhausted_classify_side_effect(),
         ) as mock_classify:
             with pytest.raises(ClassificationExhaustedError):
-                asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+                asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
         assert mock_classify.call_count == 3
 
     def test_record_quality_raises_still_raises_exhausted(self):
@@ -1175,11 +1189,11 @@ class TestRunLLMPass:
             )
 
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_failing_record_quality,
         ):
             with pytest.raises(ClassificationExhaustedError):
-                asyncio.run(_run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {}))
+                asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
 
     def test_second_attempt_succeeds_after_first_fails(self):
         """provider_count=2 → max_attempts=2; first fails, second succeeds."""
@@ -1209,12 +1223,10 @@ class TestRunLLMPass:
             )
 
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             side_effect=_side_effect,
         ) as mock_classify:
-            results, execution = asyncio.run(
-                _run_llm_pass(broker, job, [(1, "hleb")], {1: "x"}, {})
-            )
+            results, execution = asyncio.run(_run_llm_pass(broker, job, _HLEB_BATCH))
         assert mock_classify.call_count == 2
         assert results[1] == expected
         assert execution.call_id == "call-test-model"

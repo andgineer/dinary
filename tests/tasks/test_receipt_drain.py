@@ -15,6 +15,7 @@ import allure
 import pytest
 
 import dinary.background.classification.task as drain_mod
+import dinary.background.classification.workflow as workflow_mod
 import dinary.db.receipts as receipts_mod
 from dinary.background.classification.receipt_classifier import (
     ClassificationResult,
@@ -35,10 +36,10 @@ from dinary.adapters.receipts.types import (
 from dinary.background.classification.task import (
     _drain_all_pending,
     _process_job,
-    _save_parsed,
     notify_new_receipt,
     receipt_classification_task,
 )
+from dinary.background.classification.workflow import _save_parsed
 from dinary.config import settings
 from dinary.db import db_migrations, storage
 from dinary.db.receipts import (
@@ -186,11 +187,11 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=parsed,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -257,11 +258,11 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=parsed,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -417,11 +418,11 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=parsed,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -467,7 +468,7 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt") as mock_notify,
@@ -513,7 +514,7 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt") as mock_notify,
@@ -561,7 +562,7 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task._schedule_wakeup") as mock_wakeup,
@@ -592,7 +593,7 @@ class TestProcessJobEdgeCases:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task._schedule_wakeup") as mock_wakeup,
@@ -647,9 +648,9 @@ class TestProcessJobEdgeCases:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -732,9 +733,9 @@ class TestProcessJobEdgeCases:
             job = claim_next_job(conn)
         assert job is not None and job.receipt_id == receipt_id
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -816,8 +817,8 @@ class TestProcessJobEdgeCases:
             job = claim_next_job(conn)
         assert job is not None and job.receipt_id == receipt_id
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
-            patch("dinary.background.classification.task.classify_receipt") as classify_mock,
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.classify_receipt") as classify_mock,
         ):
             asyncio.run(_process_job(job, _make_broker()))
 
@@ -1022,7 +1023,7 @@ class TestRetryBackoff:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch(
@@ -1061,7 +1062,7 @@ class TestRetryBackoff:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserRequestError("timeout"),
             ),
             patch("dinary.background.classification.task._schedule_wakeup") as mock_wakeup,
@@ -1091,7 +1092,7 @@ class TestRetryBackoff:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserItemsPendingError("no structured items yet"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt") as mock_notify,
@@ -1219,11 +1220,11 @@ class TestReceiptSheetLogging:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=parsed,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("hleb", category_id=1, confidence_level=3)]
                 ),
@@ -1286,11 +1287,11 @@ class TestReceiptSheetLogging:
         # Two items → two individual expenses (one per item)
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=parsed,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult("mleko", category_id=1, confidence_level=3),
@@ -1401,6 +1402,10 @@ def _job_row(receipt_id: int) -> sqlite3.Row | None:
             " WHERE receipt_id = ?",
             [receipt_id],
         ).fetchone()
+
+
+class _Interrupted(BaseException):
+    pass
 
 
 @contextlib.contextmanager
@@ -1520,21 +1525,21 @@ class TestLockedDatabase:
         with storage.connection() as conn:
             _seed_drain_db(conn)
         receipt_id = _queue_receipt("lock-processing")
-        real_stage = getattr(drain_mod, stage)
+        real_stage = getattr(workflow_mod, stage)
 
         def locked_stage(*args):
             with _locked_database():
                 real_stage(*args)
 
         with (
-            patch.object(drain_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT),
+            patch.object(workflow_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT),
             patch.object(
-                drain_mod,
+                workflow_mod,
                 "classify_receipt",
                 return_value=_make_classify_outcome([ClassificationResult("mleko", 1, 4)]),
             ),
         ):
-            with patch.object(drain_mod, stage, side_effect=locked_stage):
+            with patch.object(workflow_mod, stage, side_effect=locked_stage):
                 asyncio.run(_drain_all_pending(_make_broker()))
             row = _job_row(receipt_id)
             assert row is not None
@@ -1554,8 +1559,8 @@ class TestLockedDatabase:
             with storage.connection() as conn:
                 conn.execute("SELECT * FROM no_such_table")
 
-        monkeypatch.setattr(drain_mod, "_save_parsed", broken_save)
-        with patch.object(drain_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT):
+        monkeypatch.setattr(workflow_mod, "_save_parsed", broken_save)
+        with patch.object(workflow_mod, "parse_receipt", return_value=_ONE_ITEM_RECEIPT):
             asyncio.run(_drain_all_pending(_make_broker()))
 
         row = _job_row(receipt_id)
@@ -1703,9 +1708,9 @@ class TestPerItemExpenses:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult("a", category_id=1, confidence_level=3),
@@ -1765,9 +1770,9 @@ class TestPerItemExpenses:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("x", category_id=1, confidence_level=3, tag_ids=[1])]
                 ),
@@ -1831,9 +1836,9 @@ class TestPerItemExpenses:
         )
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("y", category_id=1, confidence_level=3)]
                 ),
@@ -1888,9 +1893,9 @@ class TestPerItemExpenses:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("z", category_id=1, confidence_level=3)]
                 ),
@@ -1949,9 +1954,9 @@ class TestPerItemExpenses:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("w", category_id=1, confidence_level=3)]
                 ),
@@ -2011,9 +2016,9 @@ class TestPerItemExpenses:
         assert job is not None and job.receipt_id == receipt_id
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("q", category_id=1, confidence_level=3)]
                 ),
@@ -2240,6 +2245,17 @@ class TestDrainLoop:
 
         assert len(completed) == 2, "2 of 3 jobs must complete despite one failure"
 
+    @pytest.mark.parametrize("error", [asyncio.CancelledError, _Interrupted])
+    def test_interrupted_job_is_released_without_spending_a_retry(self, drain_db, error):  # noqa: ARG002
+        receipt_id = _queue_receipt("interrupted")
+
+        with patch.object(drain_mod, "_process_job", side_effect=error):
+            asyncio.run(_drain_all_pending(_make_broker()))
+
+        row = _job_row(receipt_id)
+        assert row is not None
+        assert tuple(row) == ("pending", 0, None)
+
 
 # ---------------------------------------------------------------------------
 # Bullet-proof: no receipt may ever be silently lost
@@ -2280,7 +2296,7 @@ class TestBulletProofNeverLoseReceipt:
         conn = storage.get_connection()
         try:
             _seed_drain_db(conn)
-            # Ensure at least 5 active categories for _load_top_fallback_categories pre-check
+            # Ensure at least 5 active categories for load_top_fallback_categories pre-check
             for i in range(2, 6):
                 conn.execute(
                     f"INSERT INTO categories (id, name, group_id, is_active) VALUES ({i + 1}, 'cat{i}', 1, 1)"
@@ -2299,9 +2315,9 @@ class TestBulletProofNeverLoseReceipt:
         assert job is not None
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult(
@@ -2347,7 +2363,7 @@ class TestBulletProofNeverLoseReceipt:
         assert job is not None
 
         with patch(
-            "dinary.background.classification.task.parse_receipt",
+            "dinary.background.classification.workflow.parse_receipt",
             side_effect=ParserParseError("unsupported receipt format"),
         ):
             asyncio.run(_process_job(job, _make_broker()))
@@ -2388,7 +2404,7 @@ class TestBulletProofNeverLoseReceipt:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=httpx.ConnectError("connection refused"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt"),
@@ -2432,7 +2448,7 @@ class TestBulletProofNeverLoseReceipt:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 side_effect=ParserNotIndexedError("receipt may not be indexed by SUF yet"),
             ),
             patch("dinary.background.classification.task.notify_new_receipt"),
@@ -2481,9 +2497,9 @@ class TestBulletProofNeverLoseReceipt:
         assert job.parsed_at is not None, "job must carry parsed_at from the receipt row"
 
         with (
-            patch("dinary.background.classification.task.parse_receipt") as mock_parse,
+            patch("dinary.background.classification.workflow.parse_receipt") as mock_parse,
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("hleb", category_id=1, confidence_level=3)]
                 ),
@@ -2532,7 +2548,7 @@ class TestBulletProofNeverLoseReceipt:
         conn = storage.get_connection()
         try:
             _seed_drain_db(conn)
-            # Ensure at least 5 active categories for _load_top_fallback_categories pre-check
+            # Ensure at least 5 active categories for load_top_fallback_categories pre-check
             for i in range(2, 6):
                 conn.execute(
                     f"INSERT INTO categories (id, name, group_id, is_active) VALUES ({i + 1}, 'cat{i}', 1, 1)"
@@ -2551,9 +2567,9 @@ class TestBulletProofNeverLoseReceipt:
         assert job is not None
 
         with (
-            patch("dinary.background.classification.task.parse_receipt", return_value=parsed),
+            patch("dinary.background.classification.workflow.parse_receipt", return_value=parsed),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [
                         ClassificationResult("hleb", category_id=1, confidence_level=3),

@@ -77,11 +77,11 @@ def _run_drain(job, results=None):
         ]
     with (
         patch(
-            "dinary.background.classification.task.parse_receipt",
+            "dinary.background.classification.workflow.parse_receipt",
             return_value=_PARSED,
         ),
         patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             return_value=_make_classify_outcome(results),
         ),
         patch(
@@ -262,13 +262,13 @@ class TestReceiptPipelineE2E:
         # First drain — classify_receipt should be called once
         with (
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(
                     [ClassificationResult("hleb beli", category_id=1, confidence_level=3)]
                 ),
             ) as mock_classify,
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_PARSED,
             ),
             patch(
@@ -291,7 +291,7 @@ class TestReceiptPipelineE2E:
             claim_token="stale-token",
         )
         with patch(
-            "dinary.background.classification.task.classify_receipt",
+            "dinary.background.classification.workflow.classify_receipt",
             return_value=(
                 [ClassificationResult("hleb beli", category_id=1, confidence_level=3)],
                 False,
@@ -363,11 +363,11 @@ class TestReceiptPipelineE2E:
 
         with (
             patch(
-                "dinary.background.classification.task.parse_receipt",
+                "dinary.background.classification.workflow.parse_receipt",
                 return_value=_parsed_3,
             ),
             patch(
-                "dinary.background.classification.task.classify_receipt",
+                "dinary.background.classification.workflow.classify_receipt",
                 return_value=_make_classify_outcome(results_3),
             ),
             patch(
