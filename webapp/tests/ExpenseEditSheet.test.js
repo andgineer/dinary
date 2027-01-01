@@ -413,7 +413,7 @@ describe("ExpenseEditSheet — save (rule item path)", () => {
     await wrapper.find('[data-testid="save-btn"]').trigger("click");
     await flushPromises();
 
-    expect(correctSpy).toHaveBeenCalledWith(RULE_ITEM, 11, "all");
+    expect(correctSpy).toHaveBeenCalledWith(RULE_ITEM, 11);
     expect(updateSpy).toHaveBeenCalledWith(
       42,
       expect.objectContaining({ tag_ids: expect.arrayContaining([2]), update_rule: true }),
@@ -438,6 +438,16 @@ describe("ExpenseEditSheet — save (rule item path)", () => {
     await flushPromises();
 
     expect(updateSpy).toHaveBeenCalledWith(99, expect.objectContaining({ update_rule: true }));
+  });
+});
+
+describe("ExpenseEditSheet — reopening", () => {
+  it("starts again on the 'Only this' scope", async () => {
+    const { wrapper } = mountSheet({ expense: { ...EXPENSE, receipt_id: 9 } });
+    await wrapper.find('input[type="radio"][value="all"]').setValue();
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    expect(wrapper.find('input[type="radio"][value="single"]').element.checked).toBe(true);
   });
 });
 

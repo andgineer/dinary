@@ -1,5 +1,4 @@
-"""Resolution + DB-projection tests for ``sheet_mapping``: ``resolve_projection``'s
-first-non-``*``-wins algorithm, ``_atomic_swap``'s crash-safety, ``_load_catalog``'s
+"""Database-side tests for ``sheet_mapping``: ``_atomic_swap``'s crash-safety, ``_load_catalog``'s
 inactive-row tolerance, and event ``auto_tags`` JSON helpers. Parsing and the
 reload/``ensure_fresh`` pipeline live in the sibling ``test_sheet_mapping_parse.py``
 and ``test_sheet_mapping_reload.py``."""
@@ -13,94 +12,6 @@ from _sheet_mapping_helpers import (  # noqa: F401  (autouse + helpers)
     _catalog,
     db,
 )
-
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet mapping")
-class TestResolveProjection:
-    def test_first_non_star_wins_per_column_independently(self):
-        """Column A sets sheet_category; column B sets envelope; the resolver
-        must take the first non-``*`` for each column independently
-        even when they come from different rows."""
-        rows = [
-            sheet_mapping.MapRow(
-                row_order=1,
-                category_id=None,
-                event_id=None,
-                tag_ids=(3,),
-                sheet_category=sheet_mapping.WILDCARD,
-                sheet_group="travel",
-            ),
-            sheet_mapping.MapRow(
-                row_order=2,
-                category_id=1,
-                event_id=None,
-                tag_ids=(),
-                sheet_category="Food",
-                sheet_group=sheet_mapping.WILDCARD,
-            ),
-        ]
-        result = sheet_mapping.resolve_projection(
-            rows,
-            category_id=1,
-            event_id=None,
-            tag_ids={3},
-            default_sheet_category="food",
-        )
-        assert result == ("Food", "travel")
-
-    def test_falls_back_to_default_when_no_row_decides(self):
-        result = sheet_mapping.resolve_projection(
-            [],
-            category_id=1,
-            event_id=None,
-            tag_ids=set(),
-            default_sheet_category="food",
-        )
-        assert result == ("food", "")
-
-    def test_category_mismatch_skips_row(self):
-        rows = [
-            sheet_mapping.MapRow(
-                row_order=1,
-                category_id=2,
-                event_id=None,
-                tag_ids=(),
-                sheet_category="Car",
-                sheet_group="Transport",
-            ),
-        ]
-        result = sheet_mapping.resolve_projection(
-            rows,
-            category_id=1,
-            event_id=None,
-            tag_ids=set(),
-            default_sheet_category="food",
-        )
-        assert result == ("food", "")
-
-    def test_tag_subset_required(self):
-        """Row requires both ``dog`` AND ``anna``; an expense with
-        only ``dog`` must not match — the resolver falls through
-        to the default."""
-        rows = [
-            sheet_mapping.MapRow(
-                row_order=1,
-                category_id=None,
-                event_id=None,
-                tag_ids=(1, 2),
-                sheet_category=sheet_mapping.WILDCARD,
-                sheet_group="dog+kid",
-            ),
-        ]
-        result = sheet_mapping.resolve_projection(
-            rows,
-            category_id=1,
-            event_id=None,
-            tag_ids={1},
-            default_sheet_category="food",
-        )
-        assert result == ("food", "")
 
 
 @allure.epic("Sheets Sync")
@@ -247,11 +158,11 @@ class TestLoadCatalog:
 @allure.epic("Sheets Sync")
 @allure.feature("Sheet mapping")
 class TestEventAutoTags:
-    def test_resolve_returns_stored_tag_ids(self):
+    def test_load_returns_stored_tag_ids(self):
         con = storage.get_connection()
         try:
             con.execute("UPDATE events SET auto_tags = '[3]' WHERE id = 1")
-            ids = sheet_mapping.resolve_event_auto_tag_ids(con, 1)
+            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
         finally:
             con.close()
         assert ids == [3]
@@ -259,7 +170,7 @@ class TestEventAutoTags:
     def test_missing_event_returns_empty(self):
         con = storage.get_connection()
         try:
-            assert sheet_mapping.resolve_event_auto_tag_ids(con, 999) == []
+            assert sheet_mapping.load_event_auto_tag_ids(con, 999) == []
         finally:
             con.close()
 
@@ -267,7 +178,7 @@ class TestEventAutoTags:
         con = storage.get_connection()
         try:
             con.execute("UPDATE events SET auto_tags = 'not-json' WHERE id = 1")
-            assert sheet_mapping.resolve_event_auto_tag_ids(con, 1) == []
+            assert sheet_mapping.load_event_auto_tag_ids(con, 1) == []
         finally:
             con.close()
 
@@ -275,7 +186,7 @@ class TestEventAutoTags:
         con = storage.get_connection()
         try:
             con.execute("UPDATE events SET auto_tags = '[3, 9999]' WHERE id = 1")
-            ids = sheet_mapping.resolve_event_auto_tag_ids(con, 1)
+            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
         finally:
             con.close()
         assert ids == [3, 9999]
@@ -285,7 +196,7 @@ class TestEventAutoTags:
         try:
             con.execute("UPDATE tags SET is_active = FALSE WHERE id = 3")
             con.execute("UPDATE events SET auto_tags = '[3]' WHERE id = 1")
-            ids = sheet_mapping.resolve_event_auto_tag_ids(con, 1)
+            ids = sheet_mapping.load_event_auto_tag_ids(con, 1)
         finally:
             con.close()
         assert ids == [3]

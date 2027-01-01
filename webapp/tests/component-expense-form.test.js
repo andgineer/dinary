@@ -105,20 +105,6 @@ function mountForm() {
   });
 }
 
-// Helper: get the catalog trigger for a given kind
-function getCatalogTrigger(wrapper, kind) {
-  return wrapper.find(`[data-testid="catalog-trigger-${kind}"]`);
-}
-
-// Helper: open picker for a kind and click an option matching text
-async function selectOption(wrapper, kind, text) {
-  await getCatalogTrigger(wrapper, kind).trigger("click");
-  const opts = wrapper.findAll(".catalog-picker-option");
-  const opt = opts.find((o) => o.text().includes(text));
-  if (!opt) throw new Error(`Option "${text}" not found in ${kind} picker`);
-  await opt.trigger("click");
-}
-
 describe("ExpenseForm: defaults and selectors", () => {
   it("shows category name in pick-btn after default category is set", async () => {
     seedCatalog();
@@ -156,15 +142,6 @@ describe("ExpenseForm: defaults and selectors", () => {
     sheet.vm.$emit("select", 13);
     await flushPromises();
     expect(wrapper.find('[data-testid="category-pick-btn"]').text()).toContain("метро");
-  });
-
-  it("group/category dropdown block is absent from DOM", async () => {
-    seedCatalog();
-    const wrapper = mountForm();
-    await flushPromises();
-    expect(wrapper.find(".group-category-block").exists()).toBe(false);
-    expect(wrapper.find('[data-testid="catalog-trigger-group"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="catalog-trigger-category"]').exists()).toBe(false);
   });
 });
 
@@ -431,6 +408,64 @@ describe("ExpenseForm: event chip reactivity after catalog changes", () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="event-chip-100"]').exists()).toBe(false);
+  });
+});
+
+describe("ExpenseForm: event and tag manage panels", () => {
+  it("the event cog toggles a panel with active and hidden events and their dates", async () => {
+    seedCatalog();
+    const wrapper = mountForm();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="manage-list"]').exists()).toBe(false);
+
+    await wrapper.find('[aria-label="Manage events"]').trigger("click");
+
+    const names = wrapper.findAll('[data-testid="manage-list"] .inactive-name').map((n) => n.text());
+    expect(names).toEqual([
+      "trip (2026-04-01..2026-12-31)",
+      "old-conference (2025-01-01..2025-12-31)",
+    ]);
+
+    await wrapper.find('[aria-label="Close events"]').trigger("click");
+    expect(wrapper.find('[data-testid="manage-list"]').exists()).toBe(false);
+  });
+
+  it("panel buttons hide, restore and edit the tapped event", async () => {
+    seedCatalog();
+    const catalog = useCatalogStore();
+    const deactivate = vi.spyOn(catalog, "deactivate").mockResolvedValue({});
+    const reactivate = vi.spyOn(catalog, "reactivate").mockResolvedValue({});
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find('[aria-label="Manage events"]').trigger("click");
+
+    await wrapper.find(".inactive-hide").trigger("click");
+    await flushPromises();
+    await wrapper.find(".inactive-activate").trigger("click");
+    await flushPromises();
+    await wrapper.find(".inactive-edit").trigger("click");
+
+    expect(deactivate).toHaveBeenCalledWith("event", 100);
+    expect(reactivate).toHaveBeenCalledWith("event", 101);
+    expect(wrapper.findComponent({ name: "EditModal" }).props()).toMatchObject({
+      open: true,
+      kind: "event",
+      item: { id: 100 },
+    });
+    wrapper.unmount();
+  });
+
+  it("the tag cog opens a panel that hides the tapped tag", async () => {
+    seedCatalog();
+    const deactivate = vi.spyOn(useCatalogStore(), "deactivate").mockResolvedValue({});
+    const wrapper = mountForm();
+    await flushPromises();
+    await wrapper.find('[aria-label="Manage tags"]').trigger("click");
+
+    await wrapper.find(".inactive-hide").trigger("click");
+    await flushPromises();
+
+    expect(deactivate).toHaveBeenCalledWith("tag", 200);
   });
 });
 

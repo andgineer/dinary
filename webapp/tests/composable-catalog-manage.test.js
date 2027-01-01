@@ -22,7 +22,6 @@ describe("useCatalogManage — manage mode", () => {
   it("starts with every kind closed", () => {
     const m = useCatalogManage();
     expect(m.manageMode.value).toEqual({
-      group: false,
       event: false,
       tag: false,
     });
@@ -30,11 +29,11 @@ describe("useCatalogManage — manage mode", () => {
 
   it("toggleManage flips one kind without touching the others", () => {
     const m = useCatalogManage();
-    m.toggleManage("group");
-    expect(m.manageMode.value.group).toBe(true);
+    m.toggleManage("tag");
+    expect(m.manageMode.value.tag).toBe(true);
     expect(m.manageMode.value.event).toBe(false);
-    m.toggleManage("group");
-    expect(m.manageMode.value.group).toBe(false);
+    m.toggleManage("tag");
+    expect(m.manageMode.value.tag).toBe(false);
   });
 });
 
@@ -65,11 +64,11 @@ describe("useCatalogManage — runCatalogAction", () => {
       () => new Promise((res) => { resolveDeactivate = res; }),
     );
     const m = useCatalogManage();
-    const promise = m.runCatalogAction("group", { id: 5 }, "deactivate");
-    expect(m.pendingManageId.value.group).toBe(5);
+    const promise = m.runCatalogAction("tag", { id: 5 }, "deactivate");
+    expect(m.pendingManageId.value.tag).toBe(5);
     resolveDeactivate({ delete_status: null });
     await promise;
-    expect(m.pendingManageId.value.group).toBe(null);
+    expect(m.pendingManageId.value.tag).toBe(null);
   });
 
   it("emits the soft-delete toast when remove leaves the row hidden", async () => {
@@ -106,9 +105,9 @@ describe("useCatalogManage — runCatalogAction", () => {
     const toast = useToastStore();
     const showSpy = vi.spyOn(toast, "show");
     const m = useCatalogManage();
-    await m.runCatalogAction("group", { id: 1 }, "deactivate");
+    await m.runCatalogAction("tag", { id: 1 }, "deactivate");
     expect(showSpy).toHaveBeenCalledWith("Failed to hide: nope", "error");
-    expect(m.pendingManageId.value.group).toBe(null);
+    expect(m.pendingManageId.value.tag).toBe(null);
   });
 
   it("uses 'restore' / 'delete' verbs for reactivate / remove failures", async () => {
@@ -118,8 +117,8 @@ describe("useCatalogManage — runCatalogAction", () => {
     const toast = useToastStore();
     const showSpy = vi.spyOn(toast, "show");
     const m = useCatalogManage();
-    await m.runCatalogAction("group", { id: 1 }, "reactivate");
-    await m.runCatalogAction("group", { id: 2 }, "remove");
+    await m.runCatalogAction("tag", { id: 1 }, "reactivate");
+    await m.runCatalogAction("tag", { id: 2 }, "remove");
     expect(showSpy).toHaveBeenCalledWith("Failed to restore: x", "error");
     expect(showSpy).toHaveBeenCalledWith("Failed to delete: y", "error");
   });

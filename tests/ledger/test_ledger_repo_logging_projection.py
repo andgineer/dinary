@@ -216,3 +216,38 @@ class TestLoggingProjection:
             ) == ("Default", "")
         finally:
             con.close()
+
+    def test_rule_of_another_category_is_skipped(self, logging_setup):
+        con = storage.get_connection()
+        try:
+            con.execute("INSERT INTO categories (id, name, group_id) VALUES (2, 'car', 1)")
+            con.commit()
+            assert logging_projection(
+                con,
+                category_id=2,
+                event_id=1,
+                tag_ids=[1],
+            ) == ("car", "")
+        finally:
+            con.close()
+
+    def test_rule_needs_every_one_of_its_tags(self, logging_setup):
+        """Row 1 requires both tags; with only one of them it must not fire."""
+        con = storage.get_connection()
+        try:
+            con.execute("INSERT INTO sheet_mapping_tags VALUES (1, 2)")
+            con.commit()
+            assert logging_projection(
+                con,
+                category_id=1,
+                event_id=None,
+                tag_ids=[1],
+            ) == ("CatA", "")
+            assert logging_projection(
+                con,
+                category_id=1,
+                event_id=None,
+                tag_ids=[2, 1],
+            ) == ("CatA", "WithTag")
+        finally:
+            con.close()

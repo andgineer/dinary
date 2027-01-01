@@ -71,34 +71,6 @@ describe("review store: correct()", () => {
     expect(spy).toHaveBeenCalledWith(7, 2);
   });
 
-  it("calls correctCategory with scope all for certain items", async () => {
-    const spy = vi
-      .spyOn(expenseCorrections, "correctCategory")
-      .mockResolvedValueOnce({ count: 2, corrected_expense_id: 101, batch_updated_count: 1 });
-
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 100, expense_id: 101, is_doubtful: false, store: "Lidl", total: 200 }];
-
-    await store.correct(store.items[0], 2, "all");
-
-    expect(spy).toHaveBeenCalledWith(101, 2, "all");
-  });
-
-  it("calls correctCategory with scope for certain items with non-all scope", async () => {
-    const spy = vi
-      .spyOn(expenseCorrections, "correctCategory")
-      .mockResolvedValueOnce({ count: 2, corrected_expense_id: 101, batch_updated_count: 1 });
-
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 100, expense_id: 101, is_doubtful: false, store: "Lidl", total: 200 }];
-
-    await store.correct(store.items[0], 2, "month");
-
-    expect(spy).toHaveBeenCalledWith(101, 2, "month");
-  });
-
   it("confirms an expense correction without calling the rules API", async () => {
     const correctionSpy = vi
       .spyOn(expenseCorrections, "correctCategory")
@@ -119,7 +91,7 @@ describe("review store: correct()", () => {
     store.expenses = [{ id: 42, category_id: 1, confidence_level: 1 }];
     store.doubtfulCount = 1;
 
-    await store.correct(store.items[0], 2, "all");
+    await store.correct(store.items[0], 2);
 
     expect(correctionSpy).toHaveBeenCalledWith(42, 2, "single");
     expect(ruleSpy).not.toHaveBeenCalled();
@@ -150,21 +122,22 @@ describe("review store: correct()", () => {
     expect(store.items).toEqual([{ id: 42, is_doubtful: true, name: "rule" }]);
   });
 
-  it("uses count from correctCategory result for scoped correction toast", async () => {
+  it("reports a confirmed correction without claiming that a rule was saved", async () => {
     vi.spyOn(expenseCorrections, "correctCategory").mockResolvedValueOnce({
-      count: 3,
-      corrected_expense_id: 101,
-      batch_updated_count: 2,
+      count: 1,
+      corrected_expense_id: 42,
+      batch_updated_count: 0,
     });
     seedCatalog();
-    const toast = useToastStore();
-    const showSpy = vi.spyOn(toast, "show");
+    const showSpy = vi.spyOn(useToastStore(), "show");
     const store = useReviewStore();
-    store.items = [{ id: 100, expense_id: 101, is_doubtful: false, store: "Lidl", total: 200 }];
+    store.items = [
+      { id: 42, expense_id: 42, review_kind: "expense_correction", is_doubtful: true },
+    ];
 
-    await store.correct(store.items[0], 2, "month");
+    await store.correct(store.items[0], 2);
 
-    expect(showSpy).toHaveBeenCalledWith(expect.stringContaining("3"), "success");
+    expect(showSpy).toHaveBeenCalledWith("Updated 1 expenses → snacks", "success");
   });
 
   it("removes corrected doubtful item from items leaving remaining doubtful items intact", async () => {
@@ -182,20 +155,6 @@ describe("review store: correct()", () => {
     expect(store.items).toHaveLength(1);
     expect(store.items[0].id).toBe(8);
     expect(store.items[0].is_doubtful).toBe(true);
-  });
-
-  it("keeps certain items in the list after correction and updates their category", async () => {
-    vi.spyOn(expenseCorrections, "correctCategory").mockResolvedValueOnce({ count: 1 });
-
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 100, expense_id: 100, is_doubtful: false, store: "Lidl", total: 200, category_id: 1 }];
-
-    await store.correct(store.items[0], 2);
-
-    expect(store.items).toHaveLength(1);
-    expect(store.items[0].category_id).toBe(2);
-    expect(store.items[0].category_name).toBe("snacks");
   });
 
   it("removes corrected doubtful item from items and decrements doubtfulCount", async () => {
@@ -232,19 +191,6 @@ describe("review store: correct()", () => {
     expect(store.expenses[1].category_id).toBe(2);
     expect(store.expenses[2].confidence_level).toBe(2);
     expect(store.expenses[2].category_id).toBe(1);
-  });
-
-  it("does not decrement doubtfulCount when correcting a certain item", async () => {
-    vi.spyOn(expenseCorrections, "correctCategory").mockResolvedValueOnce({ updated_expenses_count: 1 });
-
-    seedCatalog();
-    const store = useReviewStore();
-    store.items = [{ id: 100, is_doubtful: false, store: "Lidl", total: 200 }];
-    store.doubtfulCount = 3;
-
-    await store.correct(store.items[0], 2);
-
-    expect(store.doubtfulCount).toBe(3);
   });
 
   it("uses updated_expenses_count from result for toast count", async () => {
@@ -1300,11 +1246,11 @@ describe("review store: analytics dirty flag", () => {
   });
 
   it("marks analytics dirty after correct()", async () => {
-    vi.spyOn(expenseCorrections, "correctCategory").mockResolvedValueOnce({ count: 1 });
+    vi.spyOn(reviewApi, "approveRule").mockResolvedValueOnce({ updated_expenses_count: 1 });
     seedCatalog();
     const store = useReviewStore();
-    store.items = [{ id: 100, expense_id: 101, is_doubtful: false }];
-    await store.correct(store.items[0], 2, "all");
+    store.items = [{ id: 100, expense_id: 101, is_doubtful: true }];
+    await store.correct(store.items[0], 2);
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
   });
 

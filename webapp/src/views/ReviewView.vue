@@ -83,7 +83,7 @@ function closeExpenseEdit() {
 
 async function approveItem({ item, categoryId }) {
   if (!navigator.onLine) { toast.show("Not available offline", "info"); return; }
-  await reviewStore.correct(item, categoryId, "all");
+  await reviewStore.correct(item, categoryId);
   window.dispatchEvent(new Event("online"));
 }
 

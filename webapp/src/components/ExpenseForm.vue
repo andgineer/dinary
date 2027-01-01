@@ -59,17 +59,9 @@ const userEventOverride = ref(false);
 let suppressGroupCategoryReset = false;
 const submitting = ref(false);
 const justSavedFlash = ref(false);
-const newing = ref(null); // 'group' | 'category' | 'tag' | 'event' | null
+const newing = ref(null); // 'tag' | 'event' | null
 
-const activeGroups = computed(() => catalog.groups);
-const activeCategories = computed(() =>
-  groupId.value ? catalog.categories(groupId.value) : [],
-);
 const activeEvents = computed(() => catalog.activeEventsLast());
-const inactiveGroupsList = computed(() => catalog.inactiveGroups);
-const inactiveCategoriesList = computed(() =>
-  groupId.value ? catalog.inactiveCategories(groupId.value) : [],
-);
 const inactiveEventsList = computed(() => catalog.inactiveEventsLast());
 const manageActiveEventsList = computed(() => catalog.activeEventsLast());
 const allActiveTags = computed(() => catalog.tags);
@@ -79,10 +71,10 @@ const eventLabel = (e) => `${e.name} (${e.date_from}..${e.date_to})`;
 
 function applyDefaultGroupAndCategory() {
   const gid = catalog.defaultGroupId;
-  if (!gid || !activeGroups.value.some((g) => g.id === gid)) return;
+  if (!gid || !catalog.groups.some((g) => g.id === gid)) return;
   groupId.value = String(gid);
   const defaultCatId = catalog.defaultCategoryForGroup(gid);
-  if (defaultCatId && activeCategories.value.some((c) => c.id === defaultCatId)) {
+  if (defaultCatId && catalog.categories(gid).some((c) => c.id === defaultCatId)) {
     categoryId.value = String(defaultCatId);
   }
 }
@@ -104,10 +96,6 @@ function applyAutoAttachEventForDate() {
 
 watch(groupId, (gid) => {
   if (suppressGroupCategoryReset) return;
-  if (!gid) {
-    categoryId.value = "";
-    return;
-  }
   const defaultCatId = catalog.defaultCategoryForGroup(gid);
   if (defaultCatId && catalog.categories(gid).some((c) => c.id === defaultCatId)) {
     categoryId.value = String(defaultCatId);

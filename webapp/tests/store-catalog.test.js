@@ -163,17 +163,15 @@ describe("catalog store: getters", () => {
     store.replaceSnapshot(SAMPLE);
   });
 
-  it("groups returns only active groups; inactiveGroups returns inactive", () => {
+  it("groups returns only active groups", () => {
     const store = useCatalogStore();
     expect(store.groups.map((g) => g.id)).toEqual([1]);
-    expect(store.inactiveGroups.map((g) => g.id)).toEqual([2]);
   });
 
   it("categories(groupId) filters to active by default", () => {
     const store = useCatalogStore();
     expect(store.categories(1).map((c) => c.id)).toEqual([10]);
     expect(store.categories(1, { includeInactive: true }).map((c) => c.id)).toEqual([10, 11]);
-    expect(store.inactiveCategories(1).map((c) => c.id)).toEqual([11]);
   });
 
   it("findCategoryById resolves both active and inactive categories", () => {

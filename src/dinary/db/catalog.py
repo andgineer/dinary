@@ -266,9 +266,6 @@ def logging_projection(
     (NULL category_id/event_id is a wildcard); each column falls back independently
     (category name / empty string) so a partial match survives. Returns None only if
     category_id isn't in the catalog.
-
-    Mirrors ``sheet_mapping.resolve_projection`` over ``MapRow`` objects (kept separate
-    so this can query the DB directly) — any change to the matching rule must go in both.
     """
     expense_tag_set = {int(t) for t in tag_ids}
     category_fallback = get_category_name(con, category_id)

@@ -81,40 +81,6 @@ describe("queue store: enqueue / list / remove", () => {
   });
 });
 
-describe("queue store: flush", () => {
-  it("removes items the sender succeeds on, keeps failures, and records first error", async () => {
-    const store = useQueueStore();
-    await store.enqueue({ amount: 1, currency: "RSD", date: "2026-01-01" });
-    await store.enqueue({ amount: 2, currency: "RSD", date: "2026-01-01" });
-    await store.enqueue({ amount: 3, currency: "RSD", date: "2026-01-01" });
-
-    const sendOne = vi.fn(async (item) => {
-      if (item.amount === 2) throw new Error("server 500");
-    });
-
-    await store.flush(sendOne);
-
-    expect(sendOne).toHaveBeenCalledTimes(3);
-    expect(store.items).toHaveLength(1);
-    expect(store.items[0].amount).toBe(2);
-    expect(store.lastFlushError?.message).toBe("server 500");
-  });
-
-  it("clears lastFlushError when a fresh flush succeeds", async () => {
-    const store = useQueueStore();
-    await store.enqueue({ amount: 1, currency: "RSD", date: "2026-01-01" });
-
-    await store.flush(async () => {
-      throw new Error("first");
-    });
-    expect(store.lastFlushError?.message).toBe("first");
-
-    // Re-enqueue (it failed), then succeed.
-    await store.flush(async () => {});
-    expect(store.lastFlushError).toBeNull();
-  });
-});
-
 describe("queue store: Bug #4 — disconnect-and-retry", () => {
   it("retries once after an InvalidStateError and succeeds", async () => {
     const store = useQueueStore();

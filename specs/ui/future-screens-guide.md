@@ -118,7 +118,7 @@ Items in `RARE_TABS` are things people open weekly or less. Don't park frequent-
 | A secondary task launched from one screen | Bottom sheet on that screen (`BaseSheet`) |
 | Settings, profile, dev tools | Settings sheet — not a main nav slot |
 | A confirmation or destructive action | `ConfirmDeleteSheet` (single-record). Never `confirm()`. |
-| A picker for a catalog item | Extend `CatalogSelectField` if the chevron-trigger form fits; otherwise build a section like `ExpenseForm`'s event chips with `IconBtn` plus + cog |
+| A picker for a catalog item | Build a section like `ExpenseForm`'s event chips with `IconBtn` plus + cog |
 | Anything that resembles "click to edit a record" | Bottom sheet pre-filled with the record — model on `ExpenseEditSheet` and `IncomeEditSheet` |
 
 ## When in doubt

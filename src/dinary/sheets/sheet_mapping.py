@@ -198,49 +198,6 @@ def parse_rows(
 
 
 # ---------------------------------------------------------------------------
-# Resolver (pure)
-# ---------------------------------------------------------------------------
-
-
-def resolve_projection(
-    rows: Iterable[MapRow],
-    *,
-    category_id: int,
-    event_id: int | None,
-    tag_ids: set[int],
-    default_sheet_category: str,
-) -> tuple[str, str]:
-    """``rows`` must be ordered by ``row_order`` ascending. Mirrors
-    ``catalog.logging_projection`` (kept separate so this pure helper stays a
-    dependency-free unit-tested building block) — any change to the matching
-    rule must go in both."""
-    resolved_category: str | None = None
-    resolved_group: str | None = None
-
-    for row in rows:
-        if row.category_id is not None and row.category_id != category_id:
-            continue
-        if row.event_id is not None and row.event_id != event_id:
-            continue
-        if row.tag_ids and not set(row.tag_ids).issubset(tag_ids):
-            continue
-
-        if resolved_category is None and row.sheet_category != WILDCARD:
-            resolved_category = row.sheet_category
-        if resolved_group is None and row.sheet_group != WILDCARD:
-            resolved_group = row.sheet_group
-
-        if resolved_category is not None and resolved_group is not None:
-            break
-
-    if resolved_category is None:
-        resolved_category = default_sheet_category
-    if resolved_group is None:
-        resolved_group = ""
-    return (resolved_category, resolved_group)
-
-
-# ---------------------------------------------------------------------------
 # DB swap
 # ---------------------------------------------------------------------------
 
@@ -523,14 +480,6 @@ def load_event_auto_tag_ids(
     return decode_auto_tags_value(row[0], context=f"event_id={event_id}")
 
 
-def resolve_event_auto_tag_ids(
-    con: sqlite3.Connection,
-    event_id: int,
-) -> list[int]:
-    """Return the stored integer tag ids for the event's ``auto_tags`` column."""
-    return load_event_auto_tag_ids(con, event_id)
-
-
 def resolve_effective_tag_ids(
     con: sqlite3.Connection,
     tag_ids: list[int],
@@ -539,7 +488,7 @@ def resolve_effective_tag_ids(
     """Dedupe ``tag_ids`` and append the event's auto-attach tags, if any."""
     effective_tag_ids: list[int] = list(dict.fromkeys(int(t) for t in tag_ids))
     if event_id is not None:
-        for auto_id in resolve_event_auto_tag_ids(con, event_id):
+        for auto_id in load_event_auto_tag_ids(con, event_id):
             if auto_id not in effective_tag_ids:
                 effective_tag_ids.append(auto_id)
     return effective_tag_ids

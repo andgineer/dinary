@@ -9,7 +9,7 @@ const ACTION_VERBS = {
 };
 
 // Cross-cutting "manage mode + edit modal" concern shared by every catalog
-// entity row in the form (group / category / event / tag). Owns three
+// entity row in the form (event / tag). Owns three
 // pieces of state and four actions:
 //
 //   * manageMode[kind]      — is the inline manage panel expanded?
@@ -26,8 +26,8 @@ export function useCatalogManage() {
   const catalog = useCatalogStore();
   const toast = useToastStore();
 
-  const manageMode = ref({ group: false, event: false, tag: false });
-  const pendingManageId = ref({ group: null, event: null, tag: null });
+  const manageMode = ref({ event: false, tag: false });
+  const pendingManageId = ref({ event: null, tag: null });
   const editModal = ref({ open: false, kind: null, item: null });
 
   function toggleManage(kind) {

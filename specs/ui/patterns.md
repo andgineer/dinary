@@ -125,9 +125,9 @@ Toggles a `ManageList` below the field. The list shows active items above inacti
 - Both buttons live in the section header row, right-aligned. Use `IconBtn` (accent for `+`, muted for `⚙`).
 - Tapping ⚙ toggles to ✕ while open (same button, swapped icon).
 - One section's manage panel can be open while another section's add panel is also open. Don't auto-collapse siblings.
-- `CatalogSelectField` packages this pattern with its own dropdown trigger; `ExpenseForm`'s event + tags blocks build it manually with `IconBtn`s because the field below is a chip flow, not a select.
+- The field below the header is a chip flow, as in `ExpenseForm`'s event and tags blocks.
 
-References: `CatalogSelectField.vue`, `ManageList.vue`, `ExpenseForm.vue`.
+References: `ManageList.vue`, `ExpenseForm.vue`.
 
 ## Category set: search, manage, and switch
 

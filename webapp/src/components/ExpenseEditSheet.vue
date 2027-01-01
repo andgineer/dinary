@@ -220,7 +220,7 @@ async function save() {
           : {}),
       });
     } else if (props.ruleItem) {
-      await reviewStore.correct(props.ruleItem, selectedCategoryId.value, "all");
+      await reviewStore.correct(props.ruleItem, selectedCategoryId.value);
       const expenseId = props.ruleItem.expense_id ?? props.ruleItem.id;
       await reviewStore.updateExpense(expenseId, { tag_ids: [...selectedTagIds.value], update_rule: true });
       reviewStore.patchExpense(expenseId, { tags: _resolvedTags() });

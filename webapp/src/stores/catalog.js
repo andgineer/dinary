@@ -393,23 +393,11 @@ export const useCatalogStore = defineStore("catalog", () => {
     snapshot.value ? snapshot.value.category_groups.filter(isActive) : [],
   );
 
-  const inactiveGroups = computed(() =>
-    snapshot.value ? snapshot.value.category_groups.filter((g) => !isActive(g)) : [],
-  );
-
   function categories(groupId, { includeInactive = false } = {}) {
     if (!snapshot.value) return [];
     const gid = Number(groupId);
     return snapshot.value.categories
       .filter((c) => c.group_id === gid && (includeInactive || isActive(c)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  function inactiveCategories(groupId) {
-    if (!snapshot.value) return [];
-    const gid = Number(groupId);
-    return snapshot.value.categories
-      .filter((c) => c.group_id === gid && !isActive(c))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -618,12 +606,10 @@ export const useCatalogStore = defineStore("catalog", () => {
     lastError,
     catalogVersion,
     groups,
-    inactiveGroups,
     frequentCategories,
     tags,
     inactiveTags,
     categories,
-    inactiveCategories,
     findCategoryById,
     findCategoryByName,
     findGroupByName,

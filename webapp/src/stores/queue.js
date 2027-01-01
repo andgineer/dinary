@@ -178,26 +178,6 @@ export const useQueueStore = defineStore("queue", () => {
     return all.length;
   }
 
-  /**
-   * Try to send each queued expense via ``sendOne(expense)``. Items the
-   * sender resolves are removed; items that throw stay queued so the
-   * next flush retries them. ``lastFlushError`` records the first
-   * error of the sweep so the UI can surface it.
-   */
-  async function flush(sendOne) {
-    lastFlushError.value = null;
-    await refresh();
-    for (const item of items.value) {
-      try {
-        await sendOne(item);
-        await remove(item.id);
-      } catch (err) {
-        if (!lastFlushError.value) lastFlushError.value = err;
-      }
-    }
-    return items.value;
-  }
-
   return {
     items,
     lastFlushError,
@@ -206,6 +186,5 @@ export const useQueueStore = defineStore("queue", () => {
     remove,
     update,
     count,
-    flush,
   };
 });

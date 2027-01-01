@@ -131,7 +131,7 @@ export const useReviewStore = defineStore("review", () => {
     }
   }
 
-  async function correct(item, categoryId, scope = "all") {
+  async function correct(item, categoryId) {
     const toast = useToastStore();
     const catalog = useCatalogStore();
     try {
@@ -139,32 +139,18 @@ export const useReviewStore = defineStore("review", () => {
       const isExpenseCorrection = item.review_kind === "expense_correction";
       if (isExpenseCorrection) {
         result = await correctCategory(item.expense_id ?? item.id, categoryId, "single");
-      } else if (item.is_doubtful) {
-        result = await approveRule(item.id, categoryId);
       } else {
-        const expenseId = item.expense_id ?? item.id;
-        result = await correctCategory(expenseId, categoryId, scope);
+        result = await approveRule(item.id, categoryId);
       }
       const count = result?.updated_expenses_count ?? result?.count ?? item.count ?? 1;
       const cat = catalog.findCategoryById(categoryId);
       const catName = cat?.name ?? "";
-      if (item.is_doubtful) {
-        items.value = items.value.filter(
-          (i) =>
-            i.id !== item.id ||
-            (i.review_kind ?? "rule") !== (item.review_kind ?? "rule"),
-        );
-        doubtfulCount.value = Math.max(0, doubtfulCount.value - 1);
-      } else {
-        const idx = items.value.findIndex((i) => i.id === item.id);
-        if (idx !== -1) {
-          items.value[idx] = {
-            ...items.value[idx],
-            category_id: categoryId,
-            category_name: catName,
-          };
-        }
-      }
+      items.value = items.value.filter(
+        (i) =>
+          i.id !== item.id ||
+          (i.review_kind ?? "rule") !== (item.review_kind ?? "rule"),
+      );
+      doubtfulCount.value = Math.max(0, doubtfulCount.value - 1);
       if (isExpenseCorrection) {
         const expenseId = item.expense_id ?? item.id;
         expenses.value = expenses.value.map((e) =>
