@@ -1,4 +1,4 @@
-import { useCatalogStore } from "../stores/catalog.js";
+import { useCategoryTemplateStore } from "../stores/categoryTemplate.js";
 
 const STORAGE_KEY = "dinary:catalog:oosActivations";
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -24,7 +24,7 @@ function writeActivations(timestamps) {
 
 // Tracks out-of-set activations from CategorySheet's "Not in your set"
 // search section. After 3 activations within 30 days, raises the persistent
-// nudge banner (catalog.showSetNudge) and resets the counter so the next
+// nudge banner (showSetNudge) and resets the counter so the next
 // nudge requires 3 fresh activations.
 // Returns true when the banner was raised, so the caller can skip its own
 // toast instead of immediately covering the banner.
@@ -35,7 +35,7 @@ export function recordOutOfSetActivation() {
   pruned.push(now);
 
   if (pruned.length >= NUDGE_THRESHOLD) {
-    useCatalogStore().setSetNudge(true);
+    useCategoryTemplateStore().setSetNudge(true);
     writeActivations([]);
     return true;
   }

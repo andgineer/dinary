@@ -14,7 +14,7 @@ import {
   useReceiptQueueStore,
 } from "../src/stores/receiptQueue.js";
 import { useReviewStore } from "../src/stores/review.js";
-import { useCatalogStore } from "../src/stores/catalog.js";
+import { useCategoryTemplateStore } from "../src/stores/categoryTemplate.js";
 import * as recurringApi from "../src/api/recurring.js";
 import { useRecurringStore } from "../src/stores/recurring.js";
 import { makeExpectation, makePayment, makePaymentRule, makeScreen } from "./_recurringFixtures.js";
@@ -714,8 +714,8 @@ describe("App — out-of-set nudge banner", () => {
 
   it("shows the nudge strip when showSetNudge is true", async () => {
     const pinia = createPinia();
-    const catalog = useCatalogStore(pinia);
-    catalog.setSetNudge(true);
+    const templates = useCategoryTemplateStore(pinia);
+    templates.setSetNudge(true);
 
     const wrapper = mount(App, { global: { plugins: [pinia] } });
     await flushPromises();
@@ -726,8 +726,8 @@ describe("App — out-of-set nudge banner", () => {
 
   it("'Switch category set' opens the template-switch sheet and clears the flag", async () => {
     const pinia = createPinia();
-    const catalog = useCatalogStore(pinia);
-    catalog.setSetNudge(true);
+    const templates = useCategoryTemplateStore(pinia);
+    templates.setSetNudge(true);
 
     const wrapper = mount(App, { global: { plugins: [pinia] } });
     await flushPromises();
@@ -735,15 +735,15 @@ describe("App — out-of-set nudge banner", () => {
     await wrapper.find('[data-testid="nudge-switch-btn"]').trigger("click");
     await flushPromises();
 
-    expect(catalog.templateSwitchOpen).toBe(true);
-    expect(catalog.showSetNudge).toBe(false);
+    expect(templates.switchOpen).toBe(true);
+    expect(templates.showSetNudge).toBe(false);
     expect(wrapper.find('[data-testid="nudge-strip"]').exists()).toBe(false);
   });
 
   it("dismiss clears the flag without opening the template-switch sheet", async () => {
     const pinia = createPinia();
-    const catalog = useCatalogStore(pinia);
-    catalog.setSetNudge(true);
+    const templates = useCategoryTemplateStore(pinia);
+    templates.setSetNudge(true);
 
     const wrapper = mount(App, { global: { plugins: [pinia] } });
     await flushPromises();
@@ -751,8 +751,8 @@ describe("App — out-of-set nudge banner", () => {
     await wrapper.find('[data-testid="nudge-dismiss-btn"]').trigger("click");
     await flushPromises();
 
-    expect(catalog.showSetNudge).toBe(false);
-    expect(catalog.templateSwitchOpen).toBe(false);
+    expect(templates.showSetNudge).toBe(false);
+    expect(templates.switchOpen).toBe(false);
     expect(wrapper.find('[data-testid="nudge-strip"]').exists()).toBe(false);
   });
 });

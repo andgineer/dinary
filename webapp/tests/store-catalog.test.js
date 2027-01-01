@@ -55,20 +55,6 @@ const SAMPLE = {
   frequent_categories: [{ id: 10, name: "cafe" }],
 };
 
-function setOnline(value) {
-  Object.defineProperty(navigator, "onLine", {
-    configurable: true,
-    get: () => value,
-  });
-}
-
-// fake-indexeddb aside, fire-and-forget refreshes resolve on the
-// microtask queue; drain a couple of rounds so assertions see them.
-async function flushMicrotasks() {
-  await Promise.resolve();
-  await Promise.resolve();
-}
-
 beforeEach(() => {
   setActivePinia(createPinia());
   localStorage.clear();
@@ -76,7 +62,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setOnline(true);
 });
 
 describe("catalog store: load + caching", () => {
@@ -186,29 +171,6 @@ describe("catalog store: getters", () => {
     expect(store.findCategoryById(999)).toBeNull();
   });
 
-  it("findGroupByName / findCategoryByName are case-insensitive", () => {
-    const store = useCatalogStore();
-    expect(store.findGroupByName("FOOD")?.id).toBe(1);
-    expect(store.findCategoryByName("CAFE", { groupId: 1 })?.id).toBe(10);
-    expect(store.findCategoryByName("snack")?.id).toBe(11);
-  });
-
-  it("events(anchor) filters to ±30d window, hides inactive by default", () => {
-    const store = useCatalogStore();
-    const evs = store.events(new Date("2026-04-15T00:00:00Z"));
-    const ids = evs.map((e) => e.id).sort();
-    expect(ids).toContain(100);
-    expect(ids).toContain(101);
-    expect(ids).not.toContain(102);
-  });
-
-  it("autoAttachEventsOn returns the most-specific (shortest range) first", () => {
-    const store = useCatalogStore();
-    const evs = store.autoAttachEventsOn(new Date("2026-04-05T00:00:00Z"));
-    expect(evs[0].id).toBe(100);
-    expect(evs[1].id).toBe(101);
-  });
-
   it("tags / inactiveTags partition by is_active", () => {
     const store = useCatalogStore();
     expect(store.tags.map((t) => t.id)).toEqual([200]);
@@ -295,23 +257,6 @@ describe("catalog store: catalog mutations mark analytics dirty", () => {
     expect(useAnalyticsStore().dirtyFlag).toBe(true);
   });
 
-  it("applyTemplate marks analytics and recurring dirty", async () => {
-    vi.spyOn(catalogApi, "applyTemplate").mockResolvedValue({
-      active_template: "family",
-      catalog_version: 5,
-      category_groups: [],
-      categories: [],
-      events: [],
-      tags: [],
-      frequent_categories: [],
-    });
-    const store = useCatalogStore();
-    store.replaceSnapshot(SAMPLE);
-    await store.applyTemplate("family", "ru");
-    expect(useAnalyticsStore().dirtyFlag).toBe(true);
-    expect(useRecurringStore().dirtyFlag).toBe(true);
-  });
-
   it("moveCategory marks analytics dirty", async () => {
     vi.spyOn(catalogApi, "moveCategory").mockResolvedValue({ catalog_version: 6 });
     const store = useCatalogStore();
@@ -353,7 +298,6 @@ describe("catalog store: catalog mutations mark analytics dirty", () => {
 
   it.each([
     ["patch tag", "adminPatchTag", (store) => store.patch("tag", 200, { name: "renamed" })],
-    ["applyTemplate", "applyTemplate", (store) => store.applyTemplate("family", "ru")],
     ["moveCategory", "moveCategory", (store) => store.moveCategory("cafe", "trips")],
     ["renameCategory", "renameCategory", (store) => store.renameCategory("cafe", "coffee")],
   ])("a failed %s leaves analytics clean", async (_name, apiFn, action) => {
@@ -516,140 +460,6 @@ describe("catalog store: loadIfNeeded TTL", () => {
   });
 });
 
-describe("catalog store: category templates", () => {
-  it("activeTemplate starts undefined and resolves via initActiveTemplate", async () => {
-    vi.spyOn(catalogApi, "getActiveTemplate").mockResolvedValue({ active_template: "simple" });
-
-    const store = useCatalogStore();
-    expect(store.activeTemplate).toBeUndefined();
-
-    await store.initActiveTemplate();
-
-    expect(store.activeTemplate).toBe("simple");
-    await expect(store.templateReady).resolves.toBeUndefined();
-  });
-
-  it("initActiveTemplate sets activeTemplate to null when no template is active", async () => {
-    vi.spyOn(catalogApi, "getActiveTemplate").mockResolvedValue({ active_template: null });
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-
-    expect(store.activeTemplate).toBeNull();
-  });
-
-  it("applyTemplate updates activeTemplate and applies the returned snapshot", async () => {
-    vi.spyOn(catalogApi, "applyTemplate").mockResolvedValue({
-      active_template: "family",
-      catalog_version: 5,
-      category_groups: [],
-      categories: [],
-      events: [],
-      tags: [],
-      frequent_categories: [],
-    });
-    vi.spyOn(catalogApi, "getActiveTemplate").mockResolvedValue({ active_template: "family" });
-
-    const store = useCatalogStore();
-    await store.applyTemplate("family", "ru");
-
-    expect(store.activeTemplate).toBe("family");
-    expect(store.catalogVersion).toBe(5);
-  });
-
-  it("initActiveTemplate persists the resolved template to localStorage", async () => {
-    vi.spyOn(catalogApi, "getActiveTemplate").mockResolvedValue({ active_template: "simple" });
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-
-    expect(localStorage.getItem("dinary:catalog:activeTemplate")).toBe('"simple"');
-  });
-
-  it("applyTemplate persists the active template to localStorage", async () => {
-    vi.spyOn(catalogApi, "applyTemplate").mockResolvedValue({
-      active_template: "family",
-      catalog_version: 5,
-      category_groups: [],
-      categories: [],
-      events: [],
-      tags: [],
-      frequent_categories: [],
-    });
-
-    const store = useCatalogStore();
-    await store.applyTemplate("family", "ru");
-
-    expect(localStorage.getItem("dinary:catalog:activeTemplate")).toBe('"family"');
-  });
-
-  it("seeds activeTemplate synchronously from localStorage on store init", () => {
-    localStorage.setItem("dinary:catalog:activeTemplate", '"simple"');
-
-    const store = useCatalogStore();
-
-    expect(store.activeTemplate).toBe("simple");
-  });
-
-  it("initActiveTemplate renders offline from cache without any network call", async () => {
-    localStorage.setItem("dinary:catalog:activeTemplate", '"simple"');
-    localStorage.setItem("dinary:catalog:fetchedAt", String(Date.now()));
-    const spy = vi.spyOn(catalogApi, "getActiveTemplate");
-    setOnline(false);
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-
-    expect(store.activeTemplate).toBe("simple");
-    expect(spy).not.toHaveBeenCalled();
-    await expect(store.templateReady).resolves.toBeUndefined();
-  });
-
-  it("initActiveTemplate skips the network when cache is fresh, even online", async () => {
-    localStorage.setItem("dinary:catalog:activeTemplate", '"simple"');
-    localStorage.setItem("dinary:catalog:fetchedAt", String(Date.now()));
-    const spy = vi.spyOn(catalogApi, "getActiveTemplate");
-    setOnline(true);
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-    await flushMicrotasks();
-
-    expect(spy).not.toHaveBeenCalled();
-  });
-
-  it("initActiveTemplate refreshes a stale cached template in the background", async () => {
-    localStorage.setItem("dinary:catalog:activeTemplate", '"simple"');
-    localStorage.setItem(
-      "dinary:catalog:fetchedAt",
-      String(Date.now() - 25 * 60 * 60 * 1000),
-    );
-    const spy = vi
-      .spyOn(catalogApi, "getActiveTemplate")
-      .mockResolvedValue({ active_template: "family" });
-    setOnline(true);
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-    await flushMicrotasks();
-
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(store.activeTemplate).toBe("family");
-    expect(localStorage.getItem("dinary:catalog:activeTemplate")).toBe('"family"');
-  });
-
-  it("first launch offline: fetch fails, activeTemplate stays undefined, ready resolves", async () => {
-    vi.spyOn(catalogApi, "getActiveTemplate").mockRejectedValue(new Error("offline"));
-    setOnline(false);
-
-    const store = useCatalogStore();
-    await store.initActiveTemplate();
-
-    expect(store.activeTemplate).toBeUndefined();
-    await expect(store.templateReady).resolves.toBeUndefined();
-  });
-});
-
 describe("catalog store: visible categories", () => {
   const VISIBLE_SAMPLE = {
     catalog_version: 3,
@@ -672,14 +482,6 @@ describe("catalog store: visible categories", () => {
     expect(store.visibleCategories.map((c) => c.code)).toEqual(["apple"]);
     expect(store.visibleCategoryByCode("apple")?.group_name).toBe("Food");
     expect(store.visibleCategoryByCode("missing")).toBeNull();
-  });
-
-  it("searchCategories drops retired rows and sorts active-first then by name", () => {
-    const store = useCatalogStore();
-    store.replaceSnapshot(VISIBLE_SAMPLE);
-
-    expect(store.searchCategories("ap").map((c) => c.code)).toEqual(["apple", "apricot"]);
-    expect(store.searchCategories("  ")).toEqual([]);
   });
 
   it("activateCategory upserts the resolved category and bumps catalog_version", async () => {

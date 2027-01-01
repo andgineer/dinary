@@ -138,12 +138,32 @@ describe("ExpenseForm: defaults and selectors", () => {
 
   it("category-pick-btn shows the picked category when it crosses into another group", async () => {
     // Default group is 1; picking "метро" (id 13) lives in group 2, whose default
-    // category is "такси" (id 12). The groupId watcher must not clobber the pick.
+    // category is "такси" (id 12).
     seedCatalog();
     const wrapper = mountForm();
     await flushPromises();
     const sheet = wrapper.findComponent({ name: "CategorySheet" });
     sheet.vm.$emit("select", 13);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="category-pick-btn"]').text()).toContain("метро");
+  });
+});
+
+describe("ExpenseForm: a picked category beats the default", () => {
+  it("keeps a category picked while the catalog is still loading", async () => {
+    seedCatalog();
+    useCatalogStore().catalogFetchedAt = null;
+    const answer = globalThis.fetch;
+    let release;
+    const loading = new Promise((resolve) => { release = resolve; });
+    globalThis.fetch = vi.fn(async (url) => {
+      if (String(url) === "/api/catalog") await loading;
+      return answer(url);
+    });
+    const wrapper = mountForm();
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 13);
+    await flushPromises();
+    release();
     await flushPromises();
     expect(wrapper.find('[data-testid="category-pick-btn"]').text()).toContain("метро");
   });

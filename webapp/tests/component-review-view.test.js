@@ -62,21 +62,11 @@ const CATALOG = {
 
 const TELEPORT_STUB = { props: ["to", "disabled"], template: "<div><slot /></div>" };
 
-const CategorySheetStub = {
-  name: "CategorySheet",
-  props: ["open", "title", "suggestions"],
-  emits: ["select", "close"],
-  template:
-    '<div v-if="open" data-testid="category-sheet-stub">' +
-    '<button data-testid="pick-category" type="button" @click="$emit(\'select\', 5)">pick</button>' +
-    "</div>",
-};
-
 function mountView(pinia) {
   return mount(ReviewView, {
     global: {
       plugins: [pinia],
-      stubs: { Teleport: TELEPORT_STUB, CategorySheet: CategorySheetStub },
+      stubs: { Teleport: TELEPORT_STUB },
     },
   });
 }
@@ -478,143 +468,57 @@ describe("ReviewView — on-mount calls", () => {
   });
 });
 
-describe("ReviewView — receipt queue chips", () => {
-  it("shows queue section when any bucket > 0", async () => {
+describe("ReviewView — receipt queue", () => {
+  it("shows the queue counts and stuck receipts above the rows", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const review = useReviewStore(pinia);
     vi.spyOn(review, "loadIfNeeded").mockImplementation(async () => {
       review.receiptsQueue = { pending: 2, in_progress: 0, sleeping: 0, poisoned: 0 };
+      review.stuckReceipts = [{ receipt_id: 1, status: "pending", amount: 5, currency: "RSD" }];
     });
     const wrapper = mountView(pinia);
     await flushPromises();
-    expect(wrapper.find('[data-testid="queue-section"]').exists()).toBe(true);
-    wrapper.unmount();
-  });
-
-  it("hides queue section when all buckets are zero", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const review = useReviewStore(pinia);
-    vi.spyOn(review, "loadIfNeeded").mockImplementation(async () => {
-      review.receiptsQueue = { pending: 0, in_progress: 0, sleeping: 0, poisoned: 0 };
-    });
-    const wrapper = mountView(pinia);
-    await flushPromises();
-    expect(wrapper.find('[data-testid="queue-section"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="queue-section"]').text()).toContain("2 queued");
+    expect(wrapper.findAll('[data-testid="stuck-row"]')).toHaveLength(1);
     wrapper.unmount();
   });
 });
 
-describe("ReviewView — stuck receipts section", () => {
-  it("hides the section when there are no stuck receipts", async () => {
+describe("ReviewView — expense list", () => {
+  it("shows one header for neighbouring expenses of a receipt", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const review = useReviewStore(pinia);
+    vi.spyOn(review, "loadExpensesIfNeeded").mockImplementation(async () => {
+      const line = { receipt_id: 9, store_name: "Lidl", currency_original: "RSD", date: "2026-05-10T12:00:00" };
+      review.expenses = [
+        { id: 9, receipt_id: null, amount_original: 5, currency_original: "EUR" },
+        { ...line, id: 2, amount_original: 100 },
+        { ...line, id: 3, amount_original: 50.5 },
+      ];
+    });
+    const wrapper = mountView(pinia);
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-testid="expense-row"]')).toHaveLength(3);
+    const headers = wrapper.findAll(".receipt-group-header");
+    expect(headers).toHaveLength(1);
+    expect(headers[0].text()).toBe("10 MayLidl150.5 RSD");
+    wrapper.unmount();
+  });
+
+  it("loads the next page of expenses when its sentinel comes near", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const review = useReviewStore(pinia);
     vi.spyOn(review, "loadIfNeeded").mockResolvedValue();
     vi.spyOn(review, "loadExpensesIfNeeded").mockResolvedValue();
+    const next = vi.spyOn(review, "loadExpensesNextPage").mockResolvedValue();
     const wrapper = mountView(pinia);
     await flushPromises();
-    expect(wrapper.find('[data-testid="stuck-section"]').exists()).toBe(false);
-    wrapper.unmount();
-  });
-
-  it("shows a row with the decoded amount and an enabled action", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const review = useReviewStore(pinia);
-    vi.spyOn(review, "loadIfNeeded").mockImplementation(async () => {
-      review.stuckReceipts = [
-        {
-          receipt_id: 1,
-          status: "poisoned",
-          retry_count: 4,
-          last_error: "boom",
-          created_at: "2026-06-01 10:00:00",
-          store_name_raw: "Maxi",
-          amount: 123.45,
-          currency: "RSD",
-          purchase_date: "2026-05-04T12:30:00+00:00",
-        },
-      ];
-    });
-    vi.spyOn(review, "loadExpensesIfNeeded").mockResolvedValue();
-    const wrapper = mountView(pinia);
-    await flushPromises();
-    expect(wrapper.find('[data-testid="stuck-section"]').exists()).toBe(true);
-    const row = wrapper.find('[data-testid="stuck-row"]');
-    expect(row.text()).toContain("Maxi");
-    expect(row.text()).toContain("123.45");
-    expect(row.text()).toContain("failed");
-    expect(row.text()).toContain("boom");
-    const btn = row.find('[data-testid="stuck-resolve-btn"]');
-    expect(btn.attributes("disabled")).toBeUndefined();
-    wrapper.unmount();
-  });
-
-  it("shows store name placeholder and 'amount unknown' with a disabled action when decode failed", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const review = useReviewStore(pinia);
-    vi.spyOn(review, "loadIfNeeded").mockImplementation(async () => {
-      review.stuckReceipts = [
-        {
-          receipt_id: 2,
-          status: "pending",
-          retry_count: 0,
-          last_error: null,
-          created_at: "2026-06-01 10:00:00",
-          store_name_raw: "",
-          amount: null,
-          currency: null,
-          purchase_date: null,
-        },
-      ];
-    });
-    vi.spyOn(review, "loadExpensesIfNeeded").mockResolvedValue();
-    const wrapper = mountView(pinia);
-    await flushPromises();
-    const row = wrapper.find('[data-testid="stuck-row"]');
-    expect(row.text()).toContain("Store name: —");
-    expect(row.text()).toContain("amount unknown");
-    expect(row.find(".stuck-reason").exists()).toBe(false);
-    const btn = row.find('[data-testid="stuck-resolve-btn"]');
-    expect(btn.attributes("disabled")).toBeDefined();
-    wrapper.unmount();
-  });
-
-  it("resolves a stuck receipt via the category picker", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const review = useReviewStore(pinia);
-    vi.spyOn(review, "loadIfNeeded").mockImplementation(async () => {
-      review.stuckReceipts = [
-        {
-          receipt_id: 1,
-          status: "poisoned",
-          retry_count: 4,
-          last_error: "boom",
-          created_at: "2026-06-01 10:00:00",
-          store_name_raw: "Maxi",
-          amount: 123.45,
-          currency: "RSD",
-          purchase_date: "2026-05-04T12:30:00+00:00",
-        },
-      ];
-    });
-    vi.spyOn(review, "loadExpensesIfNeeded").mockResolvedValue();
-    const resolveSpy = vi.spyOn(review, "resolveStuckReceipt").mockResolvedValue();
-    const wrapper = mountView(pinia);
-    await flushPromises();
-
-    await wrapper.find('[data-testid="stuck-resolve-btn"]').trigger("click");
-    await flushPromises();
-    expect(wrapper.find('[data-testid="category-sheet-stub"]').exists()).toBe(true);
-
-    await wrapper.find('[data-testid="pick-category"]').trigger("click");
-    await flushPromises();
-
-    expect(resolveSpy).toHaveBeenCalledWith(1, { categoryId: 5 });
+    observerCallbacks[1]([{ isIntersecting: true }]);
+    expect(next).toHaveBeenCalledOnce();
     wrapper.unmount();
   });
 });

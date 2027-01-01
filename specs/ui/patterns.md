@@ -391,7 +391,7 @@ References: `ReviewView.vue`, `IncomeView.vue`.
 - Don't render the sentinel when `!hasMore` (no false triggers).
 - A view can mount multiple sentinels for independent lists (`ReviewView` does this for rules and expenses separately).
 
-References: `ReviewView.vue`, `IncomeView.vue`.
+References: `composables/useInfiniteScroll.js`, `ReviewView.vue`, `IncomeView.vue`.
 
 ## Offline-aware actions
 

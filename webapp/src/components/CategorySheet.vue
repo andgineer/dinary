@@ -12,6 +12,7 @@ import {
   X,
 } from "@lucide/vue";
 import { useCatalogStore } from "../stores/catalog.js";
+import { useCategoryTemplateStore } from "../stores/categoryTemplate.js";
 import { useToastStore } from "../stores/toast.js";
 import { recordOutOfSetActivation } from "../composables/oosNudge.js";
 import BaseSheet from "./BaseSheet.vue";
@@ -25,6 +26,7 @@ const props = defineProps({
 const emit = defineEmits(["select", "close"]);
 
 const catalog = useCatalogStore();
+const templates = useCategoryTemplateStore();
 const toast = useToastStore();
 
 const searchEl = ref(null);
@@ -42,7 +44,7 @@ watch(
       searchResults.value = [];
       manageMode.value = props.initialManage;
       void catalog.loadIfNeeded();
-      catalog.ensureTemplateCatalog().catch((e) => {
+      templates.ensureTemplates().catch((e) => {
         toast.show(e?.message || "Failed to load category sets", "error");
       });
       nextTick(() => {
@@ -476,10 +478,10 @@ async function confirmAdd(groupCode) {
         type="button"
         class="set-switch-btn"
         data-testid="open-template-switch"
-        @click="catalog.openTemplateSwitch()"
+        @click="templates.openSwitch()"
       >
         <Layers :size="14" aria-hidden="true" />
-        <span>Category set: {{ catalog.activeTemplateName }}</span>
+        <span>Category set: {{ templates.activeTemplateName }}</span>
         <ChevronRight :size="14" aria-hidden="true" />
       </button>
       <button

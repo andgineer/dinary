@@ -1,38 +1,27 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
-import { useCatalogStore } from "../stores/catalog.js";
+import { onMounted, ref } from "vue";
+import { useCategoryTemplateStore } from "../stores/categoryTemplate.js";
 import { useToastStore } from "../stores/toast.js";
-import * as catalogApi from "../api/catalog.js";
 import TemplatePreviewPicker from "../components/TemplatePreviewPicker.vue";
-import { resolveUiLang } from "../composables/uiLang.js";
 
-const LAST_LANG_KEY = "dinary:catalog:lastLang";
-
-const catalog = useCatalogStore();
+const store = useCategoryTemplateStore();
 const toast = useToastStore();
 
-const templates = ref([]);
-const lang = ref("ru");
 const applying = ref(false);
-
-const availableLangs = computed(() => Object.keys(templates.value[0]?.names ?? { ru: "" }));
 
 async function init() {
   try {
-    templates.value = await catalogApi.listTemplates();
+    await store.ensureTemplates();
   } catch (e) {
     toast.show(e?.message || "Failed to load category sets", "error");
-    return;
   }
-  lang.value = resolveUiLang(availableLangs.value);
 }
 
 async function apply(code) {
   if (applying.value) return;
   applying.value = true;
   try {
-    await catalog.applyTemplate(code, lang.value);
-    localStorage.setItem(LAST_LANG_KEY, lang.value);
+    await store.applyTemplate(code);
   } catch (e) {
     toast.show(e?.message || "Failed to apply category set", "error");
   } finally {
@@ -50,20 +39,20 @@ onMounted(init);
 
     <div class="lang-row" role="group" aria-label="Language" data-testid="lang-select">
       <button
-        v-for="l in availableLangs"
+        v-for="l in store.availableLangs"
         :key="l"
         type="button"
         class="lang-btn"
-        :class="{ 'is-active': l === lang }"
-        @click="lang = l"
+        :class="{ 'is-active': l === store.lang }"
+        @click="store.lang = l"
       >
         {{ l.toUpperCase() }}
       </button>
     </div>
 
     <TemplatePreviewPicker
-      :templates="templates"
-      :lang="lang"
+      :templates="store.templates"
+      :lang="store.lang"
       :active-code="null"
       :applying="applying"
       @apply="apply"

@@ -4,48 +4,12 @@ import * as catalogApi from "../api/catalog.js";
 import { useToastStore } from "./toast.js";
 import { useAnalyticsStore } from "./analytics.js";
 import { useRecurringStore } from "./recurring.js";
-import { resolveUiLang } from "../composables/uiLang.js";
+import * as selectors from "./catalog/selectors.js";
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const EVENT_WINDOW_DAYS = 30;
 const SNAPSHOT_CACHE_KEY = "dinary:catalog:v1";
 const DEFAULTS_CACHE_KEY = "dinary:defaults:v1";
 const FETCHED_KEY = "dinary:catalog:fetchedAt";
-const CATALOG_TTL_MS = MS_PER_DAY;
-const LAST_LANG_KEY = "dinary:catalog:lastLang";
-const NUDGE_FLAG_KEY = "dinary:catalog:nudgeActive";
-const ACTIVE_TEMPLATE_KEY = "dinary:catalog:activeTemplate";
-
-function isActive(item) {
-  // Lenient: treat missing is_active as active so older cached snapshots
-  // (pre-Phase-2 columns) don't silently empty the picker on upgrade.
-  return item != null && item.is_active !== false;
-}
-
-// Doesn't repeat !c.is_retired: category_seed._retire_vanished always
-// pairs is_retired=1 with is_active=0, so isActive(c) alone excludes
-// retired rows too.
-function isVisible(category) {
-  return isActive(category) && !category.is_hidden;
-}
-
-function parseIsoDate(s) {
-  const [y, m, d] = String(s).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function toUtcMidnight(date) {
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-}
-
-function anchorToUtcDate(anchor) {
-  return typeof anchor === "string" ? parseIsoDate(anchor) : toUtcMidnight(anchor);
-}
-
-function namesEqual(a, b) {
-  if (a == null || b == null) return false;
-  return String(a).localeCompare(String(b), undefined, { sensitivity: "accent" }) === 0;
-}
+const CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 
 function _normalizeSnapshot(snapshot) {
   const { catalog_version, category_groups, categories, events, tags, frequent_categories } =
@@ -59,6 +23,8 @@ function _normalizeSnapshot(snapshot) {
     frequent_categories: frequent_categories ?? [],
   };
 }
+
+const EMPTY_SNAPSHOT = _normalizeSnapshot(null);
 
 function readStoredDefaults() {
   try {
@@ -90,171 +56,11 @@ function writeCachedSnapshot(snapshot) {
   }
 }
 
-// The active template is persisted so a returning client renders the
-// correct screen (onboarding vs. main app) offline, without a network
-// round-trip on every launch. undefined = never resolved (must fetch
-// once, online); null = resolved to "no active template" (onboarding);
-// string = the active template code.
-function readStoredActiveTemplate() {
-  try {
-    const raw = localStorage.getItem(ACTIVE_TEMPLATE_KEY);
-    return raw === null ? undefined : JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-function writeStoredActiveTemplate(value) {
-  try {
-    localStorage.setItem(ACTIVE_TEMPLATE_KEY, JSON.stringify(value));
-  } catch {
-    // Quota / private mode: harmless, next launch refetches.
-  }
-}
-
 export const useCatalogStore = defineStore("catalog", () => {
   const snapshot = ref(readCachedSnapshot());
   const lastError = ref(null);
   const _defaults = ref(readStoredDefaults());
   const catalogFetchedAt = ref(Number(localStorage.getItem(FETCHED_KEY)) || null);
-
-  // ----- category templates (наборы категорий) ---------------------------
-
-  const activeTemplate = ref(readStoredActiveTemplate());
-  let _resolveTemplateReady;
-  const templateReady = new Promise((resolve) => {
-    _resolveTemplateReady = resolve;
-  });
-
-  async function _refreshActiveTemplate() {
-    try {
-      const resp = await catalogApi.getActiveTemplate();
-      activeTemplate.value = resp.active_template;
-      writeStoredActiveTemplate(resp.active_template);
-    } catch (e) {
-      lastError.value = e;
-    }
-  }
-
-  async function initActiveTemplate() {
-    // templateReady must resolve on every path — never leave it pending,
-    // even if a future change makes the refresh throw.
-    try {
-      // A cached value lets us render immediately and offline. The active
-      // template only ever changes through applyTemplate() in this app, so
-      // we don't poll it per launch — a daily background refresh (shared
-      // with the catalog TTL) is enough to pick up a switch made elsewhere.
-      if (activeTemplate.value !== undefined) {
-        if (navigator.onLine && _isCatalogStale()) void _refreshActiveTemplate();
-        return;
-      }
-      // First launch with nothing cached: we must learn the template before
-      // we can choose onboarding vs. main app. Offline this fetch simply fails
-      // and we render nothing — unavoidable until the first online load seeds.
-      await _refreshActiveTemplate();
-    } finally {
-      _resolveTemplateReady();
-    }
-  }
-
-  async function applyTemplate(code, lang) {
-    const resp = await catalogApi.applyTemplate(code, lang);
-    activeTemplate.value = resp.active_template;
-    writeStoredActiveTemplate(resp.active_template);
-    applySnapshot(resp);
-    useAnalyticsStore().markDirty();
-    useRecurringStore().markDirty();
-    return resp;
-  }
-
-  // ----- template switcher (shared sheet + preview cache) -----------------
-
-  const templateCatalog = ref([]);
-  const templateCatalogLoaded = ref(false);
-  const templateLang = ref("ru");
-  const templateSwitchOpen = ref(false);
-
-  async function ensureTemplateCatalog() {
-    if (templateCatalogLoaded.value) return;
-    templateCatalog.value = await catalogApi.listTemplates();
-    templateCatalogLoaded.value = true;
-    const available = Object.keys(templateCatalog.value[0]?.names ?? { ru: "" });
-    const stored = localStorage.getItem(LAST_LANG_KEY);
-    templateLang.value = stored && available.includes(stored) ? stored : resolveUiLang(available);
-  }
-
-  function persistTemplateLang() {
-    localStorage.setItem(LAST_LANG_KEY, templateLang.value);
-  }
-
-  const activeTemplateName = computed(() => {
-    const tpl = templateCatalog.value.find((t) => t.code === activeTemplate.value);
-    if (!tpl) return activeTemplate.value ?? "";
-    return tpl.names?.[templateLang.value] ?? tpl.names?.ru ?? tpl.code;
-  });
-
-  function openTemplateSwitch() {
-    templateSwitchOpen.value = true;
-  }
-
-  function closeTemplateSwitch() {
-    templateSwitchOpen.value = false;
-  }
-
-  // ----- out-of-set nudge banner ------------------------------------------
-
-  const showSetNudge = ref(localStorage.getItem(NUDGE_FLAG_KEY) === "1");
-
-  function setSetNudge(active) {
-    showSetNudge.value = active;
-    if (active) {
-      localStorage.setItem(NUDGE_FLAG_KEY, "1");
-    } else {
-      localStorage.removeItem(NUDGE_FLAG_KEY);
-    }
-  }
-
-  // ----- visible categories (picker / Manage mode) ------------------------
-
-  const visibleCategories = computed(() => {
-    if (!snapshot.value) return [];
-    const groupsById = new Map(snapshot.value.category_groups.map((g) => [g.id, g]));
-    return snapshot.value.categories
-      .filter(isVisible)
-      .map((c) => {
-        const g = groupsById.get(c.group_id);
-        return {
-          id: c.id,
-          code: c.code,
-          name: c.name,
-          group_id: c.group_id,
-          group_name: c.group,
-          group_code: g?.code ?? "",
-          group_sort_order: g?.sort_order ?? 0,
-        };
-      })
-      .sort((a, b) => a.group_sort_order - b.group_sort_order || a.name.localeCompare(b.name));
-  });
-
-  function visibleCategoryByCode(code) {
-    return visibleCategories.value.find((c) => c.code === code) ?? null;
-  }
-
-  function searchCategories(q) {
-    if (!snapshot.value) return [];
-    const needle = q.trim().toLowerCase();
-    if (!needle) return [];
-    return snapshot.value.categories
-      .filter((c) => !c.is_retired && c.name.toLowerCase().includes(needle))
-      .map((c) => ({
-        id: c.id,
-        code: c.code,
-        name: c.name,
-        is_active: c.is_active,
-        is_hidden: c.is_hidden,
-      }))
-      .sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.name.localeCompare(b.name));
-  }
 
   // ----- local-patch helpers ----------------------------------------------
   //
@@ -336,7 +142,7 @@ export const useCatalogStore = defineStore("catalog", () => {
     localStorage.setItem(FETCHED_KEY, String(now));
   }
 
-  function applySnapshot(rawSnapshot) {
+  function replaceSnapshot(rawSnapshot) {
     if (!rawSnapshot) return;
     snapshot.value = _normalizeSnapshot(rawSnapshot);
     writeCachedSnapshot(snapshot.value);
@@ -360,7 +166,7 @@ export const useCatalogStore = defineStore("catalog", () => {
         _stampFresh();
         return snapshot.value;
       }
-      applySnapshot(result);
+      replaceSnapshot(result);
       return snapshot.value;
     } catch (e) {
       lastError.value = e;
@@ -369,59 +175,33 @@ export const useCatalogStore = defineStore("catalog", () => {
     }
   }
 
-  function _isCatalogStale() {
+  function isStale() {
     const at = catalogFetchedAt.value;
     return !at || Date.now() - at > CATALOG_TTL_MS;
   }
 
   async function loadIfNeeded() {
-    if (snapshot.value && !_isCatalogStale()) {
+    if (snapshot.value && !isStale()) {
       return snapshot.value;
     }
     return load();
   }
 
-  function replaceSnapshot(rawSnapshot) {
-    applySnapshot(rawSnapshot);
-  }
-
   // ----- getters ---------------------------------------------------------
 
-  const catalogVersion = computed(() =>
-    snapshot.value && typeof snapshot.value.catalog_version === "number"
-      ? snapshot.value.catalog_version
-      : -1,
-  );
+  const current = computed(() => snapshot.value ?? EMPTY_SNAPSHOT);
+  const select = (selector) => (...args) => selector(current.value, ...args);
 
-  const groups = computed(() =>
-    snapshot.value ? snapshot.value.category_groups.filter(isActive) : [],
-  );
+  const catalogVersion = computed(() => current.value.catalog_version ?? -1);
+  const groups = computed(() => current.value.category_groups.filter(selectors.isActive));
+  const tags = computed(() => current.value.tags.filter(selectors.isActive));
+  const inactiveTags = computed(() => current.value.tags.filter((t) => !selectors.isActive(t)));
+  const visibleCategories = computed(() => selectors.visibleCategories(current.value));
+  const frequentCategories = computed(() => selectors.frequentCategories(current.value));
+  const findVisibleCategory = select(selectors.findVisibleCategory);
 
-  function findCategoryById(id) {
-    if (!snapshot.value) return null;
-    const cid = Number(id);
-    return snapshot.value.categories.find((c) => c.id === cid) ?? null;
-  }
-
-  /** The category when it can still be picked for a new expense. */
-  function findVisibleCategory(id) {
-    const category = findCategoryById(id);
-    return isVisible(category) ? category : null;
-  }
-
-  function findCategoryByName(name, { groupId = null } = {}) {
-    if (!snapshot.value) return null;
-    return (
-      snapshot.value.categories.find(
-        (c) =>
-          namesEqual(c.name, name) && (groupId === null || c.group_id === Number(groupId)),
-      ) ?? null
-    );
-  }
-
-  function findGroupByName(name) {
-    if (!snapshot.value) return null;
-    return snapshot.value.category_groups.find((g) => namesEqual(g.name, name)) ?? null;
+  function visibleCategoryByCode(code) {
+    return visibleCategories.value.find((c) => c.code === code) ?? null;
   }
 
   function defaultCategoryForGroup(groupId) {
@@ -443,80 +223,6 @@ export const useCatalogStore = defineStore("catalog", () => {
     } catch {
       // quota / private mode — harmless
     }
-  }
-
-  function events(anchor = new Date(), { includeInactive = false } = {}) {
-    if (!snapshot.value) return [];
-    const anchorUtc = anchorToUtcDate(anchor);
-    const start = new Date(anchorUtc.getTime() - EVENT_WINDOW_DAYS * MS_PER_DAY);
-    const end = new Date(anchorUtc.getTime() + EVENT_WINDOW_DAYS * MS_PER_DAY);
-    return snapshot.value.events.filter((e) => {
-      if (!includeInactive && !isActive(e)) return false;
-      return parseIsoDate(e.date_from) <= end && parseIsoDate(e.date_to) >= start;
-    });
-  }
-
-  function inactiveEventsInWindow(anchor = new Date()) {
-    if (!snapshot.value) return [];
-    const anchorUtc = anchorToUtcDate(anchor);
-    const start = new Date(anchorUtc.getTime() - EVENT_WINDOW_DAYS * MS_PER_DAY);
-    const end = new Date(anchorUtc.getTime() + EVENT_WINDOW_DAYS * MS_PER_DAY);
-    return snapshot.value.events.filter((e) => {
-      if (isActive(e)) return false;
-      return parseIsoDate(e.date_from) <= end && parseIsoDate(e.date_to) >= start;
-    });
-  }
-
-  function inactiveEventsLast(days = 365) {
-    if (!snapshot.value) return [];
-    const cutoff = new Date(toUtcMidnight(new Date()).getTime() - days * MS_PER_DAY);
-    return snapshot.value.events.filter(
-      (e) => !isActive(e) && parseIsoDate(e.date_to) >= cutoff,
-    );
-  }
-
-  function autoAttachEventsOn(anchor = new Date()) {
-    if (!snapshot.value) return [];
-    const anchorUtc = anchorToUtcDate(anchor);
-    return snapshot.value.events
-      .filter((e) => {
-        if (!isActive(e)) return false;
-        if (!e.auto_attach_enabled) return false;
-        const from = parseIsoDate(e.date_from);
-        const to = parseIsoDate(e.date_to);
-        return from <= anchorUtc && anchorUtc <= to;
-      })
-      .sort((a, b) => {
-        const ra = parseIsoDate(a.date_to) - parseIsoDate(a.date_from);
-        const rb = parseIsoDate(b.date_to) - parseIsoDate(b.date_from);
-        return ra - rb;
-      });
-  }
-
-  const frequentCategories = computed(() =>
-    (snapshot.value?.frequent_categories ?? [])
-      .map(({ id }) => findVisibleCategory(id))
-      .filter(Boolean)
-      .map(({ id, name }) => ({ id, name })),
-  );
-
-  const tags = computed(() => (snapshot.value ? snapshot.value.tags.filter(isActive) : []));
-
-  const inactiveTags = computed(() =>
-    snapshot.value ? snapshot.value.tags.filter((t) => !isActive(t)) : [],
-  );
-
-  function activeEventsLast(days = 365) {
-    if (!snapshot.value) return [];
-    const cutoff = new Date(toUtcMidnight(new Date()).getTime() - days * MS_PER_DAY);
-    return snapshot.value.events
-      .filter((e) => isActive(e) && parseIsoDate(e.date_to) >= cutoff)
-      .sort((a, b) => parseIsoDate(b.date_to) - parseIsoDate(a.date_to));
-  }
-
-  function findEventById(id) {
-    if (!snapshot.value || id == null) return null;
-    return snapshot.value.events.find((e) => e.id === Number(id)) ?? null;
   }
 
   // ----- mutating actions ------------------------------------------------
@@ -612,24 +318,24 @@ export const useCatalogStore = defineStore("catalog", () => {
     lastError,
     catalogVersion,
     groups,
-    frequentCategories,
     tags,
     inactiveTags,
-    findCategoryById,
+    visibleCategories,
+    visibleCategoryByCode,
+    frequentCategories,
     findVisibleCategory,
-    findCategoryByName,
-    findGroupByName,
+    findCategoryById: select(selectors.findCategoryById),
+    searchCategories: select(selectors.searchCategories),
+    findEventById: select(selectors.findEventById),
+    activeEventsLast: select(selectors.activeEventsLast),
+    inactiveEventsLast: select(selectors.inactiveEventsLast),
+    autoAttachEventsOn: select(selectors.autoAttachEventsOn),
     defaultCategoryForGroup,
     defaultGroupId,
     applyExpenseDefaults,
     applyFrequentCategories,
-    events,
-    activeEventsLast,
-    findEventById,
-    inactiveEventsInWindow,
-    inactiveEventsLast,
-    autoAttachEventsOn,
     catalogFetchedAt,
+    isStale,
     load,
     loadIfNeeded,
     replaceSnapshot,
@@ -638,23 +344,6 @@ export const useCatalogStore = defineStore("catalog", () => {
     remove,
     add,
     patch,
-    activeTemplate,
-    templateReady,
-    initActiveTemplate,
-    applyTemplate,
-    templateCatalog,
-    templateLang,
-    templateSwitchOpen,
-    ensureTemplateCatalog,
-    persistTemplateLang,
-    activeTemplateName,
-    openTemplateSwitch,
-    closeTemplateSwitch,
-    showSetNudge,
-    setSetNudge,
-    visibleCategories,
-    visibleCategoryByCode,
-    searchCategories,
     activateCategory,
     unhideCategory,
     hideCategory,

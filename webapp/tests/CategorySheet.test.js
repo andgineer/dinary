@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import CategorySheet from "../src/components/CategorySheet.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
+import { useCategoryTemplateStore } from "../src/stores/categoryTemplate.js";
 import { useToastStore } from "../src/stores/toast.js";
 import * as catalogApi from "../src/api/catalog.js";
 
@@ -276,13 +277,13 @@ describe("CategorySheet — search: 'Not in your set' addable section", () => {
       },
     });
 
-    const { w, store } = mountSheet();
+    const { w } = mountSheet();
     await search(w, "concert");
 
     await w.find(".addable-item").trigger("click");
     await flushPromises();
 
-    expect(store.showSetNudge).toBe(true);
+    expect(useCategoryTemplateStore().showSetNudge).toBe(true);
     const toast = useToastStore();
     expect(toast.message).not.toBe('"Concerts" added to your set');
   });
@@ -321,8 +322,8 @@ describe("CategorySheet — search: 'Not in your set' addable section", () => {
 
 describe("CategorySheet — Manage mode (§4)", () => {
   it("toggle switches the body to the managed view and back", async () => {
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
 
     await w.find('[data-testid="manage-toggle"]').trigger("click");
     await flushPromises();
@@ -337,8 +338,8 @@ describe("CategorySheet — Manage mode (§4)", () => {
   it("hides a category, removing it from the grouped picker", async () => {
     const hide = vi.spyOn(catalogApi, "hideCategory").mockResolvedValue({ catalog_version: 2 });
 
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
     await w.find('[data-testid="manage-toggle"]').trigger("click");
     await flushPromises();
 
@@ -356,8 +357,8 @@ describe("CategorySheet — Manage mode (§4)", () => {
       .spyOn(catalogApi, "renameCategory")
       .mockResolvedValue({ catalog_version: 2 });
 
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
     await w.find('[data-testid="manage-toggle"]').trigger("click");
     await flushPromises();
 
@@ -377,8 +378,8 @@ describe("CategorySheet — Manage mode (§4)", () => {
   it("moves a category to another group via the move select", async () => {
     const move = vi.spyOn(catalogApi, "moveCategory").mockResolvedValue({ catalog_version: 2 });
 
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
     await w.find('[data-testid="manage-toggle"]').trigger("click");
     await flushPromises();
 
@@ -409,8 +410,8 @@ describe("CategorySheet — Manage mode (§4)", () => {
       },
     });
 
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
     await w.find('[data-testid="manage-toggle"]').trigger("click");
     await flushPromises();
 
@@ -439,8 +440,8 @@ describe("CategorySheet — persistent bottom bar (§6)", () => {
 
   it("shows the active template name and stays present while searching and in manage mode", async () => {
     localStorage.setItem("dinary:catalog:lastLang", "en");
-    const { w, store } = mountSheet();
-    store.activeTemplate = "simple";
+    const { w } = mountSheet();
+    useCategoryTemplateStore().activeTemplate = "simple";
     await flushPromises();
 
     expect(w.find('[data-testid="open-template-switch"]').text()).toContain("Simple");
@@ -454,9 +455,9 @@ describe("CategorySheet — persistent bottom bar (§6)", () => {
   });
 
   it("left button opens the shared template-switch sheet", async () => {
-    const { w, store } = mountSheet();
+    const { w } = mountSheet();
     await w.find('[data-testid="open-template-switch"]').trigger("click");
-    expect(store.templateSwitchOpen).toBe(true);
+    expect(useCategoryTemplateStore().switchOpen).toBe(true);
   });
 
   it("right icon toggles manage mode", async () => {

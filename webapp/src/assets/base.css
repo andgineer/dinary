@@ -196,12 +196,6 @@ label {
   cursor: not-allowed;
 }
 
-.btn-success {
-  background: var(--success) !important;
-  color: #000 !important;
-  transition: background 0.2s;
-}
-
 .btn-inline {
   background: none;
   border: 1px solid var(--surface-2);
@@ -333,28 +327,6 @@ label {
   width: auto;
 }
 
-.form-hint {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  margin-top: 0.25rem;
-}
-
 .form-group {
   margin-bottom: 1rem;
-}
-
-.form-grid {
-  display: grid;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.form-grid .form-group {
-  margin-bottom: 0;
-}
-
-.offline-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-style: italic;
 }

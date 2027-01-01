@@ -2,18 +2,18 @@
 import { ref, watch } from "vue";
 import BaseSheet from "./BaseSheet.vue";
 import TemplatePreviewPicker from "./TemplatePreviewPicker.vue";
-import { useCatalogStore } from "../stores/catalog.js";
+import { useCategoryTemplateStore } from "../stores/categoryTemplate.js";
 import { useToastStore } from "../stores/toast.js";
 
-const catalog = useCatalogStore();
+const store = useCategoryTemplateStore();
 const toast = useToastStore();
 const applying = ref(false);
 
 watch(
-  () => catalog.templateSwitchOpen,
+  () => store.switchOpen,
   (open) => {
     if (!open) return;
-    catalog.ensureTemplateCatalog().catch((e) => {
+    store.ensureTemplates().catch((e) => {
       toast.show(e?.message || "Failed to load category sets", "error");
     });
   },
@@ -23,10 +23,9 @@ async function apply(code) {
   if (applying.value) return;
   applying.value = true;
   try {
-    await catalog.applyTemplate(code, catalog.templateLang);
-    catalog.persistTemplateLang();
+    await store.applyTemplate(code);
     toast.show("Category set switched", "success");
-    catalog.closeTemplateSwitch();
+    store.closeSwitch();
   } catch (e) {
     toast.show(e?.message || "Failed to switch category set", "error");
   } finally {
@@ -37,11 +36,11 @@ async function apply(code) {
 
 <template>
   <BaseSheet
-    :open="catalog.templateSwitchOpen"
+    :open="store.switchOpen"
     :z-index="55"
     aria-label="Switch category set"
     data-testid="template-switch-sheet"
-    @close="catalog.closeTemplateSwitch()"
+    @close="store.closeSwitch()"
   >
     <template #header>
       <div class="sheet-eyebrow">Switch category set</div>
@@ -53,9 +52,9 @@ async function apply(code) {
     </p>
 
     <TemplatePreviewPicker
-      :templates="catalog.templateCatalog"
-      :lang="catalog.templateLang"
-      :active-code="catalog.activeTemplate"
+      :templates="store.templates"
+      :lang="store.lang"
+      :active-code="store.activeTemplate"
       :applying="applying"
       @apply="apply"
     />

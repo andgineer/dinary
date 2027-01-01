@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { useToastStore } from "../src/stores/toast.js";
-import { useCatalogStore } from "../src/stores/catalog.js";
+import { useCategoryTemplateStore } from "../src/stores/categoryTemplate.js";
 import { recordOutOfSetActivation } from "../src/composables/oosNudge.js";
 
 beforeEach(async () => {
@@ -33,7 +33,7 @@ describe("recordOutOfSetActivation", () => {
     const nudged = recordOutOfSetActivation();
 
     expect(nudged).toBe(true);
-    expect(useCatalogStore().showSetNudge).toBe(true);
+    expect(useCategoryTemplateStore().showSetNudge).toBe(true);
     expect(localStorage.getItem("dinary:catalog:nudgeActive")).toBe("1");
     expect(useToastStore().visible).toBe(false);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toEqual([]);

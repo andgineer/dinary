@@ -17,6 +17,7 @@ import { useToastStore } from "./stores/toast.js";
 import { useReviewStore } from "./stores/review.js";
 import { useRecurringStore } from "./stores/recurring.js";
 import { useCatalogStore } from "./stores/catalog.js";
+import { useCategoryTemplateStore } from "./stores/categoryTemplate.js";
 import { flushQueue } from "./composables/flushQueue.js";
 import { flushReceiptQueue } from "./composables/flushReceiptQueue.js";
 import { useOnline } from "./composables/useOnline.js";
@@ -37,6 +38,7 @@ const recurringStore = useRecurringStore();
 // Keeps the Recurring tab's badge right without opening the screen.
 useRecurringRefresh();
 const catalogStore = useCatalogStore();
+const templateStore = useCategoryTemplateStore();
 
 const { isOnline } = useOnline();
 const { keyboardBottom } = useKeyboardVisible();
@@ -66,11 +68,11 @@ const showReviewBadge = computed(() => {
 // is still unknown but a catalog snapshot is cached — the latter lets a
 // returning install render offline instead of hanging on a blank screen
 // while the active-template fetch is in flight or has failed offline.
-const showOnboarding = computed(() => catalogStore.activeTemplate === null);
+const showOnboarding = computed(() => templateStore.activeTemplate === null);
 const showApp = computed(
   () =>
-    typeof catalogStore.activeTemplate === "string"
-    || (catalogStore.activeTemplate === undefined && catalogStore.snapshot != null),
+    typeof templateStore.activeTemplate === "string"
+    || (templateStore.activeTemplate === undefined && catalogStore.snapshot != null),
 );
 
 let _reconnectTimer = null;
@@ -86,7 +88,7 @@ watch(isOnline, (online) => {
 });
 
 async function init() {
-  void catalogStore.initActiveTemplate();
+  void templateStore.initActiveTemplate();
   // A failed read must not hold up the other queue; every sweep reads its queue again.
   await Promise.allSettled([queue.refresh(), receiptQueue.refresh()]);
   if (isOnline.value) {
@@ -161,13 +163,13 @@ onBeforeUnmount(() => {
         <span><b>{{ queueCount }}</b> receipts queued</span>
         <span class="queue-strip-hint">tap to review →</span>
       </button>
-      <div v-if="catalogStore.showSetNudge" class="nudge-strip" data-testid="nudge-strip">
+      <div v-if="templateStore.showSetNudge" class="nudge-strip" data-testid="nudge-strip">
         <span>You often add categories outside your set.</span>
         <button
           type="button"
           class="nudge-action"
           data-testid="nudge-switch-btn"
-          @click="catalogStore.openTemplateSwitch(); catalogStore.setSetNudge(false)"
+          @click="templateStore.openSwitch(); templateStore.setSetNudge(false)"
         >
           Switch category set
         </button>
@@ -176,7 +178,7 @@ onBeforeUnmount(() => {
           class="nudge-dismiss"
           aria-label="Dismiss"
           data-testid="nudge-dismiss-btn"
-          @click="catalogStore.setSetNudge(false)"
+          @click="templateStore.setSetNudge(false)"
         >
           ✕
         </button>

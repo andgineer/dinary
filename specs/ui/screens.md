@@ -120,7 +120,7 @@ Three fields compressed into one line because each is self-explanatory by conten
 
 Saving with a category that was hidden after it was selected shows a toast naming it, clears the selection and keeps the rest of the form.
 
-The group is still tracked internally (for the group→category hierarchy logic) and pre-filled when a category is chosen, but no separate group selector is shown to the user.
+The form starts on the default category of the default group. A category the user picked beats that default, also when the catalog finishes loading after the pick, and stays until the expense is saved.
 
 `CategorySheet`'s search-activate, Manage mode, and "Switch category set" are
 shared cross-cutting behavior — see
@@ -411,7 +411,7 @@ Two ordered sections in a single scroll container: **NEEDS REVIEW** (one row per
 └──────────────────────────────────────┘
 ```
 
-Owned by `views/ReviewView.vue`. Rows by `components/RuleRow.vue` and `components/ExpenseRow.vue`.
+Owned by `views/ReviewView.vue`. Rows by `components/RuleRow.vue` and `components/ExpenseRow.vue`; the receipt queue strip and stuck receipts by `components/ReceiptQueuePanel.vue`.
 
 ### Receipt queue strip
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import TemplateSwitchSheet from "../src/components/TemplateSwitchSheet.vue";
-import { useCatalogStore } from "../src/stores/catalog.js";
+import { useCategoryTemplateStore } from "../src/stores/categoryTemplate.js";
 import { useToastStore } from "../src/stores/toast.js";
 import * as catalogApi from "../src/api/catalog.js";
 
@@ -37,7 +37,7 @@ beforeEach(() => {
 function mountSheet() {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const store = useCatalogStore(pinia);
+  const store = useCategoryTemplateStore(pinia);
   const w = mount(TemplateSwitchSheet, {
     global: { plugins: [pinia], stubs: { Teleport: TELEPORT_STUB } },
   });
@@ -49,7 +49,7 @@ describe("TemplateSwitchSheet", () => {
     const listTemplates = vi.spyOn(catalogApi, "listTemplates").mockResolvedValue(TEMPLATES);
     const { w, store } = mountSheet();
 
-    store.openTemplateSwitch();
+    store.openSwitch();
     await flushPromises();
 
     expect(listTemplates).toHaveBeenCalledTimes(1);
@@ -71,7 +71,7 @@ describe("TemplateSwitchSheet", () => {
     });
 
     const { w, store } = mountSheet();
-    store.openTemplateSwitch();
+    store.openSwitch();
     await flushPromises();
 
     await w.find('[data-testid="template-chip-travel"]').trigger("click");
@@ -79,7 +79,8 @@ describe("TemplateSwitchSheet", () => {
     await flushPromises();
 
     expect(apply).toHaveBeenCalledWith("travel", "en");
-    expect(store.templateSwitchOpen).toBe(false);
+    expect(localStorage.getItem("dinary:catalog:lastLang")).toBe("en");
+    expect(store.switchOpen).toBe(false);
     const toast = useToastStore();
     expect(toast.message).toBe("Category set switched");
   });

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { Calendar, ChevronRight } from "@lucide/vue";
 import TagPicker from "./TagPicker.vue";
 import ManageList from "./ManageList.vue";
@@ -19,14 +19,14 @@ import { useCurrencyStore } from "../stores/currency.js";
 import { useCommentsStore } from "../stores/comments.js";
 import { flushQueue } from "../composables/flushQueue.js";
 import { useCatalogManage } from "../composables/catalogManage.js";
+import { useExpenseDraft } from "../composables/useExpenseDraft.js";
 import { addResultMessage, validateTagName } from "../composables/addResult.js";
-
 
 const catalog = useCatalogStore();
 const queue = useQueueStore();
 const lastSaved = useLastSavedStore();
 const toast = useToastStore();
-const currency = useCurrencyStore();
+const currencies = useCurrencyStore();
 const comments = useCommentsStore();
 const {
   manageMode,
@@ -38,92 +38,19 @@ const {
   closeEdit,
 } = useCatalogManage();
 
-const selectedCurrency = ref("");
+const draft = useExpenseDraft();
+const { amount, currency, date, categoryId, eventId, tagIds, comment } = draft;
+
 const categorySheetOpen = ref(false);
 const manageOnOpen = ref(false);
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-const amount = ref("");
-const comment = ref("");
-const date = ref(todayIso());
-const groupId = ref("");
-const categoryId = ref("");
-const eventId = ref("");
-const tagIds = ref([]);
-const userEventOverride = ref(false);
-let suppressGroupCategoryReset = false;
 const submitting = ref(false);
 const justSavedFlash = ref(false);
 const newing = ref(null); // 'tag' | 'event' | null
 
 const activeEvents = computed(() => catalog.activeEventsLast());
-const inactiveEventsList = computed(() => catalog.inactiveEventsLast());
-const manageActiveEventsList = computed(() => catalog.activeEventsLast());
-const allActiveTags = computed(() => catalog.tags);
-const allInactiveTags = computed(() => catalog.inactiveTags);
+const inactiveEvents = computed(() => catalog.inactiveEventsLast());
 
 const eventLabel = (e) => `${e.name} (${e.date_from}..${e.date_to})`;
-
-function applyDefaultGroupAndCategory() {
-  const gid = catalog.defaultGroupId;
-  if (!gid || !catalog.groups.some((g) => g.id === gid)) return;
-  groupId.value = String(gid);
-  const defaultCatId = catalog.defaultCategoryForGroup(gid);
-  if (defaultCatId) categoryId.value = String(defaultCatId);
-}
-
-function applyAutoAttachEventForDate() {
-  if (userEventOverride.value) return;
-  const matches = catalog.autoAttachEventsOn(date.value || todayIso());
-  if (matches.length === 0) {
-    eventId.value = "";
-    return;
-  }
-  const pick = matches[0];
-  if (activeEvents.value.some((e) => e.id === pick.id)) {
-    eventId.value = String(pick.id);
-  } else {
-    eventId.value = "";
-  }
-}
-
-watch(groupId, (gid) => {
-  if (suppressGroupCategoryReset) return;
-  const defaultCatId = catalog.defaultCategoryForGroup(gid);
-  categoryId.value = defaultCatId ? String(defaultCatId) : "";
-});
-
-watch(date, () => {
-  applyAutoAttachEventForDate();
-});
-
-function onEventChanged() {
-  userEventOverride.value = true;
-}
-
-function selectEvent(ev) {
-  if (eventId.value === String(ev.id)) {
-    eventId.value = "";
-    userEventOverride.value = false;
-  } else {
-    eventId.value = String(ev.id);
-    onEventChanged();
-  }
-}
-
-function reset() {
-  amount.value = "";
-  comment.value = "";
-  date.value = todayIso();
-  eventId.value = "";
-  tagIds.value = [];
-  userEventOverride.value = false;
-  applyDefaultGroupAndCategory();
-  applyAutoAttachEventForDate();
-}
 
 function openCategoryManage() {
   manageOnOpen.value = true;
@@ -133,89 +60,34 @@ function openCategoryManage() {
   });
 }
 
-function onQuickPick(catId) {
-  const cat = catalog.findCategoryById(catId);
-  if (!cat) return;
-  // Setting groupId triggers the groupId watcher, which would otherwise reset
-  // categoryId to the group's default. Suppress it so the picked category wins.
-  suppressGroupCategoryReset = true;
-  groupId.value = String(cat.group_id);
-  categoryId.value = String(catId);
-  void nextTick(() => {
-    suppressGroupCategoryReset = false;
-  });
-}
-
 async function init() {
   if (!navigator.onLine) {
-    applyDefaultGroupAndCategory();
-    applyAutoAttachEventForDate();
-    selectedCurrency.value = currency.preferredCode;
+    draft.applyDefaults();
+    currency.value = currencies.preferredCode;
     return;
   }
   await catalog.loadIfNeeded();
   if (catalog.lastError) {
     toast.show(`Catalog: ${catalog.lastError.message}`, "error");
   }
-  applyDefaultGroupAndCategory();
-  applyAutoAttachEventForDate();
+  draft.applyDefaults();
   comments.loadIfNeeded().catch(() => {});
   try {
-    await currency.loadIfNeeded();
+    await currencies.loadIfNeeded();
   } catch (err) {
     toast.show(`Currencies: ${err?.message || err}`, "error");
   }
-  if (!selectedCurrency.value) {
-    selectedCurrency.value = currency.preferredCode;
+  if (!currency.value) {
+    currency.value = currencies.preferredCode;
   }
-}
-
-function _buildExpenseDatetime(dateStr) {
-  const now = new Date();
-  const off = now.getTimezoneOffset();
-  const sign = off <= 0 ? "+" : "-";
-  const abs = Math.abs(off);
-  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
-  const mm = String(abs % 60).padStart(2, "0");
-  const time = [
-    String(now.getHours()).padStart(2, "0"),
-    String(now.getMinutes()).padStart(2, "0"),
-    String(now.getSeconds()).padStart(2, "0"),
-  ].join(":");
-  return `${dateStr}T${time}${sign}${hh}:${mm}`;
 }
 
 async function save() {
-  const rawAmount = String(amount.value).replace(",", ".").trim();
-  const parsedAmount = Number.parseFloat(rawAmount);
-  if (!rawAmount || Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-    toast.show("Enter a valid amount", "error");
+  const { entry, error } = draft.buildEntry();
+  if (error) {
+    toast.show(error, "error");
     return;
   }
-  const cid = categoryId.value ? Number(categoryId.value) : null;
-  if (!cid) {
-    toast.show("Select a category", "error");
-    return;
-  }
-  const category = catalog.findVisibleCategory(cid);
-  if (!category) {
-    const name = catalog.findCategoryById(cid)?.name;
-    toast.show(`${name ? `"${name}"` : "The category"} is hidden now. Select another category`, "error");
-    categoryId.value = "";
-    return;
-  }
-
-  const code = selectedCurrency.value || currency.preferredCode || "RSD";
-  const entry = {
-    amount: parsedAmount,
-    currency: code,
-    category_id: cid,
-    event_id: eventId.value ? Number(eventId.value) : null,
-    tag_ids: tagIds.value.map(Number),
-    category_name: category.name,
-    comment: comment.value.trim(),
-    expense_datetime: _buildExpenseDatetime(date.value),
-  };
 
   submitting.value = true;
   let clientExpenseId;
@@ -227,7 +99,7 @@ async function save() {
     return;
   }
   // A flush already under way may have sent the entry by now.
-  if (entry.comment) comments.noteUsed(entry.comment, cid, entry.expense_datetime);
+  if (entry.comment) comments.noteUsed(entry.comment, entry.category_id, entry.expense_datetime);
   const queued = queue.items.some((item) => item.client_expense_id === clientExpenseId);
   lastSaved.record({ ...entry, client_expense_id: clientExpenseId }, { synced: !queued });
   justSavedFlash.value = true;
@@ -235,10 +107,10 @@ async function save() {
     justSavedFlash.value = false;
     submitting.value = false;
     toast.show(
-      `${parsedAmount} ${code}`,
+      `${entry.amount} ${entry.currency}`,
       typeof navigator !== "undefined" && navigator.onLine ? "success" : "info",
     );
-    reset();
+    draft.reset();
     if (typeof navigator !== "undefined" && navigator.onLine) {
       void flushQueue();
     }
@@ -279,7 +151,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("online", onOnline);
 });
 
-defineExpose({ save, reset });
+defineExpose({ save, reset: draft.reset });
 </script>
 
 <template>
@@ -287,7 +159,7 @@ defineExpose({ save, reset });
 
     <CurrencyAmountRow
       v-model:amount="amount"
-      v-model:currency="selectedCurrency"
+      v-model:currency="currency"
       class="hero-row"
     >
       <template #date>
@@ -303,8 +175,8 @@ defineExpose({ save, reset });
       <div v-if="catalog.frequentCategories.length > 0" class="category-picks-row">
         <CategoryQuickPicks
           :categories="catalog.frequentCategories"
-          :selected-category-id="categoryId ? Number(categoryId) : null"
-          @select="onQuickPick"
+          :selected-category-id="categoryId"
+          @select="draft.pickCategory"
         />
       </div>
       <div
@@ -316,7 +188,7 @@ defineExpose({ save, reset });
         @keydown.enter="categorySheetOpen = true"
         @keydown.space.prevent="categorySheetOpen = true"
       >
-        <span v-if="categoryId">{{ catalog.findCategoryById(Number(categoryId))?.name }}</span>
+        <span v-if="categoryId">{{ catalog.findCategoryById(categoryId)?.name }}</span>
         <span v-else class="placeholder">Select category…</span>
         <div class="pick-actions">
           <ChevronRight :size="16" class="pick-chevron" aria-hidden="true" />
@@ -356,9 +228,9 @@ defineExpose({ save, reset });
           :key="ev.id"
           type="button"
           class="event-chip"
-          :class="{ 'is-selected': eventId === String(ev.id) }"
+          :class="{ 'is-selected': eventId === ev.id }"
           :data-testid="`event-chip-${ev.id}`"
-          @click="selectEvent(ev)"
+          @click="draft.toggleEvent(ev.id)"
         >
           {{ eventLabel(ev) }}
         </button>
@@ -367,8 +239,8 @@ defineExpose({ save, reset });
       <ManageList
         v-if="manageMode.event"
         kind="event"
-        :active="manageActiveEventsList"
-        :inactive="inactiveEventsList"
+        :active="activeEvents"
+        :inactive="inactiveEvents"
         :label="eventLabel"
         :pending-id="pendingManageId.event"
         @deactivate="runCatalogAction('event', $event, 'deactivate')"
@@ -401,15 +273,15 @@ defineExpose({ save, reset });
       />
       <TagPicker
         v-model="tagIds"
-        :tags="allActiveTags"
+        :tags="catalog.tags"
         empty-hint="No tags yet"
         accent-color="var(--expense)"
       />
       <ManageList
         v-if="manageMode.tag"
         kind="tag"
-        :active="allActiveTags"
-        :inactive="allInactiveTags"
+        :active="catalog.tags"
+        :inactive="catalog.inactiveTags"
         :pending-id="pendingManageId.tag"
         @deactivate="runCatalogAction('tag', $event, 'deactivate')"
         @reactivate="runCatalogAction('tag', $event, 'reactivate')"
@@ -434,7 +306,7 @@ defineExpose({ save, reset });
     :open="categorySheetOpen"
     :suggestions="[]"
     :initial-manage="manageOnOpen"
-    @select="onQuickPick($event); categorySheetOpen = false"
+    @select="draft.pickCategory($event); categorySheetOpen = false"
     @close="categorySheetOpen = false"
   />
 </template>

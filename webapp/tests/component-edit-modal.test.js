@@ -10,8 +10,6 @@ beforeEach(async () => {
   await allure.story("EditModal");
 });
 
-// Catalog snapshot used to seed the store. EditModal reads
-// catalog.tags / catalog.groups for the dependent fields.
 function snapshot() {
   return {
     catalog_version: 1,
@@ -67,19 +65,18 @@ beforeEach(() => {
   catalog.replaceSnapshot(snapshot());
 });
 
-describe("EditModal — group", () => {
-  it("seeds inputs from item.name and item.sort_order on open", async () => {
+describe("EditModal — common", () => {
+  it("seeds the name from the item on open", async () => {
     const wrapper = mountModal(
       {
         open: true,
-        kind: "group",
-        item: { id: 1, name: "food", sort_order: 0 },
+        kind: "tag",
+        item: { id: 300, name: "biz" },
       },
       pinia,
     );
     await flushPromises();
-    expect(wrapper.find("#edit-name").element.value).toBe("food");
-    expect(wrapper.find("#edit-sort-order").element.value).toBe("0");
+    expect(wrapper.find("#edit-name").element.value).toBe("biz");
   });
 
   it("submits only changed fields and emits 'edited' + 'close'", async () => {
@@ -87,17 +84,17 @@ describe("EditModal — group", () => {
     const wrapper = mountModal(
       {
         open: true,
-        kind: "group",
-        item: { id: 1, name: "food", sort_order: 0 },
+        kind: "tag",
+        item: { id: 300, name: "biz" },
       },
       pinia,
     );
     await flushPromises();
-    await wrapper.find("#edit-name").setValue("food-renamed");
+    await wrapper.find("#edit-name").setValue("business");
     // Trigger the primary action (Save)
     await wrapper.findAll(".btn-primary")[0].trigger("click");
     await flushPromises();
-    expect(spy).toHaveBeenCalledWith("group", 1, { name: "food-renamed" });
+    expect(spy).toHaveBeenCalledWith("tag", 300, { name: "business" });
     expect(wrapper.emitted("edited")).toBeTruthy();
     expect(wrapper.emitted("close")).toBeTruthy();
   });
@@ -107,8 +104,8 @@ describe("EditModal — group", () => {
     const wrapper = mountModal(
       {
         open: true,
-        kind: "group",
-        item: { id: 1, name: "food", sort_order: 0 },
+        kind: "tag",
+        item: { id: 300, name: "biz" },
       },
       pinia,
     );
@@ -124,8 +121,8 @@ describe("EditModal — group", () => {
     const wrapper = mountModal(
       {
         open: true,
-        kind: "group",
-        item: { id: 1, name: "food", sort_order: 0 },
+        kind: "tag",
+        item: { id: 300, name: "biz" },
       },
       pinia,
     );
@@ -214,23 +211,6 @@ describe("EditModal — tag", () => {
     expect(wrapper.find(".modal-error").text()).toBe(
       "Tag cannot contain spaces or commas",
     );
-  });
-
-  it("submits a renamed tag", async () => {
-    const spy = vi.spyOn(catalog, "patch").mockResolvedValue(snapshot());
-    const wrapper = mountModal(
-      {
-        open: true,
-        kind: "tag",
-        item: { id: 300, name: "biz" },
-      },
-      pinia,
-    );
-    await flushPromises();
-    await wrapper.find("#edit-name").setValue("business");
-    await wrapper.findAll(".btn-primary")[0].trigger("click");
-    await flushPromises();
-    expect(spy).toHaveBeenCalledWith("tag", 300, { name: "business" });
   });
 });
 

@@ -8,7 +8,7 @@ import { validateTagName } from "../composables/addResult.js";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  // 'group' | 'event' | 'tag'
+  // 'event' | 'tag'
   kind: { type: String, default: null },
   // The catalog item to edit. May be null while modal is closed.
   item: { type: Object, default: null },
@@ -19,7 +19,6 @@ const catalog = useCatalogStore();
 const toast = useToastStore();
 
 const name = ref("");
-const sortOrder = ref("");
 const dateFrom = ref("");
 const dateTo = ref("");
 const autoAttachEnabled = ref(false);
@@ -31,7 +30,6 @@ const submitting = ref(false);
 const allActiveTags = computed(() => catalog.tags);
 
 const titles = {
-  group: "Edit group",
   event: "Edit event",
   tag: "Edit tag",
 };
@@ -40,7 +38,6 @@ const title = computed(() => titles[props.kind] || "Edit");
 function resetFromItem() {
   const item = props.item || {};
   name.value = item.name ?? "";
-  sortOrder.value = item.sort_order != null ? String(item.sort_order) : "";
   dateFrom.value = item.date_from ?? "";
   dateTo.value = item.date_to ?? "";
   autoAttachEnabled.value = !!item.auto_attach_enabled;
@@ -66,11 +63,6 @@ function buildPatchBody() {
   const trimmed = name.value.trim();
   const body = {};
   if (trimmed && trimmed !== item.name) body.name = trimmed;
-
-  if (props.kind === "group") {
-    const so = sortOrder.value === "" ? null : Number(sortOrder.value);
-    if (so !== (item.sort_order ?? null)) body.sort_order = so;
-  }
 
   if (props.kind === "event") {
     if (dateFrom.value && dateFrom.value !== item.date_from) body.date_from = dateFrom.value;
@@ -159,16 +151,6 @@ async function submit() {
       type="text"
       autocomplete="off"
     />
-
-    <template v-if="kind === 'group'">
-      <label for="edit-sort-order">Sort order</label>
-      <input
-        id="edit-sort-order"
-        v-model="sortOrder"
-        type="number"
-        inputmode="numeric"
-      />
-    </template>
 
     <template v-if="kind === 'event'">
       <label for="edit-date-from">From</label>

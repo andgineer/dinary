@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { RefreshCw, TrendingUp } from "@lucide/vue";
 import IncomeForm from "../components/IncomeForm.vue";
 import IncomeRow from "../components/IncomeRow.vue";
 import IncomeEditSheet from "../components/IncomeEditSheet.vue";
 import KeyboardSaveBar from "../components/KeyboardSaveBar.vue";
 import { useIncomeStore } from "../stores/income.js";
+import { useInfiniteScroll } from "../composables/useInfiniteScroll.js";
 import { useOnline } from "../composables/useOnline.js";
 import { useKeyboardVisible } from "../composables/useKeyboardVisible.js";
 
@@ -16,8 +17,6 @@ const { keyboardVisible, keyboardBottom } = useKeyboardVisible();
 const incomeForm = ref(null);
 const editSheetOpen = ref(false);
 const editingIncome = ref(null);
-const sentinel = ref(null);
-let observer = null;
 
 const groupedByYear = computed(() => {
   const groups = new Map();
@@ -65,40 +64,17 @@ function saveIncome() {
   incomeForm.value?.save?.();
 }
 
-function setupObserver() {
-  if (typeof IntersectionObserver === "undefined") return;
-  if (!sentinel.value) return;
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries[0].isIntersecting && !incomeStore.loading && incomeStore.hasMore && isOnline.value) {
-        incomeStore.loadNextPage();
-      }
-    },
-    { rootMargin: "120px" },
-  );
-  observer.observe(sentinel.value);
-}
-
-// An observer reports only changes, so a sentinel that stays on screen while the list
-// shrinks or ends short would never ask for the next page.
-watch(
-  () => incomeStore.items,
-  () => {
-    if (!observer) return;
-    observer.disconnect();
-    observer.observe(sentinel.value);
-  },
-);
+const { sentinel, start: startScroll } = useInfiniteScroll({
+  items: () => incomeStore.items,
+  canLoad: () => !incomeStore.loading && incomeStore.hasMore,
+  loadNextPage: () => incomeStore.loadNextPage(),
+});
 
 onMounted(async () => {
   if (isOnline.value) {
     await incomeStore.loadIfNeeded();
   }
-  setupObserver();
-});
-
-onBeforeUnmount(() => {
-  if (observer) observer.disconnect();
+  startScroll();
 });
 </script>
 
