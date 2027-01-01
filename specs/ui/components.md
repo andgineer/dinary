@@ -114,6 +114,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 | `ruleForm` | `composables/ruleForm.js` | Form state of `RuleSheet`: built from a server proposal, an existing rule, or an expense still waiting to sync, and validated into a request body with per-field errors. |
 | `recurringFormat` | `composables/recurringFormat.js` | Local-day, money, totals, period and cache-age formatting shared by the Recurring screen, `RuleSheet` and `LastSavedCard`. |
 | `ruleList` | `composables/ruleList.js` | Order of the rules in **My rules** and which of them are shown before the section is expanded. |
+| `createPendingDb` | `composables/pendingDb.js` | IndexedDB access shared by the expense and receipt queue stores, one connection per database (see [pwa-offline.md](../reference/pwa-offline.md#indexeddb-reconnect-pattern)). |
 | `useCatalogManage` | `composables/catalogManage.js` | Local manage-mode state + action runner shared by every catalog-editing surface inside `ExpenseForm`. |
 | `resolveUiLang` | `composables/uiLang.js` | Resolves the category-template UI language: first two letters of `navigator.language`, lowercased, falling back to `ru` if absent from the available language set. Used by `OnboardingTemplate` and `CategorySheet`'s "Switch category set" panel. |
 | `recordOutOfSetActivation` | `composables/oosNudge.js` | Tracks "Not in your set" category activations as timestamps in localStorage; once 3 fall within the last 30 days, shows a one-time info toast pointing at "Manage → Switch category set" and resets the counter. |
@@ -122,7 +123,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 
 | Component | File | Notes |
 |---|---|---|
-| `QueueModal` | `components/QueueModal.vue` | Lists offline-queued entries waiting to flush. Reached via the warning queue-badge in the app header. |
+| `QueueModal` | `components/QueueModal.vue` | Lists offline-queued entries waiting to flush, with the reason next to an expense the server rejected. Reached via the warning queue-badge in the app header. |
 | `EditModal` | `modals/EditModal.vue` | Single remaining classic modal — used by `ExpenseForm`'s manage-list to rename a group/category/event/tag. Net-new creation goes through `InlineCreateRow` / `InlineCreateEvent` instead. |
 
 ## Where to add a new component

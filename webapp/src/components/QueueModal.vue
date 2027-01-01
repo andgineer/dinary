@@ -135,6 +135,7 @@ function close() {
           {{ it.category_name || `cat#${it.category_id}` }}
           <div v-if="it.comment" class="qi-comment">{{ it.comment }}</div>
           <div class="qi-meta">{{ it.date }}</div>
+          <div v-if="it.send_error" class="qi-error">Rejected: {{ it.send_error }}</div>
         </div>
         <div
           v-for="it in receiptQueue.items"
@@ -219,6 +220,11 @@ function close() {
 .qi-meta {
   color: var(--text-muted);
   font-size: 0.8rem;
+}
+
+.qi-error {
+  color: var(--error);
+  font-size: 0.85rem;
 }
 
 .qi-receipt-label {

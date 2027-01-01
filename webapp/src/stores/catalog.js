@@ -22,6 +22,13 @@ function isActive(item) {
   return item != null && item.is_active !== false;
 }
 
+// Doesn't repeat !c.is_retired: category_seed._retire_vanished always
+// pairs is_retired=1 with is_active=0, so isActive(c) alone excludes
+// retired rows too.
+function isVisible(category) {
+  return isActive(category) && !category.is_hidden;
+}
+
 function parseIsoDate(s) {
   const [y, m, d] = String(s).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
@@ -209,14 +216,11 @@ export const useCatalogStore = defineStore("catalog", () => {
 
   // ----- visible categories (picker / Manage mode) ------------------------
 
-  // Doesn't repeat !c.is_retired: category_seed._retire_vanished always
-  // pairs is_retired=1 with is_active=0, so isActive(c) alone excludes
-  // retired rows too.
   const visibleCategories = computed(() => {
     if (!snapshot.value) return [];
     const groupsById = new Map(snapshot.value.category_groups.map((g) => [g.id, g]));
     return snapshot.value.categories
-      .filter((c) => isActive(c) && !c.is_hidden)
+      .filter(isVisible)
       .map((c) => {
         const g = groupsById.get(c.group_id);
         return {
@@ -393,18 +397,16 @@ export const useCatalogStore = defineStore("catalog", () => {
     snapshot.value ? snapshot.value.category_groups.filter(isActive) : [],
   );
 
-  function categories(groupId, { includeInactive = false } = {}) {
-    if (!snapshot.value) return [];
-    const gid = Number(groupId);
-    return snapshot.value.categories
-      .filter((c) => c.group_id === gid && (includeInactive || isActive(c)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
   function findCategoryById(id) {
     if (!snapshot.value) return null;
     const cid = Number(id);
     return snapshot.value.categories.find((c) => c.id === cid) ?? null;
+  }
+
+  /** The category when it can still be picked for a new expense. */
+  function findVisibleCategory(id) {
+    const category = findCategoryById(id);
+    return isVisible(category) ? category : null;
   }
 
   function findCategoryByName(name, { groupId = null } = {}) {
@@ -423,7 +425,8 @@ export const useCatalogStore = defineStore("catalog", () => {
   }
 
   function defaultCategoryForGroup(groupId) {
-    return _defaults.value?.default_category_ids?.[String(groupId)] ?? null;
+    const id = _defaults.value?.default_category_ids?.[String(groupId)];
+    return findVisibleCategory(id)?.group_id === Number(groupId) ? id : null;
   }
 
   const defaultGroupId = computed(() => _defaults.value?.default_group_id ?? null);
@@ -491,7 +494,10 @@ export const useCatalogStore = defineStore("catalog", () => {
   }
 
   const frequentCategories = computed(() =>
-    snapshot.value ? snapshot.value.frequent_categories ?? [] : [],
+    (snapshot.value?.frequent_categories ?? [])
+      .map(({ id }) => findVisibleCategory(id))
+      .filter(Boolean)
+      .map(({ id, name }) => ({ id, name })),
   );
 
   const tags = computed(() => (snapshot.value ? snapshot.value.tags.filter(isActive) : []));
@@ -609,8 +615,8 @@ export const useCatalogStore = defineStore("catalog", () => {
     frequentCategories,
     tags,
     inactiveTags,
-    categories,
     findCategoryById,
+    findVisibleCategory,
     findCategoryByName,
     findGroupByName,
     defaultCategoryForGroup,

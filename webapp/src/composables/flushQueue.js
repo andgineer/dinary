@@ -25,10 +25,12 @@ export async function flushQueue() {
   const review = useReviewStore();
   const lastSaved = useLastSavedStore();
   const toast = useToastStore();
-  await queue.refresh();
   let anyFlushed = false;
   let latestCatalogVersion = -1;
+  queue.lastFlushError = null;
   try {
+    await queue.refresh();
+    lastSaved.settle(queue.items);
     for (const item of [...queue.items]) {
       if (typeof item.category_id !== "number") {
         // Pre-Phase-2 queue item without a category_id; the v2 server
@@ -68,20 +70,27 @@ export async function flushQueue() {
           toast.show("Expense already recorded with different data", "error");
           continue;
         }
+        if (err?.status === 422) {
+          if (item.send_error !== err.message) {
+            await queue.update(item.id, { send_error: err.message });
+          }
+          if (!item.send_error) toast.show(`Expense rejected: ${err.message}`, "error");
+          continue;
+        }
         if (err?.status === 401 || err?.status === 302) {
           toast.show("Session expired — please re-open the app to log in", "error");
           break;
         }
-        if (err instanceof ServerUnreachable && err.kind === "unreachable") reportNetworkFailure();
-        queue.lastFlushError = err;
-        toast.show(err?.message || "Send failed", "error");
-        break;
+        throw err;
       }
     }
+  } catch (err) {
+    if (err instanceof ServerUnreachable && err.kind === "unreachable") reportNetworkFailure();
+    queue.lastFlushError = err;
+    toast.show(err?.message || "Send failed", "error");
   } finally {
     _inFlight = false;
   }
-  lastSaved.settle(queue.items);
   if (anyFlushed) useRecurringStore().markDirty();
   if (latestCatalogVersion > 0 && latestCatalogVersion !== catalog.catalogVersion) {
     await catalog.load();

@@ -115,8 +115,10 @@ Three fields compressed into one line because each is self-explanatory by conten
 
 `category-card` is a single 12-px-radius shell with `--field` background and `1.5px solid --border`. Two horizontal rows separated by a 1-px divider:
 
-1. **`CategoryQuickPicks`** — wrap-flow of frequently-used pills. Tap selects without opening any sheet. Selected pill fills `--expense`.
+1. **`CategoryQuickPicks`** — wrap-flow of frequently-used pills, limited to currently visible categories under their current names. Tap selects without opening any sheet. Selected pill fills `--expense`.
 2. **`category-pick-btn`** — 46-px-min-height row, the current category name (or `"Select category…"` placeholder, muted) + a muted cog button (opens `CategorySheet` directly in Manage mode) + right-aligned `ChevronRight` muted. Click / Enter / Space on the row opens `CategorySheet` in pick mode.
+
+Saving with a category that was hidden after it was selected shows a toast naming it, clears the selection and keeps the rest of the form.
 
 The group is still tracked internally (for the group→category hierarchy logic) and pre-filled when a category is chosen, but no separate group selector is shown to the user.
 

@@ -5,6 +5,7 @@ import ExpenseForm from "../src/components/ExpenseForm.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useQueueStore, _resetForTest as resetQueueStore } from "../src/stores/queue.js";
 import { useCurrencyStore } from "../src/stores/currency.js";
+import { useToastStore } from "../src/stores/toast.js";
 import { useCommentsStore } from "../src/stores/comments.js";
 import * as flushQueueModule from "../src/composables/flushQueue.js";
 import { currencyColor } from "../src/data/currency-colors.js";
@@ -148,6 +149,26 @@ describe("ExpenseForm: defaults and selectors", () => {
   });
 });
 
+describe("ExpenseForm: quick picks", () => {
+  it("offers only visible categories under their current names", async () => {
+    seedCatalog();
+    useCatalogStore().replaceSnapshot({
+      ...SAMPLE,
+      categories: SAMPLE.categories.map((c) => {
+        if (c.id === 11) return { ...c, is_hidden: true };
+        return c.id === 12 ? { ...c, name: "taxi" } : c;
+      }),
+      frequent_categories: [
+        { id: 11, name: "кафе" },
+        { id: 12, name: "такси" },
+      ],
+    });
+    const wrapper = mountForm();
+    await flushPromises();
+    expect(wrapper.findAll(".pick-pill").map((p) => p.text())).toEqual(["taxi"]);
+  });
+});
+
 describe("ExpenseForm: currency pill color", () => {
   it("fills the pill with the color of the picked currency", async () => {
     globalThis.fetch = vi.fn(async () => ({
@@ -198,6 +219,34 @@ describe("ExpenseForm: save flow", () => {
       category_id: 10,
     });
     expect(queue.items[0].expense_datetime).toMatch(/^2026-05-04T/);
+  });
+
+  it("asks for another category when the selected one was hidden before saving", async () => {
+    seedCatalog();
+    const queue = useQueueStore();
+    const toast = vi.spyOn(useToastStore(), "show");
+    const wrapper = mountForm();
+    await flushPromises();
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 11);
+    await wrapper.find("#amount").setValue("5");
+
+    useCatalogStore().replaceSnapshot({
+      ...SAMPLE,
+      categories: SAMPLE.categories.map((c) => (c.id === 11 ? { ...c, is_hidden: true } : c)),
+    });
+    await wrapper.vm.save();
+    await flushPromises();
+
+    expect(queue.items).toHaveLength(0);
+    expect(toast).toHaveBeenCalledWith('"кафе" is hidden now. Select another category', "error");
+    expect(wrapper.find('[data-testid="category-pick-btn"]').text()).toContain("Select category");
+    expect(wrapper.find("#amount").element.value).toBe("5");
+
+    wrapper.findComponent({ name: "CategorySheet" }).vm.$emit("select", 10);
+    await wrapper.vm.save();
+    await flushPromises();
+    expect(queue.items).toHaveLength(1);
+    expect(queue.items[0]).toMatchObject({ amount: 5, category_id: 10 });
   });
 
   it("adds the saved comment to the suggestions under its category", async () => {

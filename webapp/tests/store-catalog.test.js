@@ -168,10 +168,16 @@ describe("catalog store: getters", () => {
     expect(store.groups.map((g) => g.id)).toEqual([1]);
   });
 
-  it("categories(groupId) filters to active by default", () => {
+  it("findVisibleCategory ignores inactive, hidden and unknown categories", () => {
     const store = useCatalogStore();
-    expect(store.categories(1).map((c) => c.id)).toEqual([10]);
-    expect(store.categories(1, { includeInactive: true }).map((c) => c.id)).toEqual([10, 11]);
+    expect(store.findVisibleCategory("10")?.name).toBe("cafe");
+    expect(store.findVisibleCategory(11)).toBeNull();
+    expect(store.findVisibleCategory(999)).toBeNull();
+    store.replaceSnapshot({
+      ...SAMPLE,
+      categories: [{ id: 10, group_id: 1, name: "cafe", is_active: true, is_hidden: true }],
+    });
+    expect(store.findVisibleCategory(10)).toBeNull();
   });
 
   it("findCategoryById resolves both active and inactive categories", () => {
@@ -368,6 +374,7 @@ describe("catalog store: applyExpenseDefaults / defaultGroupId / defaultCategory
 
   it("applyExpenseDefaults sets defaultGroupId and defaultCategoryForGroup", () => {
     const store = useCatalogStore();
+    store.replaceSnapshot(SAMPLE);
     store.applyExpenseDefaults({ default_group_id: 1, default_category_ids: { "1": 10, "2": 12 } });
     expect(store.defaultGroupId).toBe(1);
     expect(store.defaultCategoryForGroup(1)).toBe(10);
@@ -386,19 +393,82 @@ describe("catalog store: applyExpenseDefaults / defaultGroupId / defaultCategory
   it("reads defaults from localStorage on store init", () => {
     localStorage.setItem(
       "dinary:defaults:v1",
-      JSON.stringify({ default_group_id: 5, default_category_ids: { "5": 99 } }),
+      JSON.stringify({ default_group_id: 2, default_category_ids: { "2": 12 } }),
     );
+    localStorage.setItem("dinary:catalog:v1", JSON.stringify(SAMPLE));
     const store = useCatalogStore();
-    expect(store.defaultGroupId).toBe(5);
-    expect(store.defaultCategoryForGroup(5)).toBe(99);
+    expect(store.defaultGroupId).toBe(2);
+    expect(store.defaultCategoryForGroup(2)).toBe(12);
   });
 
-  it("defaults are independent of the catalog snapshot", () => {
+  it.each([
+    ["hidden", { is_hidden: true }],
+    ["inactive", { is_active: false }],
+    ["moved to another group", { group_id: 2 }],
+  ])("has no default category for a group when it is %s", (_name, change) => {
+    const store = useCatalogStore();
+    store.replaceSnapshot({
+      ...SAMPLE,
+      categories: SAMPLE.categories.map((c) => (c.id === 10 ? { ...c, ...change } : c)),
+    });
+    store.applyExpenseDefaults({ default_group_id: 1, default_category_ids: { "1": 10 } });
+    expect(store.defaultCategoryForGroup(1)).toBeNull();
+  });
+
+  it("the default group is independent of the catalog snapshot", () => {
     const store = useCatalogStore();
     store.replaceSnapshot(SAMPLE);
     expect(store.defaultGroupId).toBeNull();
     store.applyExpenseDefaults({ default_group_id: 1, default_category_ids: { "1": 10 } });
     expect(store.defaultGroupId).toBe(1);
+  });
+});
+
+describe("catalog store: frequent categories", () => {
+  const WITH_CODES = {
+    ...SAMPLE,
+    categories: SAMPLE.categories.map((c) => ({ ...c, code: c.name })),
+    frequent_categories: [
+      { id: 12, name: "hotel" },
+      { id: 10, name: "cafe" },
+    ],
+  };
+
+  it("drops a category hidden since it was ranked and brings it back when shown again", async () => {
+    vi.spyOn(catalogApi, "hideCategory").mockResolvedValue({ catalog_version: 2 });
+    vi.spyOn(catalogApi, "unhideCategory").mockResolvedValue({ catalog_version: 3 });
+    const store = useCatalogStore();
+    store.replaceSnapshot(WITH_CODES);
+
+    await store.hideCategory("hotel");
+    expect(store.frequentCategories).toEqual([{ id: 10, name: "cafe" }]);
+
+    await store.unhideCategory("hotel");
+    expect(store.frequentCategories.map((c) => c.id)).toEqual([12, 10]);
+  });
+
+  it("shows the new name of a renamed category", async () => {
+    vi.spyOn(catalogApi, "renameCategory").mockResolvedValue({ catalog_version: 2 });
+    const store = useCatalogStore();
+    store.replaceSnapshot(WITH_CODES);
+
+    await store.renameCategory("cafe", "coffee");
+
+    expect(store.frequentCategories).toEqual([
+      { id: 12, name: "hotel" },
+      { id: 10, name: "coffee" },
+    ]);
+  });
+
+  it("drops inactive and unknown categories from a list sent with a saved expense", () => {
+    const store = useCatalogStore();
+    store.replaceSnapshot(SAMPLE);
+    store.applyFrequentCategories([
+      { id: 11, name: "snack" },
+      { id: 999, name: "gone" },
+      { id: 12, name: "hotel" },
+    ]);
+    expect(store.frequentCategories).toEqual([{ id: 12, name: "hotel" }]);
   });
 });
 

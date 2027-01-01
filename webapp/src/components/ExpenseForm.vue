@@ -74,9 +74,7 @@ function applyDefaultGroupAndCategory() {
   if (!gid || !catalog.groups.some((g) => g.id === gid)) return;
   groupId.value = String(gid);
   const defaultCatId = catalog.defaultCategoryForGroup(gid);
-  if (defaultCatId && catalog.categories(gid).some((c) => c.id === defaultCatId)) {
-    categoryId.value = String(defaultCatId);
-  }
+  if (defaultCatId) categoryId.value = String(defaultCatId);
 }
 
 function applyAutoAttachEventForDate() {
@@ -97,11 +95,7 @@ function applyAutoAttachEventForDate() {
 watch(groupId, (gid) => {
   if (suppressGroupCategoryReset) return;
   const defaultCatId = catalog.defaultCategoryForGroup(gid);
-  if (defaultCatId && catalog.categories(gid).some((c) => c.id === defaultCatId)) {
-    categoryId.value = String(defaultCatId);
-  } else {
-    categoryId.value = "";
-  }
+  categoryId.value = defaultCatId ? String(defaultCatId) : "";
 });
 
 watch(date, () => {
@@ -205,6 +199,13 @@ async function save() {
     toast.show("Select a category", "error");
     return;
   }
+  const category = catalog.findVisibleCategory(cid);
+  if (!category) {
+    const name = catalog.findCategoryById(cid)?.name;
+    toast.show(`${name ? `"${name}"` : "The category"} is hidden now. Select another category`, "error");
+    categoryId.value = "";
+    return;
+  }
 
   const code = selectedCurrency.value || currency.preferredCode || "RSD";
   const entry = {
@@ -213,7 +214,7 @@ async function save() {
     category_id: cid,
     event_id: eventId.value ? Number(eventId.value) : null,
     tag_ids: tagIds.value.map(Number),
-    category_name: catalog.findCategoryById(cid)?.name || "",
+    category_name: category.name,
     comment: comment.value.trim(),
     expense_datetime: _buildExpenseDatetime(date.value),
   };

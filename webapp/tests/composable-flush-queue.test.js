@@ -5,6 +5,7 @@ import { useQueueStore, _resetForTest as resetQueueStore } from "../src/stores/q
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useAnalyticsStore } from "../src/stores/analytics.js";
 import { useLastSavedStore } from "../src/stores/lastSaved.js";
+import { useToastStore } from "../src/stores/toast.js";
 import { useRecurringStore } from "../src/stores/recurring.js";
 import { useCommentsStore } from "../src/stores/comments.js";
 import * as expensesApi from "../src/api/expenses.js";
@@ -273,5 +274,118 @@ describe("flushQueue", () => {
     await flushQueue();
 
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("sends again after the queue could not be read once", async () => {
+    const queue = useQueueStore();
+    const shown = await queue.enqueue({ amount: 1, currency: "RSD", category_id: 10, date: "2026-05-04" });
+    useLastSavedStore().record(
+      {
+        client_expense_id: shown,
+        expense_datetime: "2026-05-04T12:00:00+01:00",
+        amount: 1,
+        currency: "RSD",
+        category_id: 10,
+        category_name: "cafe",
+      },
+      { synced: false },
+    );
+    queue.items = [];
+    const post = vi.spyOn(expensesApi, "postExpense").mockResolvedValue({});
+    vi.spyOn(queue, "refresh").mockRejectedValueOnce(new Error("storage failed"));
+
+    await flushQueue();
+    expect(post).not.toHaveBeenCalled();
+    expect(queue.lastFlushError?.message).toBe("storage failed");
+    expect(useLastSavedStore().expense.synced).toBe(false);
+
+    await flushQueue();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(queue.items).toHaveLength(0);
+    expect(queue.lastFlushError).toBeNull();
+  });
+
+  it("keeps an entry rejected with 422 and sends the ones after it", async () => {
+    const queue = useQueueStore();
+    const rejected = await queue.enqueue({ amount: 1, category_id: 10, tag_ids: [200], date: "2026-05-04" });
+    const valid = await queue.enqueue({ amount: 2, category_id: 11, date: "2026-05-04" });
+    const [{ id }] = queue.items;
+    const post = vi.spyOn(expensesApi, "postExpense").mockImplementation(async (body) => {
+      if (body.client_expense_id === rejected) {
+        throw Object.assign(new Error("Hidden category_id: 10"), { status: 422 });
+      }
+      return {};
+    });
+    const toast = vi.spyOn(useToastStore(), "show");
+
+    await flushQueue();
+
+    expect(post.mock.calls.map(([body]) => body.client_expense_id)).toEqual([rejected, valid]);
+    await queue.refresh();
+    expect(queue.items).toHaveLength(1);
+    expect(queue.items[0]).toMatchObject({
+      id,
+      client_expense_id: rejected,
+      amount: 1,
+      tag_ids: [200],
+      send_error: "Hidden category_id: 10",
+    });
+    expect(toast.mock.calls).toEqual([["Expense rejected: Hidden category_id: 10", "error"]]);
+  });
+
+  it("announces a rejected entry once, also after the app reloads, and keeps its latest error", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, category_id: 10, date: "2026-05-04" });
+    const reject = (message) => Object.assign(new Error(message), { status: 422 });
+    const post = vi.spyOn(expensesApi, "postExpense").mockRejectedValue(reject("first"));
+    await flushQueue();
+
+    await resetQueueStore();
+    setActivePinia(createPinia());
+    const toast = vi.spyOn(useToastStore(), "show");
+    post.mockRejectedValue(reject("second"));
+    await flushQueue();
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(toast).not.toHaveBeenCalled();
+    expect(useQueueStore().items[0].send_error).toBe("second");
+
+    post.mockResolvedValue({});
+    await flushQueue();
+    expect(useQueueStore().items).toHaveLength(0);
+  });
+
+  it.each([
+    ["an expired session", { status: 401 }],
+    ["a network failure", {}],
+    ["a server error", { status: 500 }],
+  ])("stops the sweep on %s", async (_name, fields) => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, category_id: 10, date: "2026-05-04" });
+    await queue.enqueue({ amount: 2, category_id: 10, date: "2026-05-04" });
+    const post = vi
+      .spyOn(expensesApi, "postExpense")
+      .mockRejectedValue(Object.assign(new Error("stop"), fields));
+
+    await flushQueue();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(queue.items).toHaveLength(2);
+    expect(queue.items[0].send_error).toBeUndefined();
+  });
+
+  it("continues after a 409", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, category_id: 10, date: "2026-05-04" });
+    await queue.enqueue({ amount: 2, category_id: 10, date: "2026-05-04" });
+    const post = vi
+      .spyOn(expensesApi, "postExpense")
+      .mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }))
+      .mockResolvedValueOnce({});
+
+    await flushQueue();
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(queue.items).toHaveLength(0);
   });
 });

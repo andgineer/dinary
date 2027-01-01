@@ -78,6 +78,17 @@ describe("QueueModal", () => {
     expect(wrapper.text()).toContain("2026-05-04");
   });
 
+  it("shows why the server rejected an entry", async () => {
+    const queue = useQueueStore();
+    await queue.enqueue({ amount: 1, category_id: 7, date: "2026-05-04", send_error: "Hidden category_id: 7" });
+    await queue.enqueue({ amount: 2, category_id: 8, date: "2026-05-04" });
+    const wrapper = mount(QueueModal, { props: { open: true } });
+    await flushPromises();
+    const items = wrapper.findAll('[data-testid="queue-item"]');
+    expect(items[0].text()).toContain("Hidden category_id: 7");
+    expect(items[1].find(".qi-error").exists()).toBe(false);
+  });
+
   it("renders receipt queue items with parsed amount and date", async () => {
     function buildVlPayload(amountUnits, ms) {
       const buf = new Uint8Array(64);

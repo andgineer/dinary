@@ -2,7 +2,10 @@
 
 ## IndexedDB reconnect pattern
 
-The offline queue never caches the database connection object across calls.
+Expenses and receipts wait in two separate databases that share one access layer.
+Each keeps its own connection, so a failure of one never affects the other.
+
+A queue never caches the database connection object across calls.
 Instead it caches a Promise that resolves to the connection, and nulls that
 Promise on `onclose` and `onversionchange` events. The next operation
 re-opens cleanly by re-entering the open path.
@@ -14,14 +17,34 @@ submitted until the user reloaded. Caching the Promise instead of the
 connection avoids this: a stale Promise is detected and replaced, not a stale
 connection handle that throws.
 
+## One bad entry does not hold up the others
+
+Expenses are sent one at a time, oldest first. What happens after a failure depends
+on whether the failure concerns the entry or the whole connection:
+
+- An entry the server rejects as invalid, for example because its category was
+  hidden in the meantime, stays in the queue with its identifier and the reason, and
+  sending continues with the next entry. It is tried again on every later sweep. The
+  user is told once per entry, also across reloads; the queue window shows the reason
+  next to the entry for as long as it waits.
+- An entry the server already holds with different data is removed from the queue,
+  and the user is told.
+- An expired session, an unreachable server, a server error or a failure to read the
+  queue on the device ends the sweep. Everything left waits for the next one, which
+  starts clean.
+
+To keep such entries rare, the form offers and accepts only categories that are
+visible in the device's current catalog. A category hidden after it was selected must
+be replaced before the expense can be saved.
+
 ## Queued expenses do not freeze exchange rates
 
 When an expense is queued offline, only the amount and currency code are
 stored. No exchange rate is frozen into the payload at queue time. The server
 resolves the rate when the queue is flushed.
 
-If the server cannot resolve a rate for a queued item at flush time, the item
-stays in the queue and the error is surfaced to the user. This is preferable to
+If the server cannot resolve a rate for a queued item at flush time, it rejects the
+item, which stays in the queue with that reason. This is preferable to
 freezing a client-side rate that may be stale (the client's rate cache is at
 most 30 minutes old) or unavailable (no rate was loaded yet offline).
 

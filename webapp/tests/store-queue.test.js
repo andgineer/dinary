@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
-import {
-  useQueueStore,
-  _resetForTest,
-  isDisconnectError,
-} from "../src/stores/queue.js";
+import { useQueueStore, _resetForTest } from "../src/stores/queue.js";
 
 beforeEach(async () => {
   await allure.epic("Expenses");
@@ -64,12 +60,21 @@ describe("queue store: enqueue / list / remove", () => {
     expect(store.items.map((i) => i.amount).sort()).toEqual([1, 3]);
   });
 
-  it("update modifies an existing item in place", async () => {
+  it("update changes the given fields and keeps the rest of the item", async () => {
     const store = useQueueStore();
     await store.enqueue({ amount: 100, currency: "RSD", date: "2026-05-04" });
-    const item = { ...store.items[0], comment: "edited" };
-    await store.update(item);
-    expect(store.items[0].comment).toBe("edited");
+    const before = { ...store.items[0] };
+    await store.update(before.id, { comment: "edited" });
+    expect(store.items).toEqual([{ ...before, comment: "edited" }]);
+  });
+
+  it("update does not bring back an item removed meanwhile", async () => {
+    const store = useQueueStore();
+    await store.enqueue({ amount: 100, currency: "RSD", date: "2026-05-04" });
+    const { id } = store.items[0];
+    await store.remove(id);
+    await store.update(id, { comment: "edited" });
+    expect(store.items).toEqual([]);
   });
 
   it("refresh re-reads from IndexedDB", async () => {
@@ -112,37 +117,6 @@ describe("queue store: Bug #4 — disconnect-and-retry", () => {
     expect(store.items.map((i) => i.amount).sort()).toEqual([1, 2]);
   });
 
-});
-
-describe("queue store: isDisconnectError", () => {
-  it("matches the IndexedDB disconnect error names", () => {
-    for (const name of [
-      "InvalidStateError",
-      "TransactionInactiveError",
-      "AbortError",
-      "UnknownError",
-    ]) {
-      const err = new Error("x");
-      err.name = name;
-      expect(isDisconnectError(err)).toBe(true);
-    }
-  });
-
-  it("matches the disconnect-style error messages", () => {
-    expect(isDisconnectError(new Error("Database is disconnecting"))).toBe(true);
-    expect(isDisconnectError(new Error("the database connection is closing"))).toBe(true);
-    expect(isDisconnectError(new Error("connection was closed"))).toBe(true);
-  });
-
-  it("rejects unrelated errors so they bubble up to the caller", () => {
-    expect(isDisconnectError(null)).toBe(false);
-    expect(isDisconnectError(new Error("anything else"))).toBe(false);
-    const err = new Error("boom");
-    err.name = "DataError";
-    expect(isDisconnectError(err)).toBe(false);
-    err.name = "ConstraintError";
-    expect(isDisconnectError(err)).toBe(false);
-  });
 });
 
 describe("queue store: enqueue result", () => {

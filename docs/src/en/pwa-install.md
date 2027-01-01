@@ -45,7 +45,7 @@ The app is accessible only within your tailnet — **Tailscale must be running o
 
 - **Manual entry**: enter amount, select category, add an optional comment, and tap Save.
 - **QR scan**: tap "Scan QR", point the camera at a Serbian fiscal receipt QR code. The amount and date are pre-filled — pick a category and save.
-- **Offline**: if you have no internet, entries are queued locally and sync automatically when connectivity returns. A badge in the header shows the number of queued entries.
+- **Offline**: if you have no internet, entries are queued locally and sync automatically when connectivity returns. A badge in the header shows the number of queued entries. If the server rejects an entry, for example because its category was hidden, the entry stays in the queue and the others are still sent; tap the badge to see the reason.
 
 ## Re-authentication (Cloudflare Access only)
 
