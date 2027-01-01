@@ -15,12 +15,21 @@ const props = defineProps({
 });
 const emit = defineEmits(["tap", "commit"]);
 
-const { sliderEl, isOpen, isCommit, onPointerDown, onPointerMove, endDrag, shouldFireTap, close } =
-  useSwipeRow({
-    panelWidth: props.panelWidth,
-    commitOver: props.commitOver,
-    onPrimary: () => emit("commit"),
-  });
+const {
+  sliderEl,
+  isOpen,
+  isCommit,
+  onPointerDown,
+  onPointerMove,
+  endDrag,
+  wasDragged,
+  shouldFireTap,
+  close,
+} = useSwipeRow({
+  panelWidth: props.panelWidth,
+  commitOver: props.commitOver,
+  onPrimary: () => emit("commit"),
+});
 
 const rowKey = Symbol();
 
@@ -34,7 +43,7 @@ watch(openRow, (key) => {
 
 // The browser clicks whatever a drag ends on; a keyboard click has no pointer and detail 0.
 function swallowDragClick(event) {
-  if (event.detail > 0 && !shouldFireTap()) event.stopPropagation();
+  if (event.detail > 0 && wasDragged()) event.stopPropagation();
 }
 
 function onRowClick() {

@@ -142,6 +142,31 @@ describe("SwipeRow — closing", () => {
     expect(w.emitted("tap")).toBeUndefined();
   });
 
+  async function press(w, target) {
+    const slider = w.find(".row-slider");
+    pointer(slider, "pointerdown", 200);
+    pointer(slider, "pointerup", 200);
+    await target.trigger("click", { detail: 1 });
+  }
+
+  it("only closes on a tap on the open row, and the next tap acts", async () => {
+    const w = mountRow();
+    await swipe(w, 50);
+    await press(w, w.find(".text"));
+    expect(offset(w)).toBe("");
+    expect(w.emitted("tap")).toBeUndefined();
+    await press(w, w.find(".text"));
+    expect(w.emitted("tap")).toHaveLength(1);
+  });
+
+  it("presses a control of the open row", async () => {
+    const chip = vi.fn();
+    const w = mount(SwipeRow, { slots: { default: () => h("button", { class: "chip", onClick: chip }) } });
+    await swipe(w, 50);
+    await press(w, w.find(".chip"));
+    expect(chip).toHaveBeenCalledOnce();
+  });
+
   it("lets the content close the row", async () => {
     const w = mountRow();
     await swipe(w, 50);

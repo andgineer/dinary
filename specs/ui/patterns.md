@@ -324,7 +324,8 @@ At rest                          Mid-swipe                       Past commit
 
 | User action | Result |
 |---|---|
-| Tap the row | Emits `tap` (opens edit sheet). |
+| Tap a closed row | Emits `tap` (opens edit sheet). |
+| Tap an open row | Closes it and nothing else. An inline action chip still acts. |
 | Tap an inline action chip (RuleRow approve chips) | `@click.stop` + emits `approve`. Never bubbles. |
 | Swipe left | Row slides left, reveals the action panel docked right. |
 | Continue past `commitOver` | `isCommit` flips true — primary panel button widens to ~2× and brightens; secondary collapses. |

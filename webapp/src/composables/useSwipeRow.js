@@ -90,8 +90,12 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
     isCommit.value = false;
   }
 
+  function wasDragged() {
+    return drag.locked === "h";
+  }
+
   function shouldFireTap() {
-    return drag.locked !== "h";
+    return !wasDragged() && !drag.wasOpen;
   }
 
   function close() {
@@ -110,6 +114,7 @@ export function useSwipeRow({ panelWidth, commitOver = 80, onPrimary }) {
     onPointerDown,
     onPointerMove,
     endDrag,
+    wasDragged,
     shouldFireTap,
     close,
     open,
