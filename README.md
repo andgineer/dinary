@@ -4,7 +4,6 @@
 
 | Name                                                           |    Stmts |     Miss |   Cover |   Missing |
 |--------------------------------------------------------------- | -------: | -------: | ------: | --------: |
-| src/dinary/\_\_about\_\_.py                                    |        1 |        0 |    100% |           |
 | src/dinary/adapters/rates/helpers.py                           |       27 |        0 |    100% |           |
 | src/dinary/adapters/rates/nbp.py                               |       37 |        0 |    100% |           |
 | src/dinary/adapters/rates/nbs.py                               |       47 |        0 |    100% |           |
@@ -99,6 +98,7 @@
 | src/dinary/recurrence/supplies.py                              |      144 |        0 |    100% |           |
 | src/dinary/sheets/sheet\_mapping.py                            |      170 |       41 |     76% |245-247, 264-265, 272-278, 325, 328-333, 347-348, 358-376, 390-418 |
 | src/dinary/sheets/sheets.py                                    |      104 |        6 |     94% |51-52, 71, 100, 118, 201 |
+| src/dinary/version.py                                          |       37 |        0 |    100% |           |
 | src/dinary\_analytics/ai\_service.py                           |       81 |        8 |     90% |142-148, 152 |
 | src/dinary\_analytics/backup.py                                |       66 |       21 |     68% |18-19, 36-37, 54-55, 69-87, 91 |
 | src/dinary\_analytics/charts.py                                |       59 |        0 |    100% |           |
@@ -120,7 +120,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9604** |  **726** | **92%** |           |
+| **TOTAL**                                                      | **9640** |  **726** | **92%** |           |
 
 
 ## Setup coverage badge
