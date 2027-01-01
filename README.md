@@ -11,9 +11,9 @@ Google Sheets export and AI-assisted analysis.
 
 <table>
 <tr>
-<td align="center" valign="top"><sub><b>Pick your category set</b></sub><br/><img src="docs/common/images/screenshots/IMG_2583.PNG" width="280"/></td>
-<td align="center" valign="top"><sub><b>Review receipt categories</b></sub><br/><img src="docs/common/images/screenshots/IMG_2588.PNG" width="280"/><br/><img src="docs/common/images/screenshots/IMG_2584.PNG" width="280"/></td>
-<td align="center" valign="top"><sub><b>Quick entry in any currency</b></sub><br/><img src="docs/common/images/screenshots/IMG_2586.PNG" width="280"/></td>
+<td align="center" valign="top"><sub><b>Pick your category set</b></sub><br/><img src="https://raw.githubusercontent.com/andgineer/dinary/main/docs/common/images/screenshots/IMG_2583.PNG" width="280"/></td>
+<td align="center" valign="top"><sub><b>Review receipt categories</b></sub><br/><img src="https://raw.githubusercontent.com/andgineer/dinary/main/docs/common/images/screenshots/IMG_2588.PNG" width="280"/><br/><img src="https://raw.githubusercontent.com/andgineer/dinary/main/docs/common/images/screenshots/IMG_2584.PNG" width="280"/></td>
+<td align="center" valign="top"><sub><b>Quick entry in any currency</b></sub><br/><img src="https://raw.githubusercontent.com/andgineer/dinary/main/docs/common/images/screenshots/IMG_2586.PNG" width="280"/></td>
 </tr>
 </table>
 
