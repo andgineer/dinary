@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ff7e2ebf46cd60ed_recurring_shared_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2027-01-01 17:20 +0000
+            created at 2027-01-01 18:06 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -86,11 +86,11 @@
     <p class="pln"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">api</span><span class="op">.</span><span class="nam">controllers</span><span class="op">.</span><span class="nam">recurring_shared</span> <span class="key">import</span> <span class="nam">hidden_json</span><span class="op">,</span> <span class="nam">load_categories</span><span class="op">,</span> <span class="nam">rule_json</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">background</span><span class="op">.</span><span class="nam">recurrence</span><span class="op">.</span><span class="nam">signal</span> <span class="key">import</span> <span class="nam">refresh_signal</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t7" href="#t7">7</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">background</span><span class="op">.</span><span class="nam">recurrence</span><span class="op">.</span><span class="nam">task</span> <span class="key">import</span> <span class="nam">local_today</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t8" href="#t8">8</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">receipts</span> <span class="key">import</span> <span class="nam">classification_job_counts</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t9" href="#t9">9</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_hidden</span> <span class="key">import</span> <span class="nam">list_hidden</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t10" href="#t10">10</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_results</span> <span class="key">import</span> <span class="nam">load_result</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t11" href="#t11">11</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_rules</span> <span class="key">import</span> <span class="nam">list_rules</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t7" href="#t7">7</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">receipts</span> <span class="key">import</span> <span class="nam">classification_job_counts</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t8" href="#t8">8</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_hidden</span> <span class="key">import</span> <span class="nam">list_hidden</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t9" href="#t9">9</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_results</span> <span class="key">import</span> <span class="nam">load_result</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t10" href="#t10">10</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">db</span><span class="op">.</span><span class="nam">recurrence_rules</span> <span class="key">import</span> <span class="nam">list_rules</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t11" href="#t11">11</a></span><span class="t"><span class="key">from</span> <span class="nam">dinary</span><span class="op">.</span><span class="nam">local_day</span> <span class="key">import</span> <span class="nam">local_today</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t12" href="#t12">12</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t13" href="#t13">13</a></span><span class="t"><span class="nam">_SECTIONS</span> <span class="op">=</span> <span class="op">(</span><span class="str">&quot;payments&quot;</span><span class="op">,</span> <span class="str">&quot;worth_checking&quot;</span><span class="op">,</span> <span class="str">&quot;next_shopping&quot;</span><span class="op">,</span> <span class="str">&quot;also_consider&quot;</span><span class="op">,</span> <span class="str">&quot;discover_more&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t14" href="#t14">14</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -157,7 +157,7 @@
             <a class="nav" href="z_ff7e2ebf46cd60ed_recurring_shared_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2027-01-01 17:20 +0000
+            created at 2027-01-01 18:06 +0000
         </p>
     </div>
 </footer>
