@@ -1,5 +1,6 @@
 """The expense's day and the current day follow the user's calendar, not UTC."""
 
+import sys
 import time
 from datetime import date
 
@@ -36,6 +37,7 @@ def test_today_is_the_day_in_the_configured_timezone(monkeypatch, timezone, toda
     assert local_today() == today
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="time.tzset is POSIX-only")
 def test_receipt_time_without_an_offset_is_utc_on_a_machine_in_any_zone(monkeypatch):
     monkeypatch.setattr(settings, "user_timezone", "Europe/Belgrade")
     monkeypatch.setenv("TZ", "America/New_York")
