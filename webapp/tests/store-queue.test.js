@@ -127,6 +127,46 @@ describe("queue store: enqueue result", () => {
   });
 });
 
+function failReadsOnce() {
+  vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementationOnce(() => {
+    throw new DOMException("read failed", "DataError");
+  });
+}
+
+describe("queue store: a write whose following read fails", () => {
+  const rejected = { amount: 1, currency: "RSD", category_id: 7, send_error: "Hidden category_id: 7" };
+
+  it("counts as saved, and the next read shows the stored entry", async () => {
+    const store = useQueueStore();
+    await store.enqueue({ amount: 1, currency: "RSD" });
+    failReadsOnce();
+    const clientId = await store.enqueue({ amount: 2, currency: "RSD" });
+    expect(store.items[1]).toMatchObject({ amount: 2, client_expense_id: clientId });
+    const shown = [...store.items];
+    expect(await store.refresh()).toEqual(shown);
+  });
+
+  it("counts as corrected", async () => {
+    const store = useQueueStore();
+    await store.enqueue(rejected);
+    const before = { ...store.items[0] };
+    failReadsOnce();
+    expect(await store.correct(before.id, { amount: 2 })).toBe(true);
+    const corrected = [{ ...before, amount: 2, send_error: undefined }];
+    expect(store.items).toEqual(corrected);
+    expect(await store.refresh()).toEqual(corrected);
+  });
+
+  it("counts as discarded", async () => {
+    const store = useQueueStore();
+    await store.enqueue(rejected);
+    failReadsOnce();
+    expect(await store.discard(store.items[0].id)).toBe(true);
+    expect(store.items).toEqual([]);
+    expect(await store.refresh()).toEqual([]);
+  });
+});
+
 describe("queue store: correcting and discarding", () => {
   const rejected = { amount: 1, currency: "RSD", category_id: 7, send_error: "Hidden category_id: 7" };
 

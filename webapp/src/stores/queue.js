@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { createPendingDb } from "../composables/pendingDb.js";
+import { createPendingDb, pendingItems } from "../composables/pendingDb.js";
 
 const db = createPendingDb("dinary-v2", "pending_expenses");
 
@@ -9,13 +9,8 @@ export function _resetForTest() {
 }
 
 export const useQueueStore = defineStore("queue", () => {
-  const items = ref([]);
+  const { items, refresh, add, update, remove } = pendingItems(db);
   const lastFlushError = ref(null);
-
-  async function refresh() {
-    items.value = await db.readAll();
-    return items.value;
-  }
 
   async function enqueue(expense) {
     // Idempotency key stamped at enqueue time so a single user action
@@ -25,19 +20,8 @@ export const useQueueStore = defineStore("queue", () => {
       (typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `cid-${Date.now()}-${Math.random().toString(16).slice(2)}`);
-    await db.add({ ...expense, client_expense_id: clientExpenseId, queued_at: Date.now() });
-    await refresh();
+    await add({ ...expense, client_expense_id: clientExpenseId, queued_at: Date.now() });
     return clientExpenseId;
-  }
-
-  async function remove(id) {
-    await db.remove(id);
-    await refresh();
-  }
-
-  async function update(id, changes) {
-    await db.update(id, changes);
-    await refresh();
   }
 
   const turns = new Map();

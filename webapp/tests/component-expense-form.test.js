@@ -5,6 +5,7 @@ import ExpenseForm from "../src/components/ExpenseForm.vue";
 import { useCatalogStore } from "../src/stores/catalog.js";
 import { useQueueStore, _resetForTest as resetQueueStore } from "../src/stores/queue.js";
 import { useCurrencyStore } from "../src/stores/currency.js";
+import { useLastSavedStore } from "../src/stores/lastSaved.js";
 import { useToastStore } from "../src/stores/toast.js";
 import { useCommentsStore } from "../src/stores/comments.js";
 import * as flushQueueModule from "../src/composables/flushQueue.js";
@@ -418,6 +419,20 @@ describe("ExpenseForm: repeated taps on Save", () => {
     expect(amountInput(wrapper).element.value).toBe("5");
 
     await wrapper.vm.save();
+    expect(await savedAmounts()).toEqual([5]);
+  });
+
+  it("queues one expense, shown as pending, when the list cannot be read back", async () => {
+    const toast = vi.spyOn(useToastStore(), "show");
+    const wrapper = await mountWithAmount("5");
+    vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementationOnce(() => {
+      throw new DOMException("read failed", "DataError");
+    });
+    await wrapper.vm.save();
+    await wrapper.vm.save();
+    expect(useLastSavedStore().expense).toMatchObject({ amount: 5, synced: false });
+    await vi.waitFor(() => expect(amountInput(wrapper).element.value).toBe(""), { timeout: 3000 });
+    expect(toast.mock.calls).toEqual([["5 RSD", "success"]]);
     expect(await savedAmounts()).toEqual([5]);
   });
 

@@ -4,7 +4,7 @@
 // need no catalog_version bump on flush.
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { createPendingDb } from "../composables/pendingDb.js";
+import { createPendingDb, pendingItems } from "../composables/pendingDb.js";
 
 const db = createPendingDb("dinary-receipts", "pending_receipts");
 
@@ -21,26 +21,15 @@ async function urlToReceiptId(url) {
 }
 
 export const useReceiptQueueStore = defineStore("receiptQueue", () => {
-  const items = ref([]);
+  const { items, refresh, add, remove } = pendingItems(db);
   const lastFlushError = ref(null);
-
-  async function refresh() {
-    items.value = await db.readAll();
-    return items.value;
-  }
 
   async function enqueue(url) {
     const clientReceiptId = await urlToReceiptId(url);
     const existing = await db.readAll();
     if (existing.some((item) => item.url === url)) return "in-queue";
-    await db.add({ client_receipt_id: clientReceiptId, url, queued_at: Date.now() });
-    await refresh();
+    await add({ client_receipt_id: clientReceiptId, url, queued_at: Date.now() });
     return "queued";
-  }
-
-  async function remove(id) {
-    await db.remove(id);
-    await refresh();
   }
 
   async function count() {

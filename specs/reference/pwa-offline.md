@@ -17,6 +17,13 @@ submitted until the user reloaded. Caching the Promise instead of the
 connection avoids this: a stale Promise is detected and replaced, not a stale
 connection handle that throws.
 
+## A stored entry counts as saved
+
+Saving, correcting, removing or sending an entry succeeds once the device has stored
+the change. When the queue cannot be read back right after that, the list on screen is
+brought up to date from the change itself, and the next read replaces it. Reporting a
+failure there would make the user save the same expense a second time.
+
 ## One bad entry does not hold up the others
 
 Expenses are sent one at a time, oldest first. What happens after a failure depends

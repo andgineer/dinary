@@ -1,3 +1,5 @@
+import { ref } from "vue";
+
 // Errors IndexedDB throws when the browser has closed the cached connection
 // under us (low-memory eviction, a long idle tab).
 const DB_DISCONNECT_ERRORS = new Set([
@@ -116,4 +118,42 @@ export function createPendingDb(dbName, storeName) {
   }
 
   return { readAll, read, add, update, remove, close };
+}
+
+/** The entries of a pending database as a list that follows every write to it. */
+export function pendingItems(db) {
+  const items = ref([]);
+
+  async function refresh() {
+    items.value = await db.readAll();
+    return items.value;
+  }
+
+  // The write is already stored, so a failed read must not report it as failed.
+  async function showWrite(applyTo) {
+    try {
+      await refresh();
+    } catch {
+      items.value = applyTo(items.value);
+    }
+  }
+
+  const without = (rows, id) => rows.filter((row) => row.id !== id);
+
+  async function add(entry) {
+    const id = await db.add(entry);
+    await showWrite((rows) => [...without(rows, id), { ...entry, id }]);
+  }
+
+  async function update(id, changes) {
+    await db.update(id, changes);
+    await showWrite((rows) => rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+  }
+
+  async function remove(id) {
+    await db.remove(id);
+    await showWrite((rows) => without(rows, id));
+  }
+
+  return { items, refresh, add, update, remove };
 }
