@@ -4,6 +4,8 @@ import allure
 import pytest
 import yaml
 
+from dinary.demo import IMAGE
+
 pytestmark = [allure.epic("Infrastructure"), allure.feature("Release")]
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
@@ -67,12 +69,12 @@ def test_a_release_build_sees_the_tags_and_reuses_the_pushed_one():
     assert inputs("softprops/action-gh-release@")["tag_name"] == "${{ github.ref_name }}"
 
 
-def test_users_run_the_published_image_instead_of_building_it():
-    compose = yaml.safe_load((WORKFLOWS.parents[1] / "docker-compose.yml").read_text("utf-8"))
+def test_the_demo_command_runs_the_image_the_release_publishes():
     push = next(
         s for s in _jobs("dockerhub.yml")["publish"]["steps"] if "push" in s.get("with", {})
     )
+    repository = IMAGE.removeprefix("andgineer/")
 
-    assert "build" not in compose["services"]["dinary"]
-    assert compose["services"]["dinary"]["image"] == "andgineer/dinary:latest"
-    assert "${{ secrets.DOCKER_HUB_USERNAME }}/dinary:latest" in push["with"]["tags"].splitlines()
+    assert (
+        f"${{{{ secrets.DOCKER_HUB_USERNAME }}}}/{repository}" in push["with"]["tags"].splitlines()
+    )

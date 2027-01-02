@@ -31,6 +31,9 @@ Dinary — ваш собственный небольшой сервер, а п�
 которую он отдаёт. Он бесплатно работает на виртуалке Oracle Cloud Always Free и
 доступен через вашу приватную сеть Tailscale.
 
+Хотите просто посмотреть? Если установлены Docker и
+[uv](https://docs.astral.sh/uv/getting-started/installation/), выполните на компьютере `uvx dinary`.
+
 === "С ИИ-агентом"
 
     Есть подписка Claude Pro или Max либо ChatGPT Plus? Откройте вкладку **Code**

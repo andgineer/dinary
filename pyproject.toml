@@ -111,4 +111,4 @@ analytics = [
 ]
 
 [project.scripts]
-dinary = "dinary.main:main"
+dinary = "dinary.demo:main"

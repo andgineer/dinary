@@ -1,34 +1,16 @@
 # Installation
 
-## Quick start
+## Try it
 
-The simplest way to run dinary locally is with Docker:
-
-```bash
-mkdir -p dinary/.deploy && cd dinary
-curl -fsSLO https://raw.githubusercontent.com/andgineer/dinary/main/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/andgineer/dinary/main/.deploy.example/.env -o .deploy/.env
-# Edit .deploy/.env if needed (sheet logging, currencies, provider keys)
-
-# Place your Google service account key where docker-compose.yml expects it
-mkdir -p ~/.config/gspread
-cp /path/to/your-key.json ~/.config/gspread/service_account.json
-
-docker compose up -d
-```
-
-This downloads the published image, [andgineer/dinary](https://hub.docker.com/r/andgineer/dinary).
-Open <http://localhost:8000>. Your expenses are kept in the `dinary-data` Docker volume, so
-updating does not lose them; `docker compose down -v` deletes them.
-
-To update to the latest release, run in the same folder:
+With [Docker](https://docs.docker.com/get-started/get-docker/) and
+[uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
 
 ```bash
-docker compose pull && docker compose up -d
+uvx dinary
 ```
 
-!!! tip
-    Don't have a service account key yet? See [Google Sheets Setup](google-sheets-setup.md) first.
+Dinary opens in your browser. Press Ctrl+C to stop it; your expenses are still there next time.
+To delete them, run `docker volume rm dinary-data`.
 
 ## Production deployment
 

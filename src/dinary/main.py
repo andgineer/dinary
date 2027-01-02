@@ -203,7 +203,7 @@ app = create_app()
 
 
 def main() -> None:
-    """Entry point for ``dinary`` CLI command — runs uvicorn with auto-reload for local dev."""
+    """Run uvicorn with auto-reload for local development."""
     uvicorn.run(
         "dinary.main:app",
         host="127.0.0.1",

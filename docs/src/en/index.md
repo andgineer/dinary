@@ -31,6 +31,9 @@ Dinary is a small server of your own, and the app on your phone is the page it
 serves. It runs free on an Oracle Cloud Always Free VM, reached through your private
 Tailscale network.
 
+Just want to look? With Docker and [uv](https://docs.astral.sh/uv/getting-started/installation/)
+installed, run `uvx dinary` on your computer.
+
 === "With an AI agent"
 
     Have Claude Pro or Max, or ChatGPT Plus? Open the **Code** tab of the Claude
