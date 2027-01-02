@@ -1,0 +1,9 @@
+ERROR    dinary.background.sheet_logging.sheet_logging:sheet_logging.py:202 Expense pk=1 cannot be exported; poisoning
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 198, in _resolve_or_settle
+    resolved = resolve(con, expense_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/row_batches.py", line 95, in resolve_target
+    raise UnexportableExpenseError(msg)
+dinary.background.sheet_logging.row_batches.UnexportableExpenseError: No sheet_mapping fallback possible for category_id=2
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:58 Inserted logging row at 2 for month 4 (Food/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:314 Added 5 for Food/Essentials in 2026-04 (1 expenses, batch eb215afa-3d06-49a6-975f-2ed66c24f26f)

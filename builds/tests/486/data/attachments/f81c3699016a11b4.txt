@@ -1,0 +1,113 @@
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:58 Inserted logging row at 2 for month 4 (Food/Essentials)
+ERROR    dinary.background.sheet_logging.sheet_logging:sheet_logging.py:367 Writing batch 98a69b42-073b-46f4-b291-b15119035203 for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials') failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+TimeoutError: read timed out
+WARNING  dinary.background.sheet_logging.backoff:backoff.py:33 Expense export circuit breaker: backoff for 60s

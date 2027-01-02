@@ -1,0 +1,2 @@
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 2 for month 4 (food/)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 7 for food/ in 2026-04 (1 expenses, batch 78cfbe6d-367e-4f25-91b6-411ddcc466b6)

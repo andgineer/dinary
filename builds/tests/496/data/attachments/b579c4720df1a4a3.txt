@@ -1,0 +1,28 @@
+2027-01-02 17:11:51,079 WARNING  llmbroker.broker — preset paid-catalog: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 17:11:51,136 INFO     uvicorn.error — Started server process [13047]
+2027-01-02 17:11:51,137 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:11:51,137 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:11:51,137 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:11:51,338 INFO     uvicorn.error — Shutting down
+2027-01-02 17:11:51,438 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:11:51,438 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:11:51,439 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:11:51,439 INFO     uvicorn.error — Finished server process [13047]
+2027-01-02 17:11:51,494 INFO     uvicorn.error — Started server process [13047]
+2027-01-02 17:11:51,495 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:11:51,495 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:11:51,495 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:11:51,696 INFO     uvicorn.error — Shutting down
+2027-01-02 17:11:51,796 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:11:51,796 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:11:51,797 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:11:51,797 INFO     uvicorn.error — Finished server process [13047]
+2027-01-02 17:11:51,852 INFO     uvicorn.error — Started server process [13047]
+2027-01-02 17:11:51,852 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:11:51,852 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:11:51,852 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:11:52,053 INFO     uvicorn.error — Shutting down
+2027-01-02 17:11:52,153 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:11:52,154 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:11:52,154 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:11:52,154 INFO     uvicorn.error — Finished server process [13047]

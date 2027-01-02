@@ -1,0 +1,1 @@
+2027-01-02 07:33:01,579 INFO     dinary.api.controllers.catalog_writer — catalog_writer add_event(reactivate name='vacation-2024'): bumped catalog_version

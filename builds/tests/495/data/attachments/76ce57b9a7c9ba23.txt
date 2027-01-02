@@ -1,0 +1,12 @@
+2027-01-02 16:04:57,897 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Food/Essentials)
+2027-01-02 16:04:57,897 INFO     dinary.background.sheet_logging.sheet_logging — Added 10 for Food/Essentials in 2026-04 (1 expenses, batch e7b16ffb-369b-4641-acac-7c04ac3b5619)
+2027-01-02 16:04:57,898 ERROR    dinary.background.sheet_logging.sheet_logging — Batch e7b16ffb-369b-4641-acac-7c04ac3b5619 is in the sheet but its jobs remain
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 404, in _export_row
+    clear_batch(con, batch.batch_id)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/test_sheet_logging_recovery.py", line 260, in flaky
+    raise errors.pop()
+sqlite3.OperationalError: database is locked
+2027-01-02 16:04:57,900 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Cafe/Essentials)
+2027-01-02 16:04:57,901 INFO     dinary.background.sheet_logging.sheet_logging — Added 20 for Cafe/Essentials in 2026-04 (1 expenses, batch b6009a76-f69d-479d-bb21-31fcbb1e18a9)

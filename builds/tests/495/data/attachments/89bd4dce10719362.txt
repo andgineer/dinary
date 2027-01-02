@@ -1,0 +1,2 @@
+=== Building _static/ via Vite (version 1.2.3+gabc1234) ===
+Built _static/ with version 1.2.3+gabc1234

@@ -1,0 +1,28 @@
+2027-01-02 17:32:20,558 INFO     dinary.db.storage — anchored accounting_currency=EUR in app_metadata
+2027-01-02 17:32:20,570 ERROR    dinary.main — llm pool not provisioned — classification is disabled
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/main.py", line 92, in _sync_llm_pool
+    await llms.ensure_pool()
+  File "/home/runner/work/dinary/dinary/.venv/lib/python3.13/site-packages/llmbroker/broker/broker.py", line 352, in ensure_pool
+    self._catalog.check_not_empty()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/runner/work/dinary/dinary/.venv/lib/python3.13/site-packages/llmbroker/broker/catalog.py", line 292, in check_not_empty
+    raise EmptyRegistryError(_EMPTY_NOT_FILLED if self._autofill else _EMPTY_NO_AUTOFILL)
+llmbroker.exceptions.EmptyRegistryError: registry is empty and this installation fetches nothing on its own (sync_interval=None) — fill it from the deploy job that runs your migrations, with `await broker.sync()`
+2027-01-02 17:32:20,571 INFO     dinary.background.sheet_logging.task — sheet-logging task disabled (interval<=0 or DINARY_SHEET_LOGGING_SPREADSHEET unset)
+2027-01-02 17:32:20,585 WARNING  dinary.adapters.rates.service — NBS could not resolve RSD/EUR on 2027-01-02, falling back to NBP
+2027-01-02 17:32:20,589 ERROR    dinary.background.rate_prefetch.task — rate prefetch failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/rate_prefetch/task.py", line 61, in rate_prefetch_task
+    rate = await asyncio.to_thread(_get_rate_blocking, today, source, target)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/asyncio/threads.py", line 26, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/rate_prefetch/task.py", line 37, in _get_rate_blocking
+    return get_rate(con, rate_date, source, target)
+  File "/home/runner/work/dinary/dinary/src/dinary/adapters/rates/service.py", line 82, in get_rate
+    raise ValueError(msg)
+ValueError: Could not find rate for RSD/EUR on 2027-01-02

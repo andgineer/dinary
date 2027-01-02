@@ -1,0 +1,62 @@
+2027-01-02 18:42:17,472 ERROR    dinary.background.sheet_logging.sheet_logging — Database error resolving expense pk=1
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 252, in _group_by_row
+    target = _resolve_or_settle(con, expense_id, resolve_target, outcomes)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 231, in _resolve_or_settle
+    resolved = resolve(con, expense_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/row_batches.py", line 80, in resolve_target
+    expense = get_expense_by_id(con, expense_id)
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1234, in _execute_mock_call
+    raise effect
+sqlite3.OperationalError: locked
+2027-01-02 18:42:17,475 ERROR    dinary.background.sheet_logging.sheet_logging — Database error preparing the batch for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials')
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 384, in _export_row
+    batch = _claim_row_batch(key, expense_ids, sweep.rates)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 296, in _claim_row_batch
+    contribution = _resolve_or_settle(con, expense_id, resolve, batch.outcomes)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 231, in _resolve_or_settle
+    resolved = resolve(con, expense_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/row_batches.py", line 113, in resolve_contribution
+    rate = rates.get(con, day)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/row_batches.py", line 54, in get
+    self._rates[day] = get_rate(
+                       ~~~~~~~~^
+        con,
+        ^^^^
+    ...<2 lines>...
+        settings.app_currency.upper(),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1234, in _execute_mock_call
+    raise effect
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 252, in _group_by_row
+    target = _resolve_or_settle(con, expense_id, resolve_target, outcomes)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 231, in _resolve_or_settle
+    resolved = resolve(con, expense_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/row_batches.py", line 80, in resolve_target
+    expense = get_expense_by_id(con, expense_id)
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1234, in _execute_mock_call
+    raise effect
+sqlite3.OperationalError: locked
+2027-01-02 18:42:17,480 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Food/Essentials)
+2027-01-02 18:42:17,480 INFO     dinary.background.sheet_logging.sheet_logging — Added 10 for Food/Essentials in 2026-04 (1 expenses, batch ce12f21a-712f-469b-b183-d1c7162d6446)

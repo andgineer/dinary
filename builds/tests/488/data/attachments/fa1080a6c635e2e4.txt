@@ -1,0 +1,1 @@
+/tmp/pytest-of-runner/pytest-1/test_backup_missing_db_exits0/nonexistent.sqlite not found — nothing to backup.

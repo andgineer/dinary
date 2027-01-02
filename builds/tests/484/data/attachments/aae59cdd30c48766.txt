@@ -1,0 +1,2 @@
+analytics.sqlite → /tmp/pytest-of-runner/pytest-1/test_restore_replaces_data_and0/backup.db.zst  (0.3 KB)
+Restored analytics.sqlite from /tmp/pytest-of-runner/pytest-1/test_restore_replaces_data_and0/backup.db.zst

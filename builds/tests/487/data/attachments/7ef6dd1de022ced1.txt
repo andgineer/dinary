@@ -1,0 +1,1 @@
+2027-01-02 08:11:24,427 INFO     dinary.adapters.rates.nbp — Got rate from NBP table B for RSD

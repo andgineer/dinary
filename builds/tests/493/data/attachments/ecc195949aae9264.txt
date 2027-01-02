@@ -1,0 +1,1 @@
+2027-01-02 11:50:26,108 INFO     dinary.api.controllers.catalog_writer — catalog_writer add_group(reactivate name='already_here'): no-op (hash unchanged)

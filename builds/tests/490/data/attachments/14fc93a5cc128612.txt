@@ -1,0 +1,1 @@
+2027-01-02 09:30:22,983 INFO     dinary.background.sheet_logging.sheet_logging — Added 20 for Food/Essentials in 2026-04 (1 expenses, batch a2b94057-11b9-45a6-b851-fb5f0cd61ed1)

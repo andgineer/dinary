@@ -1,0 +1,59 @@
+2027-01-02 16:04:57,937 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Food/Essentials)
+2027-01-02 16:04:57,937 ERROR    dinary.background.sheet_logging.sheet_logging — Writing batch 3eb365fd-d80e-487d-88ae-fa156c8d1a37 for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials') failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 397, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 340, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=batch.rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 171, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 108, in batch_update
+    raise exc
+gspread.exceptions.APIError: APIError: [400]: bad request
+2027-01-02 16:04:57,939 ERROR    dinary.background.sheet_logging.sheet_logging — Database error poisoning batch 3eb365fd-d80e-487d-88ae-fa156c8d1a37
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 397, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 340, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=batch.rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 171, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 108, in batch_update
+    raise exc
+gspread.exceptions.APIError: APIError: [400]: bad request
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 367, in _settle_failed_write
+    poison_batch(con, batch.batch_id, f"{type(exc).__name__}: {exc}")
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1234, in _execute_mock_call
+    raise effect
+sqlite3.OperationalError: locked

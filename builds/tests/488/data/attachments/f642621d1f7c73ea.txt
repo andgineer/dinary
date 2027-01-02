@@ -1,0 +1,12 @@
+2027-01-02 09:06:35,029 ERROR    dinary.background.sheet_logging.sheet_logging — Could not check or create the spreadsheet layout; will retry
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 132, in prepare_spreadsheet
+    create_layout_if_empty(get_sheet(spreadsheet_id))
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/sheets/sheet_layout.py", line 323, in create_layout_if_empty
+    spreadsheet.batch_update({"requests": _layout_requests(first)})
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_spreadsheet.py", line 48, in batch_update
+    raise exc
+ConnectionError: reset
+2027-01-02 09:06:35,030 WARNING  dinary.background.sheet_logging.backoff — Spreadsheet layout circuit breaker: backoff for 60s

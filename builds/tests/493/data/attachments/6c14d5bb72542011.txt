@@ -1,0 +1,3 @@
+WARNING  dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:237 Skip income export for (2026, 5): no exchange rate; will retry on next sweep
+INFO     dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:263 Income (2026, 4) appended to sheet
+INFO     dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:263 Income (2026, 5) appended to sheet

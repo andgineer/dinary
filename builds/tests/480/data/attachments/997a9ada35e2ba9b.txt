@@ -1,0 +1,1 @@
+2027-01-01 18:13:57,945 INFO     dinary.adapters.rates.nbp — Got rate from NBP table A for USD

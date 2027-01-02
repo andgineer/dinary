@@ -1,0 +1,23 @@
+2027-01-02 18:42:17,243 ERROR    dinary.background.sheet_logging.sheet_logging — Writing batch 8d6b3e43-4843-4d61-b7c6-77e6cf932b94 for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials') failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 397, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 340, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=batch.rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 156, in add_batch_to_row
+    total = (_stored_amount(stored_amount, amount_addr) + addition.amount).quantize(
+             ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 133, in _stored_amount
+    raise UnreadableAmountError(msg)
+dinary.background.sheet_logging.sheets_write.UnreadableAmountError: Cell B2 holds '#REF!', which is not a number; fix it and requeue
+2027-01-02 18:42:17,246 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Cafe/Essentials)
+2027-01-02 18:42:17,246 INFO     dinary.background.sheet_logging.sheet_logging — Added 20 for Cafe/Essentials in 2026-04 (1 expenses, batch d227fc00-2671-4253-93f0-1448e0c3e289)

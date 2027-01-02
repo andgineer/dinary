@@ -1,0 +1,1 @@
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:314 Added 264.30 for Food/Essentials in 2026-04 (3 expenses, batch 78127060-23eb-47a6-af77-0c291e27312a)

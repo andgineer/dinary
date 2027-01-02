@@ -1,0 +1,1 @@
+WARNING  dinary.background.sheet_logging.row_batches:row_batches.py:61 No exchange rate on 2026-04-14

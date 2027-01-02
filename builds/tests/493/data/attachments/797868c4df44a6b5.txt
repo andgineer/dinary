@@ -1,0 +1,30 @@
+ERROR    dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:310 Error draining income (2026, 5)
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 308, in drain_income_pending
+    outcome = _export_month(job, spreadsheet_id=spreadsheet_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 249, in _export_month
+    result = _write_row_to_worksheet(
+        ws,
+    ...<6 lines>...
+        used_rate,
+    )
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 212, in _write_row_to_worksheet
+    ws.append_row(
+    ~~~~~~~~~~~~~^
+        [
+        ^
+    ...<7 lines>...
+        value_input_option=ValueInputOption.user_entered,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1238, in _execute_mock_call
+    raise result
+ValueError: bad row
+INFO     dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:263 Income (2026, 4) appended to sheet

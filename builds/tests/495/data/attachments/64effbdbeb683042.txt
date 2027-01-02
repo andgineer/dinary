@@ -1,0 +1,20 @@
+2027-01-02 16:02:25,369 INFO     dinary.db.storage — anchored accounting_currency=EUR in app_metadata
+2027-01-02 16:02:25,378 ERROR    llmbroker.broker — pool degraded, no failover left: 1 of 2 providers usable — no key for OPENROUTER_API_KEY
+2027-01-02 16:02:25,378 INFO     llmbroker.broker — api_key_ref 'OPENROUTER_API_KEY' not resolved — openrouter inactive until the env var / secret is set; this is normal, the pool routes over whatever keys are present
+2027-01-02 16:02:25,389 INFO     dinary.background.sheet_logging.task — sheet-logging task disabled (interval<=0 or DINARY_SHEET_LOGGING_SPREADSHEET unset)
+2027-01-02 16:02:25,460 WARNING  dinary.adapters.rates.service — NBS could not resolve RSD/EUR on 2027-01-02, falling back to NBP
+2027-01-02 16:02:25,503 ERROR    dinary.background.rate_prefetch.task — rate prefetch failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/rate_prefetch/task.py", line 61, in rate_prefetch_task
+    rate = await asyncio.to_thread(_get_rate_blocking, today, source, target)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/asyncio/threads.py", line 26, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/rate_prefetch/task.py", line 37, in _get_rate_blocking
+    return get_rate(con, rate_date, source, target)
+  File "/home/runner/work/dinary/dinary/src/dinary/adapters/rates/service.py", line 82, in get_rate
+    raise ValueError(msg)
+ValueError: Could not find rate for RSD/EUR on 2027-01-02

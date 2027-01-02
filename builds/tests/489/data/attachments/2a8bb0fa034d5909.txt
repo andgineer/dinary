@@ -1,0 +1,14 @@
+ERROR    dinary.background.sheet_logging.sheet_logging:sheet_logging.py:386 Database error preparing the batch for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials')
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 384, in _export_row
+    batch = _claim_row_batch(key, expense_ids, sweep.rates)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 295, in _claim_row_batch
+    for expense_id in claim_batch(con, batch.batch_id, expense_ids):
+                      ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/test_sheet_logging_recovery.py", line 260, in flaky
+    raise errors.pop()
+sqlite3.OperationalError: database is locked
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 2 for month 4 (Cafe/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 20 for Cafe/Essentials in 2026-04 (1 expenses, batch d36c063c-e42d-4f40-8b28-60256b528796)
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 3 for month 4 (Food/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 10 for Food/Essentials in 2026-04 (1 expenses, batch 966945e5-7ad2-4b77-9b1e-a6b1cbe8e8b6)

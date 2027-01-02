@@ -1,0 +1,8 @@
+2027-01-02 08:06:21,351 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 60s
+2027-01-02 08:06:21,352 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 120s
+2027-01-02 08:06:21,352 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 240s
+2027-01-02 08:06:21,352 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 480s
+2027-01-02 08:06:21,352 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 960s
+2027-01-02 08:06:21,352 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 1800s
+2027-01-02 08:06:21,353 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 1800s
+2027-01-02 08:06:21,353 WARNING  dinary.background.sheet_logging.backoff — test circuit breaker: backoff for 60s

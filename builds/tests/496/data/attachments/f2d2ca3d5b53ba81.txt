@@ -1,0 +1,9 @@
+2027-01-02 17:11:15,361 INFO     uvicorn.error — Started server process [13047]
+2027-01-02 17:11:15,361 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:11:15,362 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:11:15,362 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:11:15,562 INFO     uvicorn.error — Shutting down
+2027-01-02 17:11:15,663 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:11:15,663 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:11:15,664 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:11:15,664 INFO     uvicorn.error — Finished server process [13047]

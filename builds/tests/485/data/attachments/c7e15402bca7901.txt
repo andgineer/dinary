@@ -1,0 +1,2 @@
+2027-01-02 07:44:46,753 WARNING  llmbroker.broker — preset freetier: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 07:44:46,776 ERROR    llmbroker.broker — pool degraded, no failover left: 1 of 1 providers usable

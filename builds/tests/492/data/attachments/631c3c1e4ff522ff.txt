@@ -1,0 +1,1 @@
+2027-01-02 10:08:50,954 WARNING  dinary.adapters.receipts.serbian — Journal fallback: skipping malformed value line '       malformed values' (item: 'Mesnata slanina/KG/0227734 (Ђ)')

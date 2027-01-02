@@ -1,0 +1,21 @@
+2027-01-02 08:12:42,754 ERROR    dinary.background.sheet_logging.sheet_logging — Writing batch 82829c9e-556a-4153-a6c5-fecbe31527b5 for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials') failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 305, in _write_batch
+    sheet_row = _ensure_row(sweep, view, batch, day, rate)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 279, in _ensure_row
+    sheet_row, all_values = ensure_category_row(
+                            ~~~~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<6 lines>...
+        rate=rate,
+        ^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/tests/sheets/test_sheet_logging_recovery.py", line 234, in ensure
+    raise failures.pop()
+gspread.exceptions.APIError: APIError: [400]: bad request
+2027-01-02 08:12:42,759 INFO     dinary.background.sheet_logging.sheet_logging — Added 20 for Food/Essentials in 2026-03 (1 expenses, batch d309b84b-b958-4058-bbde-7ada112e27fd)

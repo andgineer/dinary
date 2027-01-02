@@ -1,0 +1,19 @@
+2027-01-02 19:06:39,320 WARNING  llmbroker.broker — preset paid-catalog: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 19:06:39,370 INFO     uvicorn.error — Started server process [12662]
+2027-01-02 19:06:39,370 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 19:06:39,370 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 19:06:39,370 INFO     uvicorn.error — Application startup complete.
+2027-01-02 19:06:39,571 INFO     uvicorn.error — Shutting down
+2027-01-02 19:06:39,671 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 19:06:39,672 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 19:06:39,672 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 19:06:39,672 INFO     uvicorn.error — Finished server process [12662]
+2027-01-02 19:06:39,720 INFO     uvicorn.error — Started server process [12662]
+2027-01-02 19:06:39,720 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 19:06:39,721 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 19:06:39,721 INFO     uvicorn.error — Application startup complete.
+2027-01-02 19:06:39,921 INFO     uvicorn.error — Shutting down
+2027-01-02 19:06:40,022 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 19:06:40,022 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 19:06:40,023 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 19:06:40,023 INFO     uvicorn.error — Finished server process [12662]

@@ -1,0 +1,31 @@
+2027-01-02 18:43:14,640 WARNING  llmbroker.broker — preset paid-catalog: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 18:43:14,689 INFO     uvicorn.error — Started server process [12712]
+2027-01-02 18:43:14,689 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 18:43:14,690 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 18:43:14,690 INFO     uvicorn.error — Application startup complete.
+2027-01-02 18:43:14,745 INFO     uvicorn.access — 127.0.0.1:39906 - "POST /mcp/ HTTP/1.1" 200
+2027-01-02 18:43:14,746 INFO     mcp.server.lowlevel.server — Processing request of type CallToolRequest
+2027-01-02 18:43:14,747 INFO     mcp.server.streamable_http — Terminating session: None
+2027-01-02 18:43:14,890 INFO     uvicorn.error — Shutting down
+2027-01-02 18:43:14,990 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 18:43:14,991 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 18:43:14,991 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 18:43:14,991 INFO     uvicorn.error — Finished server process [12712]
+2027-01-02 18:43:15,039 INFO     uvicorn.error — Started server process [12712]
+2027-01-02 18:43:15,040 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 18:43:15,040 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 18:43:15,040 INFO     uvicorn.error — Application startup complete.
+2027-01-02 18:43:15,241 INFO     uvicorn.error — Shutting down
+2027-01-02 18:43:15,341 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 18:43:15,342 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 18:43:15,342 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 18:43:15,342 INFO     uvicorn.error — Finished server process [12712]
+2027-01-02 18:43:15,390 INFO     uvicorn.error — Started server process [12712]
+2027-01-02 18:43:15,390 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 18:43:15,391 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 18:43:15,391 INFO     uvicorn.error — Application startup complete.
+2027-01-02 18:43:15,591 INFO     uvicorn.error — Shutting down
+2027-01-02 18:43:15,692 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 18:43:15,692 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 18:43:15,692 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 18:43:15,693 INFO     uvicorn.error — Finished server process [12712]

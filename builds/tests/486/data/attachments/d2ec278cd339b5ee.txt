@@ -1,0 +1,23 @@
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:58 Inserted logging row at 2 for month 4 (Food/Essentials)
+ERROR    dinary.background.sheet_logging.sheet_logging:sheet_logging.py:367 Writing batch 2f7ba9b3-3490-47f0-b4e3-0ca5ffe9e7b4 for RowKey(year=2026, month=4, sheet_category='Food', sheet_group='Essentials') failed
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 365, in _export_row
+    _write_batch(sweep, view, batch, batch.first_day)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheet_logging.py", line 308, in _write_batch
+    add_batch_to_row(
+    ~~~~~~~~~~~~~~~~^
+        view.ws,
+        ^^^^^^^^
+    ...<2 lines>...
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/sheets_write.py", line 169, in add_batch_to_row
+    ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/dinary/dinary/tests/sheets/_fake_worksheet.py", line 100, in batch_update
+    raise exc
+gspread.exceptions.APIError: APIError: [400]: bad request
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:314 Added 10 for Food/Essentials in 2026-04 (1 expenses, batch ead69765-437c-41f8-9cea-8050e5e4bacf)

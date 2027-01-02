@@ -1,0 +1,2 @@
+2027-01-02 10:08:52,661 WARNING  dinary.background.sheet_logging.backoff — Expense export circuit breaker: backoff for 60s
+2027-01-02 10:08:52,661 INFO     dinary.sheets.sheet_layout — Created the layout of the empty logging spreadsheet

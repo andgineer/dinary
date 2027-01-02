@@ -1,0 +1,3 @@
+2027-01-02 08:12:37,306 WARNING  dinary.background.classification.workflow — classification execution_failed attempt 1/3 receipt_id=1
+2027-01-02 08:12:37,307 WARNING  dinary.background.classification.workflow — classification execution_failed attempt 2/3 receipt_id=1
+2027-01-02 08:12:37,308 WARNING  dinary.background.classification.workflow — classification execution_failed attempt 3/3 receipt_id=1

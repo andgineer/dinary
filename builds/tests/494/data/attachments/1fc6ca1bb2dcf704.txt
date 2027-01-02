@@ -1,0 +1,6 @@
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 2 for month 1 (Food/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 200 for Food/Essentials in 2026-01 (2 expenses, batch 63ba282d-2ef0-4c24-ac49-f429f8402c6e)
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 2 for month 2 (Food/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 200 for Food/Essentials in 2026-02 (2 expenses, batch 426d7618-0114-48f4-884e-e0079258271a)
+INFO     dinary.background.sheet_logging.sheets_write:sheets_write.py:60 Inserted logging row at 2 for month 3 (Food/Essentials)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 200 for Food/Essentials in 2026-03 (2 expenses, batch 87fa8315-93fa-4d55-ae81-1c53f2019423)

@@ -1,0 +1,4 @@
+2027-01-02 18:42:27,710 WARNING  llmbroker.broker — preset freetier: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 18:42:27,725 ERROR    llmbroker.broker — pool degraded, no failover left: 1 of 1 providers usable
+2027-01-02 18:42:27,730 WARNING  llmbroker.broker — LLM groq-llama cooling for 60s
+2027-01-02 18:42:27,733 WARNING  llmbroker.broker — pool under-provisioned: all keyed LLMs are COOLING in balanced

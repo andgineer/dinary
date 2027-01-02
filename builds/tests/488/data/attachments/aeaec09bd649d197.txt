@@ -1,0 +1,1 @@
+WARNING  dinary.db.event_tags:event_tags.py:18 events.auto_tags for event_id=1 is not valid JSON ('not-json'); treating as empty

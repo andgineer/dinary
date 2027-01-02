@@ -1,0 +1,31 @@
+ERROR    dinary.background.sheet_logging.income_sheet_logging:income_sheet_logging.py:301 Error draining income (2026, 5)
+Traceback (most recent call last):
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 299, in drain_income_pending
+    outcome = _export_month(job, spreadsheet_id=spreadsheet_id)
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 240, in _export_month
+    result = _write_row_to_worksheet(
+        ws,
+    ...<6 lines>...
+        rate_str,
+    )
+  File "/home/runner/work/dinary/dinary/src/dinary/background/sheet_logging/income_sheet_logging.py", line 210, in _write_row_to_worksheet
+    ws.append_row(
+    ~~~~~~~~~~~~~^
+        [date_str, app_amount, f'=IF(D{r}="","",B{r}/D{r})', rate_str or "", month, marker],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        value_input_option=ValueInputOption.user_entered,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.13.18/x64/lib/python3.13/unittest/mock.py", line 1240, in _execute_mock_call
+    result = effect(*args, **kwargs)
+  File "/home/runner/work/dinary/dinary/tests/sheets/test_income_drain.py", line 237, in edit_then_fail
+    raise error
+ConnectionError: reset
+WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 Income export circuit breaker: backoff for 60s

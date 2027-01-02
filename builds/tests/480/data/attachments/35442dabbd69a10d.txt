@@ -1,0 +1,1 @@
+2027-01-01 18:15:16,143 INFO     dinary.background.sheet_logging.sheet_logging — Appended +1500.0 for food/ in 2026-04 (pk=1)

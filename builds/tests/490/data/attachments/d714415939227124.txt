@@ -1,0 +1,1 @@
+/tmp/pytest-of-runner/pytest-1/test_restore_rejects_a_foreign0/foreign.db.zst is not an analytics backup; nothing was changed.

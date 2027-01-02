@@ -1,0 +1,1 @@
+2027-01-02 18:42:16,562 WARNING  dinary.background.sheet_logging.row_batches — No exchange rate on 2026-04-14

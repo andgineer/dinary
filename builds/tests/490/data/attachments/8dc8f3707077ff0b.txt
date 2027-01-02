@@ -1,0 +1,86 @@
+2027-01-02 09:29:22,578 INFO     yoyo.migrations — Applying 0001_initial_schema
+2027-01-02 09:29:22,578 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,578 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,578 INFO     yoyo.migrations —  - applying step 2
+2027-01-02 09:29:22,578 INFO     yoyo.migrations —  - applying step 3
+2027-01-02 09:29:22,578 INFO     yoyo.migrations —  - applying step 4
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 5
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 6
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 7
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 8
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 9
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 10
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 11
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 12
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 13
+2027-01-02 09:29:22,579 INFO     yoyo.migrations —  - applying step 14
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 15
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 16
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 17
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 18
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 19
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 20
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 21
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 22
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 23
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 24
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 25
+2027-01-02 09:29:22,580 INFO     yoyo.migrations —  - applying step 26
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 27
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 28
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 29
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 30
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 31
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 32
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 33
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 34
+2027-01-02 09:29:22,581 INFO     yoyo.migrations —  - applying step 35
+2027-01-02 09:29:22,583 INFO     yoyo.migrations — Marking 0001_initial_schema applied
+2027-01-02 09:29:22,583 INFO     yoyo.migrations — Applying 0002_llmbroker_1_3_0_upgrade
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 2
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 3
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 4
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 5
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 6
+2027-01-02 09:29:22,584 INFO     yoyo.migrations —  - applying step 7
+2027-01-02 09:29:22,586 INFO     yoyo.migrations — Marking 0002_llmbroker_1_3_0_upgrade applied
+2027-01-02 09:29:22,586 INFO     yoyo.migrations — Applying 0003_llmbroker_1_9_0_upgrade
+2027-01-02 09:29:22,586 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,586 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,587 INFO     yoyo.migrations —  - applying step 2
+2027-01-02 09:29:22,587 INFO     yoyo.migrations —  - applying step 3
+2027-01-02 09:29:22,587 INFO     yoyo.migrations —  - applying step 4
+2027-01-02 09:29:22,587 INFO     yoyo.migrations —  - applying step 5
+2027-01-02 09:29:22,588 INFO     yoyo.migrations —  - applying step 6
+2027-01-02 09:29:22,589 INFO     yoyo.migrations — Marking 0003_llmbroker_1_9_0_upgrade applied
+2027-01-02 09:29:22,589 INFO     yoyo.migrations — Applying 0004_classification_feedback
+2027-01-02 09:29:22,589 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 2
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 3
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 4
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 5
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 6
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 7
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 8
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 9
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 10
+2027-01-02 09:29:22,590 INFO     yoyo.migrations —  - applying step 11
+2027-01-02 09:29:22,591 INFO     yoyo.migrations —  - applying step 12
+2027-01-02 09:29:22,592 INFO     yoyo.migrations — Marking 0004_classification_feedback applied
+2027-01-02 09:29:22,592 INFO     yoyo.migrations — Applying 0005_recurrence
+2027-01-02 09:29:22,593 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,593 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,593 INFO     yoyo.migrations —  - applying step 2
+2027-01-02 09:29:22,593 INFO     yoyo.migrations —  - applying step 3
+2027-01-02 09:29:22,594 INFO     yoyo.migrations — Marking 0005_recurrence applied
+2027-01-02 09:29:22,595 INFO     yoyo.migrations — Applying 0006_recurrence_hidden
+2027-01-02 09:29:22,595 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,596 INFO     yoyo.migrations — Marking 0006_recurrence_hidden applied
+2027-01-02 09:29:22,597 INFO     yoyo.migrations — Applying 0007_income_client_id
+2027-01-02 09:29:22,597 INFO     yoyo.migrations —  - applying step 0
+2027-01-02 09:29:22,598 INFO     yoyo.migrations —  - applying step 1
+2027-01-02 09:29:22,599 INFO     yoyo.migrations — Marking 0007_income_client_id applied
+2027-01-02 09:29:22,602 INFO     dinary.db.storage — anchored accounting_currency=EUR in app_metadata

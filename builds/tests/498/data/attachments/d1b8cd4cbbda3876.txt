@@ -1,0 +1,12 @@
+INFO     uvicorn.error:server.py:92 Started server process [12712]
+INFO     uvicorn.error:on.py:48 Waiting for application startup.
+INFO     mcp.server.streamable_http_manager:streamable_http_manager.py:131 StreamableHTTP session manager started
+INFO     uvicorn.error:on.py:62 Application startup complete.
+INFO     uvicorn.access:httptools_impl.py:484 127.0.0.1:51960 - "POST /mcp/ HTTP/1.1" 200
+INFO     mcp.server.lowlevel.server:server.py:733 Processing request of type CallToolRequest
+INFO     mcp.server.streamable_http:streamable_http.py:785 Terminating session: None
+INFO     uvicorn.error:server.py:272 Shutting down
+INFO     uvicorn.error:on.py:67 Waiting for application shutdown.
+INFO     mcp.server.streamable_http_manager:streamable_http_manager.py:135 StreamableHTTP session manager shutting down
+INFO     uvicorn.error:on.py:76 Application shutdown complete.
+INFO     uvicorn.error:server.py:102 Finished server process [12712]

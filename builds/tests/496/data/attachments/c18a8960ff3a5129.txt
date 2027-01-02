@@ -1,0 +1,13 @@
+2027-01-02 17:11:49,887 WARNING  llmbroker.broker — preset paid-catalog: nothing cached and nothing is fetched automatically — falling back to the bundled copy, frozen at this llmbroker release
+2027-01-02 17:11:49,944 INFO     uvicorn.error — Started server process [13047]
+2027-01-02 17:11:49,945 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:11:49,945 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:11:49,945 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:11:50,010 INFO     uvicorn.access — 127.0.0.1:42398 - "POST /mcp/ HTTP/1.1" 200
+2027-01-02 17:11:50,010 INFO     mcp.server.lowlevel.server — Processing request of type CallToolRequest
+2027-01-02 17:11:50,012 INFO     mcp.server.streamable_http — Terminating session: None
+2027-01-02 17:11:50,145 INFO     uvicorn.error — Shutting down
+2027-01-02 17:11:50,246 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:11:50,246 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:11:50,246 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:11:50,246 INFO     uvicorn.error — Finished server process [13047]

@@ -1,0 +1,1 @@
+2027-01-02 09:28:33,054 WARNING  dinary.db.event_tags — events.auto_tags for event_id=1 is not valid JSON ('not-json'); treating as empty

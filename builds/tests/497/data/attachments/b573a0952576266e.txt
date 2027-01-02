@@ -1,0 +1,4 @@
+2027-01-02 17:33:53,051 WARNING  dinary.background.sheet_logging.row_batches — No exchange rate on 2026-04-14
+2027-01-02 17:33:53,053 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Food/Essentials)
+2027-01-02 17:33:53,054 INFO     dinary.background.sheet_logging.sheet_logging — Added 50 for Food/Essentials in 2026-04 (1 expenses, batch 0ed087fb-1847-4fce-8a2f-4beff84af416)
+2027-01-02 17:33:53,059 INFO     dinary.background.sheet_logging.sheet_logging — Added 300.00 for Food/Essentials in 2026-04 (3 expenses, batch 699edcf3-df1e-48a0-a768-0aeba81c587c)

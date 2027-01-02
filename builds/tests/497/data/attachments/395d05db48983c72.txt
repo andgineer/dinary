@@ -1,0 +1,12 @@
+2027-01-02 17:34:41,333 INFO     uvicorn.error — Started server process [12483]
+2027-01-02 17:34:41,333 INFO     uvicorn.error — Waiting for application startup.
+2027-01-02 17:34:41,333 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager started
+2027-01-02 17:34:41,333 INFO     uvicorn.error — Application startup complete.
+2027-01-02 17:34:41,352 INFO     uvicorn.access — 127.0.0.1:50478 - "POST /mcp/ HTTP/1.1" 200
+2027-01-02 17:34:41,353 INFO     mcp.server.lowlevel.server — Processing request of type CallToolRequest
+2027-01-02 17:34:41,354 INFO     mcp.server.streamable_http — Terminating session: None
+2027-01-02 17:34:41,434 INFO     uvicorn.error — Shutting down
+2027-01-02 17:34:41,534 INFO     uvicorn.error — Waiting for application shutdown.
+2027-01-02 17:34:41,535 INFO     mcp.server.streamable_http_manager — StreamableHTTP session manager shutting down
+2027-01-02 17:34:41,535 INFO     uvicorn.error — Application shutdown complete.
+2027-01-02 17:34:41,535 INFO     uvicorn.error — Finished server process [12483]

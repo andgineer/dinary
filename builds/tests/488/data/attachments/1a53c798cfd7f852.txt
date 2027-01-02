@@ -1,0 +1,1 @@
+2027-01-02 09:05:38,302 INFO     dinary.background.rate_prefetch.task — prefetched RSD/EUR rate for 2025-02-24: 117.32

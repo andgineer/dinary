@@ -1,0 +1,6 @@
+2027-01-02 10:00:10,631 ERROR    llmbroker.broker — pool cannot serve any request: no provider has a key — no key for GROQ_API_KEY, OPENROUTER_API_KEY
+2027-01-02 10:00:10,631 INFO     llmbroker.broker — api_key_ref 'GROQ_API_KEY' not resolved — groq-llama inactive until the env var / secret is set; this is normal, the pool routes over whatever keys are present
+2027-01-02 10:00:10,632 INFO     llmbroker.broker — api_key_ref 'OPENROUTER_API_KEY' not resolved — openrouter inactive until the env var / secret is set; this is normal, the pool routes over whatever keys are present
+2027-01-02 10:00:10,642 ERROR    llmbroker.broker — pool cannot serve any request: no provider has a key — no key for GROQ_API_KEY, OPENROUTER_API_KEY
+2027-01-02 10:00:10,642 INFO     llmbroker.broker — api_key_ref 'GROQ_API_KEY' not resolved — groq-llama inactive until the env var / secret is set; this is normal, the pool routes over whatever keys are present
+2027-01-02 10:00:10,642 INFO     llmbroker.broker — api_key_ref 'OPENROUTER_API_KEY' not resolved — openrouter inactive until the env var / secret is set; this is normal, the pool routes over whatever keys are present

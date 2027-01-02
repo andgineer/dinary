@@ -1,0 +1,1 @@
+FAIL: journal receipt validation failed — 2027-01-02T15:05:11.275888 | invoice: XYZ | reason: item total mismatch

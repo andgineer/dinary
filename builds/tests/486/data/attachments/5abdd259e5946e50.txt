@@ -1,0 +1,1 @@
+2027-01-02 08:04:58,618 INFO     dinary.api.controllers.catalog_writer — catalog_writer add_group(name='new'): bumped catalog_version

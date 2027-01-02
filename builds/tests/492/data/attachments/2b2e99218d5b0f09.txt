@@ -1,0 +1,3 @@
+2027-01-02 10:08:52,739 INFO     dinary.sheets.sheet_layout — Created the layout of the empty logging spreadsheet
+2027-01-02 10:08:52,743 INFO     dinary.background.sheet_logging.sheets_write — Inserted logging row at 2 for month 4 (Food/Essentials)
+2027-01-02 10:08:52,743 INFO     dinary.background.sheet_logging.sheet_logging — Added 100 for Food/Essentials in 2026-04 (1 expenses, batch 6d8d7e35-31ac-4364-90f1-12ee094e5c29)
