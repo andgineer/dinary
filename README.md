@@ -114,7 +114,7 @@
 | src/dinary\_analytics/agents/tool\_server.py                   |      104 |        5 |     95% |96, 123, 125-127 |
 | src/dinary\_analytics/ai\_service.py                           |       81 |        8 |     90% |142-148, 152 |
 | src/dinary\_analytics/backup.py                                |       73 |       21 |     71% |17-18, 50-51, 66-67, 81-99, 103 |
-| src/dinary\_analytics/charts.py                                |       58 |        0 |    100% |           |
+| src/dinary\_analytics/charts.py                                |       59 |        0 |    100% |           |
 | src/dinary\_analytics/chat\_key.py                             |       58 |        0 |    100% |           |
 | src/dinary\_analytics/chat\_route.py                           |       69 |        0 |    100% |           |
 | src/dinary\_analytics/chat\_tools.py                           |       47 |        2 |     96% |    41, 44 |
@@ -138,7 +138,7 @@
 | src/dinary\_analytics/service.py                               |      136 |        1 |     99% |        45 |
 | src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **10918** |  **618** | **94%** |           |
+| **TOTAL**                                                      | **10919** |  **618** | **94%** |           |
 
 
 ## Setup coverage badge
