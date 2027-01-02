@@ -43,14 +43,19 @@ env var, and from then on the database copy is authoritative — later env chang
 overwrite it. Changing an already-seeded key is a manual database operation. Generate
 the env-var stubs the curated list needs with `llmbroker env freetier`.
 
-The analytics chat is the exception: it never touches the server's database and does
-not use the free pool. It calls one paid model directly — the curated paid catalog's
-`"gpt-fast"` alias, so a new model version reaches the chat without a dinary change —
-and resolves that model's key from its own process environment, which the dashboard
-launcher fills from `.deploy/.env`. A key changed only in the server's database
-therefore does not reach analytics, and nothing on the LLM screen (cooldowns, quality,
-the user disable) applies to the chat. A direct call has no failover: a rate limit or
-an outage of that model is reported in the chat, and the user retries.
+The analytics chat is the exception: it does not use the free pool or the keys in the
+database. It calls one paid model directly — the curated paid catalog's `"gpt-fast"`
+alias, so a new model version reaches the chat without a dinary change. Its key is the one
+set on the analytics computer, or else the one in the server's environment, which comes
+from `.deploy/.env`: analytics gets the chat key from the server on demand and never stores
+it. The server hands out that one key only, and none in the demo. A key changed in the
+server's database does not reach analytics, and nothing on the LLM screen (cooldowns,
+quality, the user disable) applies to the chat. A direct call has no failover: a rate limit
+or an outage of that model is reported in the chat, and the user retries. See
+[analytics-ai.md](analytics-ai.md).
+
+The provider keys in the server's database never leave it: the ledger snapshot analytics
+downloads is stripped of them.
 
 A provider whose key cannot be resolved is reported on the LLM screen as such, with
 the onboarding hint for that key from the curated model list the installation follows.

@@ -314,8 +314,9 @@ Tell them what goes where:
   entered by hand, but receipts are not sorted.
 - `GROQ_API_KEY`, `OPENROUTER_API_KEY` — optional and free. Each adds
   models that take over when Gemini is busy; uncomment the line to use one.
-- `OPENAI_API_KEY` — optional and paid, and only for the analysis dashboard on their
-  computer; the server does not use it.
+- `OPENAI_API_KEY` — optional and paid, and only for the chat of the analysis dashboard.
+  The server hands it to a dashboard on another computer that has no key of its own, so
+  anyone who can open the server can read it.
 - `DINARY_SHEET_LOGGING_SPREADSHEET` — optional: a Google Sheet that gets a row for
   every expense. It needs a Google Cloud service account; skip it unless the user
   asks, and then go through `docs/src/en/google-sheets-setup.md` with them before

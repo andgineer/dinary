@@ -61,12 +61,13 @@ def response(text: str | None, function_calls: list[dict] | None = None) -> http
 
 
 class FakeProviders:
-    """Answers every chat completion or Responses call with ``reply`` and records the
-    request bodies."""
+    """Answers every chat completion or Responses call with ``reply`` and records what
+    each request carried."""
 
     def __init__(self) -> None:
         self.bodies: list[dict] = []
         self.hosts: list[str] = []
+        self.authorizations: list[str | None] = []
         self.reply: Callable[[dict], httpx.Response] = lambda _body: completion("")
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -75,6 +76,7 @@ class FakeProviders:
         body = json.loads(request.content)
         self.bodies.append(body)
         self.hosts.append(request.url.host)
+        self.authorizations.append(request.headers.get("Authorization"))
         return self.reply(body)
 
 

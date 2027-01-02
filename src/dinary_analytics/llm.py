@@ -1,23 +1,56 @@
 """LLM chat turn for the analytics dashboard.
 
-Calls one paid model directly through the standalone ``llmbroker`` package: the
-model comes from llmbroker's curated paid catalog by alias and its key from this
-process's environment, so analytics touches neither the server nor its database.
+Calls one paid model directly through the standalone ``llmbroker`` package.
 Tool calling drives the draft view (propose_view, query_ledger, …).
 """
 
-import asyncio
+import functools
 import inspect
 import re
 import typing
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import llmbroker
 
-CHAT_ALIAS = "gpt-fast"
+from dinary.analytics_chat import CHAT_ALIAS, key_ref
+from dinary_analytics.chat_key import (
+    ChatKey,
+    KeySource,
+    ServerHasNoKeyError,
+    ServerUnreachableError,
+    forget_server_key,
+    key_label,
+    resolve_chat_key,
+)
 
-_NO_KEY = "**No key for the AI chat.** Add `{ref}` to `.deploy/.env`."
+_SERVER_HAS_NO_KEY = (
+    "**The server has no key for the AI chat.** Add `{ref}` to `.deploy/.env` and deploy "
+    "the server, then press 🔁 Retry."
+)
+_SERVER_UNREACHABLE = (
+    "**The dinary server is unreachable, so the AI chat has no key.** Check that Tailscale is "
+    "connected and the server is running, then press 🔁 Retry."
+)
+_KEY_REJECTED = {
+    KeySource.LOCAL: (
+        "**The AI model rejected the key from this computer.** Correct `{ref}` in "
+        "`.deploy/.env` and restart `inv analytics`."
+    ),
+    KeySource.SERVER: (
+        "**The AI model rejected the key from the server.** Replace `{ref}` in the server's "
+        "`.deploy/.env` and deploy the server, then press 🔁 Retry."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    """What the chat shows; ``answered_by`` is None when no model answered."""
+
+    text: str
+    answered_by: str | None = None
+
 
 # First match wins, so a subclass has to precede its base.
 _ERROR_REPLIES: tuple[tuple[type[Exception], str], ...] = (
@@ -30,8 +63,6 @@ _ERROR_REPLIES: tuple[tuple[type[Exception], str], ...] = (
         "**The AI model is rate-limited right now.** Press 🔁 Retry in a moment.",
     ),
     (llmbroker.LLMTimeoutError, "**The AI model did not answer in time.** Press 🔁 Retry."),
-    (llmbroker.MissingKeyError, _NO_KEY),
-    (llmbroker.AuthError, "**The AI model rejected the key.** Check `{ref}` in `.deploy/.env`."),
     (llmbroker.LLMRequestError, "**AI model unavailable:** {detail}"),
 )
 
@@ -41,22 +72,6 @@ _JSON_TYPES: dict[type, str] = {
     float: "number",
     bool: "boolean",
 }
-
-
-def key_ref() -> str:
-    """The env-var name the chat model's key is read from. Read from the copy of the
-    catalog already on this machine, never the network."""
-    row = next(row for row in llmbroker.curated_paid() if row.alias == CHAT_ALIAS)
-    return row.provider.api_key_ref
-
-
-def chat_key_available() -> bool:
-    """Return whether llmbroker can resolve the chat key from the environment or ``.env``."""
-    ref = key_ref()
-    # Marimo already runs an event loop on the calling thread.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        refs = pool.submit(asyncio.run, llmbroker.Secrets(".env").refs(prefix=ref)).result()
-    return ref in refs
 
 
 # Functions defined inside Marimo cells get a `_cell_<id>_` prefix on __name__.
@@ -105,45 +120,100 @@ def _tool_schema(fn: Callable[..., object]) -> dict:
     }
 
 
+def _messages(
+    system_prompt: str,
+    history: Sequence[dict[str, str]],
+    user_text: str,
+) -> list[dict]:
+    return [
+        {"role": "system", "content": system_prompt},
+        *(
+            {"role": "assistant" if m["role"] == "model" else "user", "content": m["content"]}
+            for m in history
+        ),
+        {"role": "user", "content": user_text},
+    ]
+
+
+@dataclass
+class _Turn:
+    messages: list[dict]
+    tools: Sequence[Callable[..., object]]
+    tool_has_run: bool = False
+
+    def _tracked(self, fn: Callable[..., object]) -> Callable[..., object]:
+        @functools.wraps(fn)
+        def call(*args: object, **kwargs: object) -> object:
+            self.tool_has_run = True
+            return fn(*args, **kwargs)
+
+        return call
+
+    def ask(self, key: ChatKey) -> str:
+        secrets = llmbroker.DictSecrets({key_ref(): key.value})
+        with (
+            llmbroker.Broker(direct=[CHAT_ALIAS], secrets=secrets) as llms,
+            llms.direct(CHAT_ALIAS) as model,
+        ):
+            result = llmbroker.run_tool_loop(
+                model,
+                self.messages,
+                tools=[_tool_schema(fn) for fn in self.tools],
+                dispatch={tool_name(fn): self._tracked(fn) for fn in self.tools},
+            )
+        return result.text or "*(view updated — see the draft below)*"
+
+
+def _changed_key(rejected: ChatKey) -> ChatKey | None:
+    try:
+        fresh = resolve_chat_key()
+    except (ServerHasNoKeyError, ServerUnreachableError):
+        return None
+    if fresh.value == rejected.value:
+        forget_server_key(fresh)
+        return None
+    return fresh
+
+
+def _answer(turn: _Turn, key: ChatKey, *, may_retry: bool = True) -> ChatReply:
+    try:
+        return ChatReply(turn.ask(key), key_label(key.source))
+    except llmbroker.AuthError:
+        if key.source is KeySource.SERVER:
+            forget_server_key(key)
+            # Repeating a turn whose tools ran would change the draft twice.
+            fresh = _changed_key(key) if may_retry and not turn.tool_has_run else None
+            if fresh is not None:
+                return _answer(turn, fresh, may_retry=False)
+        return ChatReply(_KEY_REJECTED[key.source].format(ref=key_ref()))
+    except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+        return ChatReply(_error_text(exc, key))
+
+
 def run_chat_turn(
     system_prompt: str,
     tools: Sequence[Callable[..., object]],
     history: Sequence[dict[str, str]],
     user_text: str,
-) -> str:
+) -> ChatReply:
     """Send history + user_text to the chat model and return the reply.
 
     history items are {"role": "user"|"model", "content": str}. Provider/network
     errors (including rate limits) are returned as user-facing text, not raised.
     """
-    ref = key_ref()
-    if not chat_key_available():
-        return _NO_KEY.format(ref=ref)
-    schemas = [_tool_schema(fn) for fn in tools]
-    dispatch = {tool_name(fn): fn for fn in tools}
-
-    messages: list[dict] = [{"role": "system", "content": system_prompt}]
-    messages.extend(
-        {"role": "assistant" if m["role"] == "model" else "user", "content": m["content"]}
-        for m in history
-    )
-    messages.append({"role": "user", "content": user_text})
-
     try:
-        with (
-            llmbroker.Broker(direct=[CHAT_ALIAS]) as llms,
-            llms.direct(CHAT_ALIAS) as model,
-        ):
-            result = llmbroker.run_tool_loop(model, messages, tools=schemas, dispatch=dispatch)
-    except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
-        return _error_reply(exc, ref)
-
-    return result.text or "*(view updated — see the draft below)*"
+        key = resolve_chat_key()
+    except ServerHasNoKeyError:
+        return ChatReply(_SERVER_HAS_NO_KEY.format(ref=key_ref()))
+    except ServerUnreachableError:
+        return ChatReply(_SERVER_UNREACHABLE)
+    return _answer(_Turn(_messages(system_prompt, history, user_text), tools), key)
 
 
-def _error_reply(exc: Exception, ref: str) -> str:
+def _error_text(exc: Exception, key: ChatKey) -> str:
     template = next(
         (text for kind, text in _ERROR_REPLIES if isinstance(exc, kind)),
         "**AI error:** {detail}",
     )
-    return template.format(ref=ref, detail=str(exc)[:300])
+    # An HTTP client quotes a header it cannot send, and the key travels in one.
+    return template.format(detail=str(exc).replace(key.value, "***")[:300])

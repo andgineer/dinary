@@ -1,5 +1,6 @@
 """API tests for the /api/analytics endpoints."""
 
+import logging
 import sqlite3
 import tempfile
 from datetime import date, timedelta
@@ -8,7 +9,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import allure
+import pytest
 
+from dinary.analytics_chat import key_ref
 from dinary.api import analytics as analytics_api
 from dinary.config import settings
 from dinary.db import storage
@@ -561,6 +564,85 @@ class TestDbSnapshot:
             snap_con.close()
 
         assert snap_count in (before_count, before_count + 1)
+
+    def test_db_snapshot_holds_no_provider_keys(self, client, tmp_path):
+        """Neither a stored key nor one deleted earlier, which SQLite leaves in free pages."""
+        padding = "x" * 20_000
+        con = storage.get_connection()
+        try:
+            con.execute("PRAGMA secure_delete=OFF")
+            con.execute("CREATE TABLE IF NOT EXISTS llmbroker_secrets (ref TEXT, value TEXT)")
+            con.execute("DELETE FROM llmbroker_secrets")
+            con.execute(
+                "INSERT INTO llmbroker_secrets (ref, value) VALUES"
+                " ('OLD', ?), ('GROQ_API_KEY', 'fake-stored-key-77e1')",
+                [f"{padding}fake-deleted-key-31ab"],
+            )
+            con.execute("DELETE FROM llmbroker_secrets WHERE ref = 'OLD'")
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            con.close()
+        live = storage.DB_PATH.read_bytes()
+        assert b"fake-deleted-key-31ab" in live
+        assert b"fake-stored-key-77e1" in live
+
+        resp = client.get("/api/analytics/db-snapshot")
+
+        assert resp.status_code == 200
+        assert b"fake-" not in resp.content
+        snapshot_path = tmp_path / "snapshot.db"
+        snapshot_path.write_bytes(resp.content)
+        snap_con = sqlite3.connect(snapshot_path)
+        try:
+            assert snap_con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert snap_con.execute("SELECT COUNT(*) FROM llmbroker_secrets").fetchone()[0] == 0
+        finally:
+            snap_con.close()
+        con = storage.get_connection()
+        try:
+            rows = [tuple(row) for row in con.execute("SELECT * FROM llmbroker_secrets")]
+        finally:
+            con.close()
+        assert rows == [("GROQ_API_KEY", "fake-stored-key-77e1")]
+        assert storage.DB_PATH.read_bytes() == live
+
+    def test_db_snapshot_of_a_database_without_the_keys_table(self, client):
+        con = storage.get_connection()
+        try:
+            con.execute("DROP TABLE IF EXISTS llmbroker_secrets")
+        finally:
+            con.close()
+        assert client.get("/api/analytics/db-snapshot").status_code == 200
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat key")
+class TestChatKey:
+    def test_returns_only_the_chat_models_key(self, client, monkeypatch, caplog):
+        monkeypatch.setenv(key_ref(), " fake-chat-key-90cf \n")
+        monkeypatch.setenv("GROQ_API_KEY", "fake-other-key")
+        with caplog.at_level(logging.DEBUG):
+            resp = client.get("/api/analytics/chat-key")
+        assert resp.status_code == 200
+        assert resp.json() == {"key_ref": key_ref(), "key": "fake-chat-key-90cf"}
+        assert resp.headers["Cache-Control"] == "no-store"
+        assert "fake-chat-key-90cf" not in caplog.text
+
+    @pytest.mark.parametrize("value", [None, "  "])
+    def test_answers_404_without_a_key(self, client, monkeypatch, value):
+        monkeypatch.delenv(key_ref(), raising=False)
+        if value is not None:
+            monkeypatch.setenv(key_ref(), value)
+        resp = client.get("/api/analytics/chat-key")
+        assert resp.status_code == 404
+        assert resp.headers["Cache-Control"] == "no-store"
+
+    def test_the_demo_never_gives_a_key(self, client, monkeypatch):
+        monkeypatch.setenv(key_ref(), "fake-chat-key-90cf")
+        monkeypatch.setattr(settings, "llm_key_entry", True)
+        resp = client.get("/api/analytics/chat-key")
+        assert resp.status_code == 404
+        assert "fake-chat-key-90cf" not in resp.text
 
 
 _RECENT = 30

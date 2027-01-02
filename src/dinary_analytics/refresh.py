@@ -71,6 +71,10 @@ def save_server_address(
     set_refresh_requested(True)
 
 
+def _open_owner_only(path: str, flags: int) -> int:
+    return os.open(path, flags, 0o600)
+
+
 def refresh_replica() -> Path:
     """Download a consistent snapshot of the ledger and atomically replace the local replica."""
     db_path = REPLICA_PATH
@@ -80,6 +84,8 @@ def refresh_replica() -> Path:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = db_path.with_suffix(".tmp")
     try:
+        # A file left by an interrupted download would keep its old permissions.
+        tmp_path.unlink(missing_ok=True)
         # app_url comes from the user's local config (set_app_url), not a remote party
         with urllib.request.urlopen(  # noqa: S310 - scheme is whatever the user configured locally
             f"{app_url}/api/analytics/db-snapshot",
@@ -87,7 +93,7 @@ def refresh_replica() -> Path:
         ) as resp:
             if resp.status != 200:
                 raise RefreshError(f"snapshot download returned HTTP {resp.status}")
-            with tmp_path.open("wb") as f:
+            with open(tmp_path, "wb", opener=_open_owner_only) as f:
                 while chunk := resp.read(65536):
                     f.write(chunk)
     except (urllib.error.URLError, OSError, ValueError) as exc:

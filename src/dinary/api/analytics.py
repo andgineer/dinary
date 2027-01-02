@@ -1,5 +1,6 @@
-"""Analytics API: summary, per-event detail and DB snapshot endpoints."""
+"""Analytics API: summary, per-event detail, DB snapshot and chat key endpoints."""
 
+import os
 import sqlite3
 import tempfile
 from collections.abc import Callable
@@ -8,10 +9,11 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from dinary.analytics_chat import key_ref
 from dinary.config import settings
 from dinary.db.receipts import classification_job_counts
 from dinary.db.storage import get_connection, get_db
@@ -353,9 +355,22 @@ def get_analytics_trend(
     }
 
 
+def _remove_provider_keys(copy: sqlite3.Connection) -> None:
+    has_keys_table = copy.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'llmbroker_secrets'",
+    ).fetchone()
+    # Out of WAL, so every change lands in the one file that is sent.
+    copy.execute("PRAGMA journal_mode=DELETE")
+    if has_keys_table:
+        copy.execute("DELETE FROM llmbroker_secrets")
+        copy.commit()
+    # Values deleted here or earlier on the server stay readable in free pages until this.
+    copy.execute("VACUUM")
+
+
 @router.get("/api/analytics/db-snapshot")
 def get_db_snapshot() -> FileResponse:
-    """Return a consistent point-in-time copy of the live ledger as a SQLite file."""
+    """Return a consistent point-in-time copy of the live ledger, without provider keys."""
     source = get_connection()
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
         tmp_path = Path(tmp.name)
@@ -364,6 +379,7 @@ def get_db_snapshot() -> FileResponse:
             target = sqlite3.connect(tmp_path)
             try:
                 source.backup(target)
+                _remove_provider_keys(target)
             finally:
                 target.close()
         except Exception:
@@ -377,3 +393,19 @@ def get_db_snapshot() -> FileResponse:
         filename="dinary-snapshot.db",
         background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
     )
+
+
+@router.get("/api/analytics/chat-key")
+def get_chat_key(response: Response) -> dict[str, str]:
+    """Return the paid key of the analytics chat's model, and no other key."""
+    ref = key_ref()
+    key = os.environ.get(ref, "").strip()
+    # Only the Docker demo lets its user enter keys, and it never gives one out.
+    if settings.llm_key_entry or not key:
+        raise HTTPException(
+            status_code=404,
+            detail="No key for the analytics chat",
+            headers={"Cache-Control": "no-store"},
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return {"key_ref": ref, "key": key}

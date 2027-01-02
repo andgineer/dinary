@@ -17,6 +17,7 @@ def _():
     import polars as pl
 
     from dinary_analytics.charts import make_basket_chart, make_chart_pair, make_event_chart
+    from dinary_analytics.chat_key import chat_badge
     from dinary_analytics.connection import (
         accounting_currency,
         ledger_schema,
@@ -24,7 +25,7 @@ def _():
         open_ledger,
         open_ledger_restricted,
     )
-    from dinary_analytics.llm import chat_key_available, key_ref, run_chat_turn
+    from dinary_analytics.llm import run_chat_turn
     from dinary_analytics.paths import MCP_PORT
     from dinary_analytics.refresh import get_app_url, save_server_address
     from dinary_analytics.settings import (
@@ -45,7 +46,7 @@ def _():
         MCP_PORT,
         accounting_currency,
         alt,
-        chat_key_available,
+        chat_badge,
         contextlib,
         date,
         datetime,
@@ -56,7 +57,6 @@ def _():
         get_app_url,
         get_config_json,
         json,
-        key_ref,
         ledger_schema,
         load_pinned_view_frames,
         load_query,
@@ -903,6 +903,8 @@ def _(chat_history, clear_chat, draft_chart_blocks, mo, pending, retry_last):
             _blocks.append(mo.callout(mo.md(f"**You:** {_m['content']}"), kind="neutral"))
         else:
             _blocks.append(mo.md(f"**Analyst:** {_m['content']}"))
+            if _m.get("answered_by"):
+                _blocks.append(mo.md(f"<small>Answered by: {_m['answered_by']}</small>"))
 
     _blocks.extend(draft_chart_blocks)
 
@@ -959,7 +961,7 @@ def _(
             [
                 *_job["base"],
                 {"role": "user", "content": _job["text"]},
-                {"role": "model", "content": _reply},
+                {"role": "model", "content": _reply.text, "answered_by": _reply.answered_by},
             ],
         )
         set_pending(None)
@@ -967,7 +969,7 @@ def _(
 
 
 @app.cell
-def _(ai_status, input_ver, mo, send_message):
+def _(chat_badge, input_ver, mo, send_message):
     _ = input_ver()  # recreate the input after each send to clear it
     msg_input = mo.ui.text_area(placeholder="Ask the analyst…", full_width=True, rows=2)
     _send_btn = mo.ui.button(
@@ -975,7 +977,20 @@ def _(ai_status, input_ver, mo, send_message):
         kind="success",
         on_click=lambda _v: send_message(msg_input.value),
     )
-    mo.vstack([ai_status, mo.hstack([msg_input, _send_btn], widths=[8, 1], align="end")])
+    _badge = mo.md(chat_badge()).style(
+        {
+            "border": "1px solid #d97706",
+            "border-radius": "999px",
+            "padding": "0.1rem 0.75rem",
+            "font-size": "0.85rem",
+        },
+    )
+    mo.vstack(
+        [
+            mo.hstack([_badge], justify="start"),
+            mo.hstack([msg_input, _send_btn], widths=[8, 1], align="end"),
+        ],
+    )
     return (msg_input,)
 
 
@@ -1062,14 +1077,7 @@ def _(
 
 
 @app.cell
-def _(category_order, chat_key_available, currency, key_ref, ledger_schema_sql, mo):
-    if not chat_key_available():
-        ai_status = mo.callout(
-            mo.md(f"**No key for the AI chat** — add `{key_ref()}` to `.deploy/.env`."),
-            kind="warn",
-        )
-    else:
-        ai_status = mo.md("")
+def _(category_order, currency, ledger_schema_sql):
     _top10 = category_order[:-1]
     _top10_sql = ", ".join(f"'{c}'" for c in _top10)
     ai_system_prompt = (
@@ -1124,7 +1132,7 @@ def _(category_order, chat_key_available, currency, key_ref, ledger_schema_sql, 
         "button. Never ask the user to name categories, events or tags; do it from data.\n\n"
         "Schema:\n" + ledger_schema_sql
     )
-    return ai_status, ai_system_prompt
+    return (ai_system_prompt,)
 
 
 @app.cell

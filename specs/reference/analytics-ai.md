@@ -27,6 +27,7 @@ src/dinary_analytics/
   connection.py       # read-only DuckDB ATTACH to the ledger replica; ledger schema and currency
   ai_service.py       # background app: MCP server + health/refresh-now HTTP routes
   refresh.py          # replica-refresh daemon
+  chat_key.py         # the chat's API key: this computer first, then the server
   llm.py              # chat turn against the paid model
   views.py            # basket view data
   charts.py           # chart builders
@@ -53,10 +54,11 @@ These files live side by side in the platform-specific local app-data directory
 ### Ledger replica
 
 Read-only SQLite replica of the dinary server DB, refreshed by a background daemon
-that periodically downloads a consistent snapshot over HTTP from the dinary server —
+that periodically downloads a consistent snapshot over HTTP from the dinary server, with
+the provider keys removed from it —
 on its own schedule, independently of `inv analytics`, and on demand via the
 dashboard's refresh control. DuckDB opens it with `ATTACH ... (READ_ONLY)` — never
-writable.
+writable. The downloaded file is readable by its owner only.
 
 ### analytics.sqlite — SQLite
 
@@ -82,11 +84,29 @@ DuckDB-WASM without rewrite.
 the free provider pool the receipt pipeline runs on. It calls one model from
 llmbroker's curated paid catalog by the `"gpt-fast"` alias, so a new model version
 reaches the chat without a dinary change. There is no failover: a rate limit or an
-outage of that model is reported in the chat and the user retries. The model's key
-resolves from the dashboard process's environment, which the launcher fills from the
-deploy env file, so analytics reads neither the server nor its database. The
-request/response transport and tool-calling loop are shared with the server's LLM
-broker. The model executes DuckDB queries via tool calls.
+outage of that model is reported in the chat and the user retries. The request/response
+transport and tool-calling loop are shared with the server's LLM broker. The model
+executes DuckDB queries via tool calls.
+
+**The chat's key.** A new analytics computer needs only the server address. A key set on
+this computer wins; the launcher takes it from the deploy env file. Otherwise analytics
+asks the server for the key at the first question, keeps it in memory until analytics
+closes, and never stores it. A failed request is not remembered: the next question asks
+again. When the provider rejects the server's key, analytics asks the server once more and
+repeats the question with a changed key, but only if the model has not run a tool yet,
+because a repeated tool call would change the draft twice.
+
+The server gives out only the chat model's key, never the keys of the free pool, and gives
+out none in the demo. It has no login, so whoever can open the server can read that key,
+as they can read the ledger; the private network is the protection of both.
+
+The chat tells three failures apart: the server has no key, the server is unreachable, and
+the provider rejected the key. The charts work in all three.
+
+**Paid use is always visible.** A badge at the chat input names the paid key the next
+question will use, its provider, and whether it comes from this computer or from the
+server. It is shown before the first question and without contacting the server, so a slow
+server does not hold up the page. Every answer also names the key that paid for it.
 
 **What the model is told about the ledger.** The schema of the bookkeeping tables —
 expenses, categories, category groups, events, tags, income, exchange rates, stores,
@@ -155,8 +175,9 @@ achievable without rewrite.
 - `analytics.sqlite` is the sole write target for pinned views and dashboard selections.
 - SQL written by a model, in the dashboard chat or through an MCP client, runs against the
   bookkeeping tables only: it cannot see any other table, read or write any file, or load
-  an extension. The snapshot itself is a full copy of the server database, so the replica
-  file is to be treated as holding the server's secrets.
+  an extension.
+- The ledger snapshot holds no provider keys, neither stored ones nor remains of deleted ones.
+- Analytics gets the chat key from the server on demand and never stores it.
 
 ---
 

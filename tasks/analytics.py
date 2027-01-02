@@ -6,7 +6,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 from invoke import task
 
-from dinary_analytics.llm import key_ref
+from dinary.analytics_chat import key_ref
 from dinary_analytics.paths import MCP_PORT
 from tasks.devtools.constants import LOCAL_ENV_PATH
 
@@ -37,14 +37,14 @@ def _ensure_dinary_ai(c) -> None:
 def _llm_api_keys() -> dict[str, str]:
     """Resolve the chat model's key from ``.deploy/.env``, keyed by its ref.
 
-    The analytics broker inside the marimo process resolves the key from its own
-    environment by that exact ref name, so the value must be exported under it
-    unchanged. The value comes from the env *file*, not the process environment.
+    The dashboard looks the key up in its own environment by that exact ref name, so
+    the value must be exported under it unchanged. The value comes from the env
+    *file*, not the process environment.
     """
     ref = key_ref()
     value = dotenv_values(LOCAL_ENV_PATH).get(ref)
     if not value:
-        print(f"Warning: no key in {LOCAL_ENV_PATH} for: {ref}")
+        print(f"No {ref} in {LOCAL_ENV_PATH} — the AI chat will ask the server for its key.")
         return {}
     return {ref: value}
 
@@ -54,8 +54,6 @@ def analytics(c, port=_DEFAULT_MARIMO_PORT):
     """Ensure dinary-ai is running, then open Marimo dashboard."""
     _ensure_dinary_ai(c)
     extra_env = _llm_api_keys()
-    if not extra_env:
-        print("Warning: no LLM API key resolved — AI chat disabled.")
     c.run(
         f"uv run marimo run {_NOTEBOOKS_DIR / 'dashboard.py'} --port {port} --no-token "
         "--no-skew-protection",

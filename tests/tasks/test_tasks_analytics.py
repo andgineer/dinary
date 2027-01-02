@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import allure
 import pytest
 
-from dinary_analytics.llm import key_ref
+from dinary.analytics_chat import key_ref
 from dinary_analytics.paths import MCP_PORT
 from tasks.analytics import _ensure_dinary_ai, _llm_api_keys
 
@@ -93,11 +93,13 @@ def test_llm_api_keys_exports_the_key_under_its_own_name(tmp_path, monkeypatch):
 
 @allure.epic("Analytics")
 @allure.feature("Analytics dashboard")
-def test_llm_api_keys_warns_when_the_key_is_missing(tmp_path, monkeypatch, capsys):
+def test_a_missing_local_key_leaves_the_chat_to_the_server_key(tmp_path, monkeypatch, capsys):
     _write_env(tmp_path, monkeypatch, "GROQ_API_KEY=free\n")
 
     assert _llm_api_keys() == {}
-    assert key_ref() in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "will ask the server" in printed
+    assert "Warning" not in printed
 
 
 @allure.epic("Analytics")

@@ -8,7 +8,9 @@ import httpx
 import llmbroker
 import pytest
 
-from dinary_analytics.llm import CHAT_ALIAS, key_ref, run_chat_turn
+import dinary_analytics.chat_key as chat_key_module
+from dinary.analytics_chat import CHAT_ALIAS, key_ref
+from dinary_analytics.llm import run_chat_turn
 
 from _llmbroker_support import FakeProviders, response, route_provider_http, serve_bundled_presets
 
@@ -46,7 +48,7 @@ def test_a_chat_turn_runs_its_tools_on_the_chat_model(providers, caplog):
     with caplog.at_level(logging.INFO, logger="llmbroker"):
         reply = run_chat_turn("Use add for arithmetic.", [_add], [], "2+3?")
 
-    assert reply == "sum is 5"
+    assert reply.text == "sum is 5"
     assert len(providers.bodies) == 2
     for body in providers.bodies:
         assert body["model"] == chat_model.model
@@ -72,15 +74,23 @@ def test_a_chat_turn_runs_its_tools_on_the_chat_model(providers, caplog):
 def test_a_provider_failure_reaches_the_user_as_text(providers, response, expected):
     providers.reply = lambda _body: response
 
-    assert expected in run_chat_turn("system", [_add], [], "2+3?")
+    assert expected in run_chat_turn("system", [_add], [], "2+3?").text
 
 
 @allure.epic("Analytics")
 @allure.feature("llmbroker contract")
-def test_a_missing_key_is_reported_before_any_call(providers, monkeypatch):
+def test_the_server_key_reaches_the_provider_and_no_file(providers, monkeypatch, tmp_path, caplog):
     monkeypatch.delenv(key_ref(), raising=False)
+    monkeypatch.setattr(chat_key_module, "_server_keys", {})
+    monkeypatch.setattr(chat_key_module, "get_app_url", lambda: "https://dinary-host.ts.net")
+    monkeypatch.setattr(chat_key_module, "_request_server_key", lambda _url: "fake-from-server")
+    providers.reply = lambda _body: response("hello")
 
-    reply = run_chat_turn("system", [_add], [], "2+3?")
+    with caplog.at_level(logging.DEBUG):
+        reply = run_chat_turn("system", [], [], "hi")
 
-    assert key_ref() in reply
-    assert providers.bodies == []
+    assert reply.text == "hello"
+    assert providers.authorizations == ["Bearer fake-from-server"]
+    assert "fake-from-server" not in caplog.text
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert not any(b"fake-from-server" in path.read_bytes() for path in written)

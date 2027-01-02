@@ -11,6 +11,7 @@ whatever test runs next; each such test ``join()``s the thread before asserting.
 
 import json
 import logging
+import stat
 import sys
 import threading
 import time
@@ -131,6 +132,23 @@ def test_refresh_replica_returns_path(tmp_path, monkeypatch):
     result = refresh_replica()
     assert result == db_path
     assert db_path.read_bytes() == body
+
+
+@allure.epic("Analytics")
+@allure.feature("Refresh Daemon")
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_refresh_replica_is_readable_by_its_owner_only(tmp_path, monkeypatch):
+    db_path = tmp_path / "replica.db"
+    for existing in (db_path, db_path.with_suffix(".tmp")):
+        existing.write_bytes(b"old")
+        existing.chmod(0o644)
+    monkeypatch.setattr(refresh_module, "REPLICA_PATH", db_path)
+    monkeypatch.setattr(refresh_module, "get_app_url", lambda: "https://dinary-host.ts.net")
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_a, **_k: _FakeResponse(200, _VALID_HEADER)
+    )
+
+    assert stat.S_IMODE(refresh_replica().stat().st_mode) == 0o600
 
 
 @allure.epic("Analytics")

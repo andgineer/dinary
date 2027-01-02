@@ -15,7 +15,7 @@ Ask things like:
 - *"How much did I spend at Lidl this year, across all its shops?"*
 - *"How much did coffee beans cost me this year?"*
 
-The analyst knows your full expense history, categories, events and tags, and the stores and items of your scanned receipts. It queries a copy of your ledger kept on your own machine. To answer, it sends your question and the query results it needs to the AI model's provider (OpenAI); the charts work without sending anything.
+The analyst knows your full expense history, categories, events and tags, and the stores and items of your scanned receipts. It queries a copy of your ledger kept on your own machine. To answer, it sends your question, the conversation so far, the description of the ledger's tables and the query results it needs directly from your computer to the AI model's provider, the company **OpenAI**; the charts work without sending anything.
 
 ## Charts
 
@@ -34,6 +34,15 @@ Ask the analyst to rebuild your spending into baskets and it proposes a chart of
 
 ## Setup
 
-The chat requires `OPENAI_API_KEY` in `.deploy/.env` — it runs on one paid OpenAI model, not the free providers the receipt pipeline uses. Without the key, the charts still work — only the chat shows a warning.
+A new computer needs only the address of your Dinary server; the page asks for it on the first start.
+
+The chat runs on one paid OpenAI model, not the free providers the receipt pipeline uses. It takes the key `OPENAI_API_KEY` from one of two places:
+
+1. **This computer** — the key in the local `.deploy/.env`. When it is there, it is always the one used.
+2. **Your server** — otherwise the chat asks the server for the key at your first question and keeps it in memory until you close the analyst. It is never saved on this computer.
+
+To give the server the key, add `OPENAI_API_KEY` to `.deploy/.env` on the computer you deploy from and run `uv run inv deploy`. The server has no login, so anyone who can open it can also read this key: keep the server on your private network.
+
+The badge above the question box shows that the chat is paid and where its key comes from, for example **Paid API key · OpenAI · from the server**. Every answer repeats it. Without a working key the chat says what is wrong — the server has no key, the server is unreachable, or OpenAI rejected the key — and the charts still work.
 
 The **year comparison**, **tag**, and **tag year** selectors remember your last choice across restarts. The **event** selector always opens on the most recent completed event.

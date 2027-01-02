@@ -24,7 +24,7 @@ import dinary_analytics.notebooks.dashboard as _dash_module
 import dinary_analytics.settings as settings_module
 from dinary_analytics.charts import ChartSize, make_basket_chart, make_chart_pair, make_event_chart
 from dinary_analytics.connection import open_ledger
-from dinary_analytics.llm import tool_name
+from dinary_analytics.llm import ChatReply, tool_name
 from dinary_analytics.views import (
     drill_down_view,
     duplicate_basket_name,
@@ -299,11 +299,8 @@ def test_chat_prompt_cell_names_the_ledger_currency_and_schema():
     cell = next(c for c in cells if "ai_system_prompt" in c.defs)
     _, defs = cell.run(
         category_order=["food", "Other"],
-        chat_key_available=lambda: True,
         currency="RSD",
-        key_ref=lambda: "SOME_KEY",
         ledger_schema_sql="CREATE TABLE expenses (id INTEGER);",
-        mo=mo,
     )
 
     assert "is in RSD (the accounting currency)" in defs["ai_system_prompt"]
@@ -819,13 +816,13 @@ def test_chat_input_cell_builds():
     input_cell = next(c for c in cells if "msg_input" in c.defs)
 
     output, defs = input_cell.run(
-        ai_status=mo.md(""),
+        chat_badge=lambda: "Paid API key · OpenAI · from the server",
         input_ver=lambda: 0,
         mo=mo,
         send_message=lambda _t: None,
     )
 
-    assert output is not None
+    assert "Paid API key · OpenAI · from the server" in output.text
     assert defs["msg_input"] is not None
 
 
@@ -896,6 +893,17 @@ def test_chat_log_cell_empty_pending_and_populated():
     assert _run_log(chat_history=[], pending={"text": "hi"}) is not None
     msgs = [{"role": "user", "content": "hi"}, {"role": "model", "content": "hello"}]
     assert _run_log(chat_history=msgs, pending=None) is not None
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+def test_chat_log_names_what_answered_each_reply():
+    """A failed turn has no such line: nothing answered it."""
+    answered = {"role": "model", "content": "hello", "answered_by": "Paid API key · OpenAI"}
+    failed = {"role": "model", "content": "**No key.**", "answered_by": None}
+    output = _run_log(chat_history=[answered, failed], pending=None)
+    assert output.text.count("Answered by:") == 1
+    assert "Answered by: Paid API key · OpenAI" in output.text
 
 
 @allure.epic("Analytics")
@@ -975,7 +983,7 @@ def test_llm_runner_cell_runs_pending_turn():
     def _fake_turn(system_prompt, tools, hist, user_text):
         captured["hist"] = hist
         captured["user_text"] = user_text
-        return "the reply"
+        return ChatReply("the reply", "Paid API key")
 
     _runner_cell().run(
         ai_system_prompt="system",
@@ -992,7 +1000,7 @@ def test_llm_runner_cell_runs_pending_turn():
     assert set_calls["history"] == [
         *base,
         {"role": "user", "content": "now"},
-        {"role": "model", "content": "the reply"},
+        {"role": "model", "content": "the reply", "answered_by": "Paid API key"},
     ]
     assert set_calls["pending"] is None
 

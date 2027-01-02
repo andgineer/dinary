@@ -1,6 +1,5 @@
 """Tests for the analytics LLM chat turn (dinary_analytics.llm)."""
 
-import asyncio
 import json
 
 import allure
@@ -9,14 +8,11 @@ import llmbroker
 import pytest
 from llmbroker.direct import DirectClient
 
+import dinary_analytics.chat_key as chat_key_module
 import dinary_analytics.llm as llm_module
-from dinary_analytics.llm import (
-    CHAT_ALIAS,
-    _tool_schema,
-    key_ref,
-    run_chat_turn,
-    tool_name,
-)
+from dinary.analytics_chat import CHAT_ALIAS, key_ref
+from dinary_analytics.chat_key import ServerHasNoKeyError, ServerUnreachableError
+from dinary_analytics.llm import ChatReply, _tool_schema, run_chat_turn, tool_name
 
 
 class _Reply:
@@ -44,6 +40,7 @@ class _StubBroker:
         self.client = client
         self.declared: list[str] = []
         self.requested: list[str] = []
+        self.keys: list[str] = []
         self.closed = False
 
     def direct(self, alias: str) -> object:
@@ -61,8 +58,9 @@ class _StubBroker:
 def broker(monkeypatch):
     stub = _StubBroker(_StubClient())
 
-    def _build(*, direct):
+    def _build(*, direct, secrets):
         stub.declared = list(direct)
+        stub.keys.append(secrets._mapping[key_ref()])
         return stub
 
     monkeypatch.setattr(llm_module.llmbroker, "Broker", _build)
@@ -110,59 +108,161 @@ def test_tool_schema_types_and_required():
     assert set(fn["parameters"]["required"]) == {"baskets", "default_basket"}
 
 
-@allure.epic("Analytics")
-@allure.feature("Chat")
-def test_run_chat_turn_without_a_key(tmp_path, monkeypatch, broker):
+class _ServerKeys:
+    """Hands out ``answers`` in order, one per request to the server."""
+
+    def __init__(self, *answers: str | Exception) -> None:
+        self.answers = list(answers)
+        self.requests = 0
+
+    def __call__(self, _app_url: str) -> str:
+        self.requests += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@pytest.fixture
+def server_keys(tmp_path, monkeypatch):
     monkeypatch.delenv(key_ref(), raising=False)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(chat_key_module, "_server_keys", {})
+    monkeypatch.setattr(chat_key_module, "get_app_url", lambda: "https://dinary-host.ts.net")
+
+    def _serve(*answers: str | Exception) -> _ServerKeys:
+        keys = _ServerKeys(*answers)
+        monkeypatch.setattr(chat_key_module, "_request_server_key", keys)
+        return keys
+
+    return _serve
+
+
+def _reject(monkeypatch, broker, *rejected: str, tool_first: bool = False):
+    """Make the provider refuse the ``rejected`` keys, after one tool call if asked."""
+
+    def _loop(_llms, _messages, *, tools, dispatch):  # noqa: ARG001
+        if tool_first:
+            dispatch["change_draft"]()
+        if broker.keys[-1] in rejected:
+            raise llmbroker.AuthError("401", status=401)
+        return _Reply("the answer")
+
+    monkeypatch.setattr(llm_module.llmbroker, "run_tool_loop", _loop)
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (ServerHasNoKeyError(), "The server has no key"),
+        (ServerUnreachableError(), "server is unreachable"),
+    ],
+)
+def test_run_chat_turn_without_a_key_says_why(server_keys, broker, failure, expected):
+    server_keys(failure)
     reply = run_chat_turn("system", [], [], "hi")
-    assert "No key for the AI chat" in reply
-    assert key_ref() in reply
+    assert expected in reply.text
+    assert reply.answered_by is None
     assert broker.requested == []
 
 
 @allure.epic("Analytics")
 @allure.feature("Chat")
-def test_chat_key_available_also_sees_a_dotenv_beside_the_cwd(tmp_path, monkeypatch):
-    """The gate refuses the call outright, so missing a source the broker does read
-    would disable a chat that works."""
-    monkeypatch.delenv(key_ref(), raising=False)
-    monkeypatch.chdir(tmp_path)
-    assert llm_module.chat_key_available() is False
+def test_every_answer_names_the_key_that_paid_for_it(server_keys, monkeypatch, broker):
+    _reject(monkeypatch, broker)
+    server_keys("from-server")
+    reply = run_chat_turn("system", [], [], "hi")
+    assert reply == ChatReply("the answer", "Paid API key · OpenAI · from the server")
 
-    (tmp_path / ".env").write_text(f"{key_ref()}=from-file\n")
-    assert llm_module.chat_key_available() is True
-
-
-@allure.epic("Analytics")
-@allure.feature("Chat")
-def test_chat_key_available_in_a_running_event_loop(tmp_path, monkeypatch):
-    """Marimo can pick up a file key when the exported value is blank."""
-    ref = key_ref()
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv(ref, "   ")
-    monkeypatch.setenv(f"{ref}_OTHER", "unrelated")
-
-    async def check():
-        assert llm_module.chat_key_available() is False
-        (tmp_path / ".env").write_text(f"{ref}=from-file\n")
-        assert llm_module.chat_key_available() is True
-
-    asyncio.run(check())
+    _with_key(monkeypatch)
+    reply = run_chat_turn("system", [], [], "hi")
+    assert reply == ChatReply("the answer", "Paid API key · OpenAI · from this computer")
+    assert broker.keys == ["from-server", "k1"]
 
 
 @allure.epic("Analytics")
 @allure.feature("Chat")
-def test_chat_key_available_ignores_a_blank_key(tmp_path, monkeypatch):
-    """`llmbroker env` writes bare `KEY=` lines; an unfilled one is not a key."""
-    monkeypatch.delenv(key_ref(), raising=False)
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text(f"{key_ref()}=\n")
-    assert llm_module.chat_key_available() is False
+def test_a_rejected_server_key_is_replaced_once(server_keys, monkeypatch, broker):
+    keys = server_keys("old", "new")
+    _reject(monkeypatch, broker, "old")
+    assert run_chat_turn("system", [], [], "hi").text == "the answer"
+    assert run_chat_turn("system", [], [], "again").text == "the answer"
+    assert broker.keys == ["old", "new", "new"]
+    assert keys.requests == 2
 
-    # llmbroker strips before deciding, so whitespace is absent to it too.
-    (tmp_path / ".env").write_text(f'{key_ref()}="   "\n')
-    assert llm_module.chat_key_available() is False
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+@pytest.mark.parametrize(
+    ("answers", "sent"),
+    [
+        (("old", "old"), ["old"]),
+        (("old", "new"), ["old", "new"]),
+        (("old", ServerUnreachableError()), ["old"]),
+        (("old", ServerHasNoKeyError()), ["old"]),
+    ],
+)
+def test_a_server_key_that_stays_rejected_is_reported(
+    server_keys, monkeypatch, broker, answers, sent
+):
+    keys = server_keys(*answers, "fixed")
+    _reject(monkeypatch, broker, "old", "new")
+    reply = run_chat_turn("system", [], [], "hi")
+    assert "rejected the key from the server" in reply.text
+    assert reply.answered_by is None
+    assert broker.keys == sent
+    assert keys.requests == 2
+
+    # The rejected key is not kept, so a repaired server is picked up by the next question.
+    assert run_chat_turn("system", [], [], "again").text == "the answer"
+    assert broker.keys == [*sent, "fixed"]
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+def test_a_turn_whose_tool_ran_is_not_repeated(server_keys, monkeypatch, broker):
+    calls = []
+
+    def change_draft() -> str:
+        calls.append("changed")
+        return "ok"
+
+    keys = server_keys("old", "new")
+    _reject(monkeypatch, broker, "old", tool_first=True)
+    reply = run_chat_turn("system", [change_draft], [], "hi")
+    assert "rejected the key from the server" in reply.text
+    assert calls == ["changed"]
+    assert keys.requests == 1
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+def test_a_rejected_local_key_points_to_the_local_file(server_keys, monkeypatch, broker):
+    keys = server_keys("unused")
+    _with_key(monkeypatch)
+    _reject(monkeypatch, broker, "k1")
+    reply = run_chat_turn("system", [], [], "hi")
+    assert "rejected the key from this computer" in reply.text
+    assert key_ref() in reply.text
+    assert ".deploy/.env" in reply.text
+    assert broker.keys == ["k1"]
+    assert keys.requests == 0
+
+
+@allure.epic("Analytics")
+@allure.feature("Chat")
+def test_an_error_that_quotes_the_key_is_masked(monkeypatch, broker):  # noqa: ARG001
+    monkeypatch.setenv(key_ref(), "secret-marker")
+
+    def _raise(*_a, **_k):
+        raise ValueError("Illegal header value b'Bearer secret-marker'")
+
+    monkeypatch.setattr(llm_module.llmbroker, "run_tool_loop", _raise)
+    reply = run_chat_turn("system", [], [], "hi")
+    assert "Illegal header value" in reply.text
+    assert "secret-marker" not in reply.text
 
 
 @allure.epic("Analytics")
@@ -179,7 +279,7 @@ def test_run_chat_turn_drives_the_direct_client(monkeypatch, broker):
     monkeypatch.setattr(llm_module.llmbroker, "run_tool_loop", _fake_loop)
     reply = run_chat_turn("system", [], [{"role": "model", "content": "earlier"}], "now")
 
-    assert reply == "the answer"
+    assert reply.text == "the answer"
     assert broker.declared == [CHAT_ALIAS]
     assert broker.requested == [CHAT_ALIAS]
     assert captured["llms"] is broker.client
@@ -227,7 +327,7 @@ def test_run_chat_turn_round_trips_tool_calls(monkeypatch, broker):
 
     reply = run_chat_turn("system", [add], [], "2+3?")
 
-    assert reply == "sum is 5"
+    assert reply.text == "sum is 5"
     assert len(bodies) == 2
     assert bodies[0]["tools"][0]["function"]["name"] == "add"
     assert bodies[1]["messages"][-1] == {"role": "tool", "tool_call_id": "c1", "content": "5"}
@@ -241,7 +341,6 @@ def test_run_chat_turn_round_trips_tool_calls(monkeypatch, broker):
         (llmbroker.RateLimitError("429", status=429), "rate-limited"),
         (llmbroker.LLMTimeoutError("slow"), "did not answer in time"),
         (llmbroker.AuthError("401", status=401), "rejected the key"),
-        (llmbroker.MissingKeyError("no key"), "No key for the AI chat"),
         (llmbroker.ProviderError("500 boom", status=500), "AI model unavailable:** 500 boom"),
         (llmbroker.ToolLoopLimitError("8 steps"), "without answering"),
         (ValueError("bad"), "AI error:** bad"),
@@ -255,7 +354,8 @@ def test_run_chat_turn_reports_errors_as_text(monkeypatch, broker, error, expect
 
     monkeypatch.setattr(llm_module.llmbroker, "run_tool_loop", _raise)
     reply = run_chat_turn("system", [], [], "now")
-    assert expected in reply
+    assert expected in reply.text
+    assert reply.answered_by is None
     assert broker.closed
 
 
@@ -265,14 +365,4 @@ def test_run_chat_turn_empty_reply_falls_back(monkeypatch, broker):  # noqa: ARG
     _with_key(monkeypatch)
     monkeypatch.setattr(llm_module.llmbroker, "run_tool_loop", lambda *_a, **_k: _Reply(""))
     reply = run_chat_turn("system", [], [], "now")
-    assert "view updated" in reply
-
-
-@allure.epic("Analytics")
-@allure.feature("Chat")
-def test_key_ref_comes_from_the_paid_catalog():
-    """The launcher exports the key by this exact name, so it has to be the one the
-    broker will look for — read from the copy on this machine, never the network."""
-    row = next(row for row in llmbroker.curated_paid() if row.alias == CHAT_ALIAS)
-    assert key_ref() == row.provider.api_key_ref
-    assert key_ref()
+    assert "view updated" in reply.text
