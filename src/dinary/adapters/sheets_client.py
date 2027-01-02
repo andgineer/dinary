@@ -14,6 +14,10 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 # metadata so a leaked gspread token cannot read file listings elsewhere.
 _DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.metadata.readonly"]
 
+# gspread waits forever by default. Kept long because Sheets may still apply
+# a write after the client gives up on it.
+_REQUEST_TIMEOUT_SEC = 120.0
+
 _gc: gspread.Client | None = None
 # Guards lazy init against concurrent first-touch: two threads racing can both
 # find _gc=None and both parse the service-account JSON. The lock prevents the
@@ -31,7 +35,9 @@ def _get_client() -> gspread.Client:
                 str(settings.google_sheets_credentials_path),
                 scopes=SCOPES,
             )
-            _gc = gspread.authorize(creds)
+            client = gspread.authorize(creds)
+            client.set_timeout(_REQUEST_TIMEOUT_SEC)
+            _gc = client
     return _gc
 
 

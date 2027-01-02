@@ -107,6 +107,11 @@ Poisoned jobs are therefore reported by the healthcheck as a whole-queue count. 
 only the newest expense would let the alert clear itself as soon as any later expense logged
 successfully, hiding the stuck jobs permanently.
 
+A Sheets request that gets no answer for 2 minutes is abandoned and counts as a transient failure,
+so a silently dead connection cannot stop the exports. The limit is long on purpose: Google may
+still apply a write after the client has given up on it, and the next sweep must not read the sheet
+before that happens.
+
 ## Idempotency — column J
 
 A Sheets API call may succeed on the server even if the response is never received. Every
