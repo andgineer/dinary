@@ -1,17 +1,13 @@
 """Where the analytics chat gets its API key: this computer first, then the dinary server."""
 
-import asyncio
-import contextlib
 import http.client
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
-
-import llmbroker
 
 from dinary.analytics_chat import key_ref, provider_label
 from dinary_analytics.refresh import get_app_url
@@ -47,15 +43,7 @@ _server_keys: dict[str, str] = {}
 
 def local_key() -> str | None:
     """Return the key set on this computer, or None when it is absent or blank."""
-
-    async def resolve() -> str | None:
-        with contextlib.suppress(KeyError):
-            return (await llmbroker.Secrets(".env").resolve(key_ref())).strip()
-        return None
-
-    # Marimo already runs an event loop on the calling thread.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(lambda: asyncio.run(resolve())).result()
+    return os.environ.get(key_ref(), "").strip() or None
 
 
 def _request_server_key(app_url: str) -> str:

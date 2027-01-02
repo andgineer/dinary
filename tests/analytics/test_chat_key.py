@@ -1,6 +1,5 @@
 """Where the analytics chat key comes from: this computer, else the dinary server."""
 
-import asyncio
 import http.client
 import io
 import json
@@ -70,27 +69,16 @@ def test_the_local_key_wins_and_the_server_is_not_asked(server, monkeypatch):
     assert server.urls == []
 
 
-def test_a_dotenv_beside_the_cwd_is_a_local_key(server, tmp_path):
+def test_a_dotenv_beside_the_cwd_is_not_a_local_key(server, tmp_path):
     (tmp_path / ".env").write_text(f"{key_ref()}=from-file\n")
-    assert resolve_chat_key() == ChatKey("from-file", KeySource.LOCAL)
+    assert resolve_chat_key() == ChatKey(_FAKE_KEY, KeySource.SERVER)
+    assert chat_badge().endswith(KeySource.SERVER)
 
 
-@pytest.mark.parametrize("line", ["=\n", '="   "\n'])
-def test_a_blank_local_key_is_no_key(server, monkeypatch, tmp_path, line):
-    monkeypatch.setenv(key_ref(), "  ")
-    monkeypatch.setenv(f"{key_ref()}_OTHER", "unrelated")
-    (tmp_path / ".env").write_text(key_ref() + line)
+@pytest.mark.parametrize("value", ["", "  "])
+def test_a_blank_local_key_is_no_key(server, monkeypatch, value):
+    monkeypatch.setenv(key_ref(), value)
     assert resolve_chat_key().source is KeySource.SERVER
-
-
-def test_the_local_key_is_found_inside_a_running_event_loop(server, monkeypatch):
-    """Marimo runs its cells inside one."""
-    monkeypatch.setenv(key_ref(), "local")
-
-    async def check() -> ChatKey:
-        return resolve_chat_key()
-
-    assert asyncio.run(check()).value == "local"
 
 
 def test_one_request_serves_several_questions(server):

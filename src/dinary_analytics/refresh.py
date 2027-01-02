@@ -1,5 +1,6 @@
 """Background daemon that refreshes the local ledger replica from the dinary server."""
 
+import contextlib
 import http.client
 import json
 import logging
@@ -76,43 +77,46 @@ def _open_owner_only(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+def _download_snapshot(app_url: str, tmp_path: Path) -> None:
+    # app_url comes from the user's local config (set_app_url), not a remote party
+    with urllib.request.urlopen(  # noqa: S310 - scheme is whatever the user configured locally
+        f"{app_url}/api/analytics/db-snapshot",
+        timeout=60,
+    ) as resp:
+        if resp.status != 200:
+            raise RefreshError(f"snapshot download returned HTTP {resp.status}")
+        with open(tmp_path, "wb", opener=_open_owner_only) as f:
+            while chunk := resp.read(65536):
+                f.write(chunk)
+        # Reading in chunks ends without an error when the connection is cut.
+        announced = int(resp.headers.get("Content-Length") or 0)
+    received = tmp_path.stat().st_size
+    if received < announced:
+        raise OSError(f"the connection was cut after {received} of {announced} bytes")
+    with tmp_path.open("rb") as f:
+        if f.read(len(_SQLITE_MAGIC_HEADER)) != _SQLITE_MAGIC_HEADER:
+            raise RefreshError("downloaded snapshot is not a valid SQLite database")
+
+
 def refresh_replica() -> Path:
     """Download a consistent snapshot of the ledger and atomically replace the local replica."""
     db_path = REPLICA_PATH
     app_url = get_app_url()
     if app_url is None:
         raise RefreshError("no server address is configured yet")
-    db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = db_path.with_suffix(".tmp")
     try:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         # A file left by an interrupted download would keep its old permissions.
         tmp_path.unlink(missing_ok=True)
-        # app_url comes from the user's local config (set_app_url), not a remote party
-        with urllib.request.urlopen(  # noqa: S310 - scheme is whatever the user configured locally
-            f"{app_url}/api/analytics/db-snapshot",
-            timeout=60,
-        ) as resp:
-            if resp.status != 200:
-                raise RefreshError(f"snapshot download returned HTTP {resp.status}")
-            with open(tmp_path, "wb", opener=_open_owner_only) as f:
-                while chunk := resp.read(65536):
-                    f.write(chunk)
-            # Reading in chunks ends without an error when the connection is cut.
-            announced = int(resp.headers.get("Content-Length") or 0)
-            received = tmp_path.stat().st_size
-            if received < announced:
-                raise OSError(f"the connection was cut after {received} of {announced} bytes")
+        _download_snapshot(app_url, tmp_path)
+        os.replace(tmp_path, db_path)
     except (OSError, http.client.HTTPException, ValueError) as exc:
-        tmp_path.unlink(missing_ok=True)
-        raise RefreshError(f"failed to download ledger snapshot: {exc}") from exc
-
-    with tmp_path.open("rb") as f:
-        is_valid_sqlite = f.read(len(_SQLITE_MAGIC_HEADER)) == _SQLITE_MAGIC_HEADER
-    if not is_valid_sqlite:
-        tmp_path.unlink(missing_ok=True)
-        raise RefreshError("downloaded snapshot is not a valid SQLite database")
-
-    os.replace(tmp_path, db_path)
+        raise RefreshError(f"failed to refresh the ledger snapshot: {exc}") from exc
+    finally:
+        # The cleanup must not replace the error that made it necessary.
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
     return db_path
 
 

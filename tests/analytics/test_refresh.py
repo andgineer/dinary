@@ -236,7 +236,7 @@ def test_refresh_replica_keeps_the_old_replica_when_the_connection_is_cut(
     monkeypatch.setattr(refresh_module, "REPLICA_PATH", db_path)
     monkeypatch.setattr(refresh_module, "get_app_url", lambda: app_url)
 
-    with pytest.raises(RefreshError, match="failed to download ledger snapshot"):
+    with pytest.raises(RefreshError, match="failed to refresh the ledger snapshot"):
         refresh_replica()
 
     assert db_path.read_bytes() == b"previous-complete-replica"
@@ -276,6 +276,42 @@ def test_refresh_replica_writes_atomically(tmp_path, monkeypatch):
 
     assert db_path.read_bytes() == new_content
     assert all(content in (old_content, new_content) for content in observed)
+
+
+def _serve_snapshot(monkeypatch, db_path: Path) -> None:
+    monkeypatch.setattr(refresh_module, "REPLICA_PATH", db_path)
+    monkeypatch.setattr(refresh_module, "get_app_url", lambda: "https://dinary-host.ts.net")
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_a, **_k: _FakeResponse(200, _VALID_HEADER)
+    )
+
+
+@allure.epic("Analytics")
+@allure.feature("Refresh Daemon")
+def test_refresh_replica_reports_a_folder_it_cannot_create(tmp_path, monkeypatch):
+    (tmp_path / "blocked").write_bytes(b"a file where the folder belongs")
+    _serve_snapshot(monkeypatch, tmp_path / "blocked" / "replica.db")
+
+    with pytest.raises(RefreshError, match="failed to refresh the ledger snapshot"):
+        refresh_replica()
+
+
+@allure.epic("Analytics")
+@allure.feature("Refresh Daemon")
+def test_refresh_replica_reports_a_replica_it_cannot_replace(tmp_path, monkeypatch):
+    db_path = tmp_path / "replica.db"
+    db_path.write_bytes(b"previous-complete-replica")
+    _serve_snapshot(monkeypatch, db_path)
+
+    def locked(*_args):
+        raise PermissionError("the replica is open in another program")
+
+    monkeypatch.setattr(refresh_module.os, "replace", locked)
+    with pytest.raises(RefreshError, match="open in another program"):
+        refresh_replica()
+
+    assert db_path.read_bytes() == b"previous-complete-replica"
+    assert not db_path.with_suffix(".tmp").exists()
 
 
 @allure.epic("Analytics")

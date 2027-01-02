@@ -631,7 +631,7 @@ def test_status_bar_cell_surfaces_refresh_error():
         replica_status={
             "ok": True,
             "last_refresh": "2024-01-01T00:00:00+00:00",
-            "error": "failed to download ledger snapshot: HTTP Error 502: Bad Gateway",
+            "error": "failed to refresh the ledger snapshot: HTTP Error 502: Bad Gateway",
         },
         set_address_configured=lambda _v: None,
         set_refresh_requested=lambda _v: None,
