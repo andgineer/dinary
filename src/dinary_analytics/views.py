@@ -1,5 +1,5 @@
 """Loading of analytics view ("basket") data frames from the ledger replica.
-Composes LMDB-backed view configs with DuckDB queries so dashboard cells stay
+Composes stored view configs with DuckDB queries so dashboard cells stay
 thin — one helper call instead of wiring IO dependencies each."""
 
 import json

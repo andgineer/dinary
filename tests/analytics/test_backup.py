@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 
 import allure
 import pytest
@@ -17,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def analytics_db(tmp_path, monkeypatch):
-    db = tmp_path / "analytics.db"
+    db = tmp_path / "analytics.sqlite"
     monkeypatch.setattr(paths_module, "ANALYTICS_DB_PATH", db)
     monkeypatch.setattr(settings_module, "ANALYTICS_DB_PATH", db)
     monkeypatch.setattr(backup_module, "ANALYTICS_DB_PATH", db)
@@ -41,7 +42,7 @@ def test_backup_then_restore_recovers_data(tmp_path, analytics_db, monkeypatch):
     archive = tmp_path / "backup.db.zst"
     backup_to_file(archive)
 
-    restored_db = tmp_path / "restored.db"
+    restored_db = tmp_path / "restored.sqlite"
     monkeypatch.setattr(backup_module, "ANALYTICS_DB_PATH", restored_db)
     monkeypatch.setattr(settings_module, "ANALYTICS_DB_PATH", restored_db)
 
@@ -53,20 +54,37 @@ def test_backup_then_restore_recovers_data(tmp_path, analytics_db, monkeypatch):
 
 @allure.epic("Analytics")
 @allure.feature("Backup")
-def test_restore_preserves_old_data_mdb(tmp_path, analytics_db):
+def test_restore_replaces_data_and_keeps_the_previous_copy(tmp_path, analytics_db):
     archive = tmp_path / "backup.db.zst"
     backup_to_file(archive)
+    set_config("test_key", "changed", db_path=analytics_db)
 
     restore_from_file(archive)
 
-    before_files = list(analytics_db.glob("data.mdb.before-restore-*"))
-    assert len(before_files) == 1
+    assert get_config("test_key", db_path=analytics_db) == "hello"
+    (previous,) = tmp_path.glob("analytics.sqlite.before-restore-*")
+    assert get_config("test_key", db_path=previous) == "changed"
+
+
+@allure.epic("Analytics")
+@allure.feature("Backup")
+def test_restore_rejects_a_foreign_archive(tmp_path, analytics_db):
+    foreign = tmp_path / "data.mdb"
+    foreign.write_bytes(b"not a sqlite database" * 100)
+    archive = tmp_path / "foreign.db.zst"
+    subprocess.run(["zstd", "-q", str(foreign), "-o", str(archive)], check=True)
+
+    with pytest.raises(SystemExit):
+        restore_from_file(archive)
+
+    assert get_config("test_key", db_path=analytics_db) == "hello"
+    assert not list(tmp_path.glob("analytics.sqlite.before-restore-*"))
 
 
 @allure.epic("Analytics")
 @allure.feature("Backup")
 def test_backup_missing_db_exits(tmp_path, monkeypatch):
-    monkeypatch.setattr(backup_module, "ANALYTICS_DB_PATH", tmp_path / "nonexistent.db")
+    monkeypatch.setattr(backup_module, "ANALYTICS_DB_PATH", tmp_path / "nonexistent.sqlite")
     with pytest.raises(SystemExit):
         backup_to_file(tmp_path / "out.db.zst")
 

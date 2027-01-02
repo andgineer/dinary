@@ -147,13 +147,12 @@ verbatim for audit. The accounting currency is pinned to an `app_metadata` row
 on first boot and cannot change without explicit migration — see
 `src/dinary/db/db_migrations.py` (`_reconcile_accounting_currency`).
 
-### LMDB for analytics.db
+### SQLite for analytics.sqlite
 
-`analytics.db` (pinned analytics views and the dashboard's remembered selections)
-uses LMDB. PoloDB was evaluated but its PyPI package ships wheels only
-for Python 3.9/3.10; the project requires 3.13+. LMDB installs cleanly on 3.13,
-is ACID-compliant, and its key-value model maps naturally to named config keys
-with standard-library JSON encode/decode.
+`analytics.sqlite` (pinned analytics views and the dashboard's remembered selections)
+is a SQLite key-value store with JSON values. SQLite ships with Python, and the
+dashboard and the background service can write to the store at the same time without
+losing each other's changes.
 
 ### Google Sheets as export-only
 
@@ -217,7 +216,7 @@ server runs from a Git checkout, so it reports the release it was deployed from,
 release followed by the commit hash when it was deployed from any other commit. The PWA and the
 server take this version from the same build: the app offers an update whenever the two differ.
 
-**Offsite backups:** `dinary.db` and `analytics.db` snapshots are pushed to
+**Offsite backups:** `dinary.db` and `analytics.sqlite` snapshots are pushed to
 Yandex.Disk via rclone over WebDAV with an app-password, not rclone's OAuth
 wizard — the replica VM is headless, and OAuth's laptop-authorize/copy-token
 handoff is an error magnet during disaster recovery.
@@ -228,7 +227,7 @@ calendar day — the resulting Litestream segment lets the offsite backup script
 detect a stalled replica even on days with no expense activity.
 
 **Dependency isolation:** The server is deployed with `uv sync --no-dev --no-group analytics`,
-keeping heavy analytics dependencies (DuckDB, Polars, LMDB, Marimo, LLM SDKs, scikit-learn) off the VM.
+keeping heavy analytics dependencies (DuckDB, Polars, Marimo, LLM SDKs, scikit-learn) off the VM.
 On a 1 GB RAM host these packages would materially increase resident memory and import time.
 CI enforces this boundary: server tests run without the `analytics` group installed; analytics
 tests run in a separate step after `uv sync --group analytics`. A test failure in the server

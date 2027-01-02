@@ -47,7 +47,7 @@ Everything an agent should remember across sessions — a correction from the ma
 
 A bare `uv sync` is **not** enough to reach a green suite. The full test run and `inv pre` also need:
 
-1. **All dependency groups**: `uv sync --all-groups`, never a plain `uv sync`, which removes them again — the `analytics` group (duckdb, lmdb, marimo, mcp, altair, polars, google-genai) is required, or `tests/analytics/` fails to collect and pyrefly reports missing-import errors.
+1. **All dependency groups**: `uv sync --all-groups`, never a plain `uv sync`, which removes them again — the `analytics` group (duckdb, marimo, mcp, altair, polars, google-genai) is required, or `tests/analytics/` fails to collect and pyrefly reports missing-import errors.
 2. **`zstd` and `sqlite3` CLIs**: the backup/restore tasks and tests shell out to them (`apt-get install -y zstd sqlite3`).
 3. **DuckDB `sqlite_scanner` extension**: DuckDB downloads it on the first `ATTACH (TYPE sqlite)`; uncached, that download can outlast the 60s pytest timeout and the analytics test dies with `RuntimeError: Query interrupted`.
 

@@ -141,7 +141,7 @@ def test_schema_tool_without_a_replica_is_a_tool_error(monkeypatch):
 
 @pytest.fixture
 def patched_analytics_db(tmp_path, monkeypatch):
-    db = tmp_path / "analytics.db"
+    db = tmp_path / "analytics.sqlite"
     monkeypatch.setattr(settings_module, "ANALYTICS_DB_PATH", db)
     return db
 

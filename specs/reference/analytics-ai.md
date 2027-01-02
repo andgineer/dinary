@@ -30,8 +30,8 @@ src/dinary_analytics/
   llm.py              # chat turn against the paid model
   views.py            # basket view data
   charts.py           # chart builders
-  settings.py         # analytics.db read/write (LMDB)
-  backup.py           # analytics.db backup/restore CLI
+  settings.py         # analytics.sqlite read/write (SQLite)
+  backup.py           # analytics.sqlite backup/restore CLI
   queries/            # named .sql files for reusable analytical queries
   notebooks/
     dashboard.py      # the one dashboard: charts + AI chat + basket views
@@ -44,7 +44,7 @@ These files live side by side in the platform-specific local app-data directory
 
 ```
   dinary-ai.db          # read-only SQLite replica of the dinary ledger, refreshed by the daemon
-  analytics.db          # app database: pinned views, dashboard selections (LMDB)
+  analytics.sqlite      # app database: pinned views, dashboard selections (SQLite)
   ledger-cache.duckdb   # bookkeeping tables only, rebuilt from the replica; what model-written SQL reads
 ```
 
@@ -58,7 +58,7 @@ on its own schedule, independently of `inv analytics`, and on demand via the
 dashboard's refresh control. DuckDB opens it with `ATTACH ... (READ_ONLY)` — never
 writable.
 
-### analytics.db — LMDB
+### analytics.sqlite — SQLite
 
 Holds the pinned analytics views and the dashboard's remembered selections. The chat
 conversation lives in the open dashboard page and ends with it; what the user wants
@@ -67,7 +67,7 @@ to keep from a conversation is a pinned view.
 DuckDB never stores application state; any materialized caches there are disposable
 and regenerated from the replica.
 
-`analytics.db` must be backed up. The ledger replica and its cache are reproducible and excluded
+`analytics.sqlite` must be backed up. The ledger replica and its cache are reproducible and excluded
 from backup.
 
 ## SQL-first design
@@ -114,7 +114,7 @@ with whatever provider it uses.
 **Power users — Claude Code / Claude Desktop via MCP.** User connects their Claude
 subscription to the `dinary-analytics` MCP server. Claude can answer arbitrary
 questions and reconfigure dashboards (view configs, widget order) by writing to
-`analytics.db`.
+`analytics.sqlite`.
 
 ## inv analytics
 
@@ -132,7 +132,7 @@ ledger replica, the same ledger description the dashboard chat gets, the pinned 
 (list, read, save, delete), and the dashboard's remembered selections (read, write).
 
 Saving or deleting a view and writing a selection are the only write paths to
-`analytics.db`.
+`analytics.sqlite`.
 
 ## Currency
 
@@ -152,7 +152,7 @@ achievable without rewrite.
 - Analytics is strictly read-only against `ledger.*`. `ATTACH (READ_ONLY)` enforced at connection level.
 - `dinary` server package never depends on `dinary_analytics`.
 - DuckDB is a query engine only — no application state stored there.
-- `analytics.db` is the sole write target for pinned views and dashboard selections.
+- `analytics.sqlite` is the sole write target for pinned views and dashboard selections.
 - SQL written by a model, in the dashboard chat or through an MCP client, runs against the
   bookkeeping tables only: it cannot see any other table, read or write any file, or load
   an extension. The snapshot itself is a full copy of the server database, so the replica
@@ -216,7 +216,7 @@ Under each basket chart the fixed breakdown by category group stays available. I
 no model call and answers the common question; the analyst's drill-down is for when it
 is not enough.
 
-Each view is stored in `analytics.db` with its baskets, default basket, chart type and,
+Each view is stored in `analytics.sqlite` with its baskets, default basket, chart type and,
 for a breakdown, its scope.
 
 ### Drill-down

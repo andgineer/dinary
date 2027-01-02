@@ -102,7 +102,6 @@ dev = [
 ]
 analytics = [
     "duckdb>=1.4.0",
-    "lmdb>=1.6.0",
     "marimo>=0.10.0",
     "google-genai>=1.0.0",
     "mcp>=1.9.0",

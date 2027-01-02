@@ -6,7 +6,7 @@
 #
 # A bare `uv sync` is not enough. The suite additionally needs:
 #   1. Every dependency group (dev + analytics). The analytics tests import
-#      duckdb / lmdb / marimo / mcp / altair / polars; without them those
+#      duckdb / marimo / mcp / altair / polars; without them those
 #      tests fail to collect and pyrefly reports missing-import errors.
 #   2. The `zstd` and `sqlite3` CLIs. The backup/restore tasks and their
 #      tests shell out to these real binaries.

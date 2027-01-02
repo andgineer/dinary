@@ -71,14 +71,14 @@ def schema() -> str:
 
 @mcp.tool()
 def get_config_tool(key: str) -> str:
-    """Read a config entry from analytics.db."""
+    """Read a config entry from analytics.sqlite."""
     val = get_config(key)
     return val if val is not None else ""
 
 
 @mcp.tool()
 def set_config_tool(key: str, value: str) -> str:
-    """Write a config entry to analytics.db."""
+    """Write a config entry to analytics.sqlite."""
     set_config(key, value)
     return "ok"
 

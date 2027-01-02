@@ -71,8 +71,8 @@ def _do_backup(c, dest: Path) -> None:
 
 def _prompt_restore_confirmation(src: Path) -> None:
     print(
-        f"\nAbout to overwrite data/analytics.db with {src.name}.\n"
-        "The current data.mdb will be renamed data.mdb.before-restore-<UTC>.\n",
+        f"\nAbout to overwrite analytics.sqlite with {src.name}.\n"
+        "The current one is kept as analytics.sqlite.before-restore-<UTC>.\n",
     )
     answer = input("Type 'yes' to proceed: ").strip()
     if answer != "yes":
@@ -85,7 +85,7 @@ def _prompt_restore_confirmation(src: Path) -> None:
     help={"output": "Output path for the .db.zst file (default: auto-named in CWD)."},
 )
 def backup_analytics(c, output=None):
-    """Backup analytics.db to a local zstd-compressed file."""
+    """Backup analytics.sqlite to a local zstd-compressed file."""
     ts = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H%MZ")
     dest = Path(output) if output else Path(f"{_ANALYTICS_PREFIX}{ts}{_ANALYTICS_SUFFIX}")
     _do_backup(c, dest)
@@ -93,7 +93,7 @@ def backup_analytics(c, output=None):
 
 @task(name="backup-analytics-yadisk")
 def backup_analytics_yadisk(c):
-    """Backup analytics.db to Yandex.Disk and apply GFS retention."""
+    """Backup analytics.sqlite to Yandex.Disk and apply GFS retention."""
     assert_local_binaries(["zstd", "rclone"])
     ensure_local_yandex_rclone_configured()
     ts = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H%MZ")
@@ -112,7 +112,7 @@ def backup_analytics_yadisk(c):
     help={"file": "Path to .db.zst backup file.", "yes": "Skip confirmation prompt."},
 )
 def restore_analytics(c, file, yes=False):
-    """Restore analytics.db from a local zstd-compressed backup file."""
+    """Restore analytics.sqlite from a local zstd-compressed backup file."""
     assert_local_binaries(["zstd"])
     src = Path(file)
     if not yes:
@@ -131,7 +131,7 @@ def restore_analytics(c, file, yes=False):
     },
 )
 def restore_analytics_yadisk(c, snapshot="latest", list_only=False, yes=False):
-    """Restore analytics.db from a Yandex.Disk snapshot."""
+    """Restore analytics.sqlite from a Yandex.Disk snapshot."""
     assert_local_binaries(["zstd", "rclone"])
     ensure_local_yandex_rclone_configured()
     snapshots = _list_yadisk_analytics_snapshots()

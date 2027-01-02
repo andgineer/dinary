@@ -36,7 +36,7 @@ machine behaves as today.
 ### Where the key is kept
 
 In its own file in the app-data directory, created with owner-only permissions — not in
-`analytics.db`. `analytics.db` is backed up offsite (`backup-analytics-yadisk`), and a secret
+`analytics.sqlite`. `analytics.sqlite` is backed up offsite (`backup-analytics-yadisk`), and a secret
 must not ride along in that backup.
 
 ### How llmbroker gets it
