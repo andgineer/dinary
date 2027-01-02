@@ -87,6 +87,7 @@
 | src/dinary/db/recurrence\_rules.py                             |       60 |        1 |     98% |       175 |
 | src/dinary/db/sql\_loader.py                                   |       31 |        0 |    100% |           |
 | src/dinary/db/storage.py                                       |      135 |        7 |     95% |64, 245-248, 256-262 |
+| src/dinary/demo.py                                             |       52 |       12 |     77% |19-20, 24-28, 54, 66-69 |
 | src/dinary/local\_day.py                                       |       11 |        0 |    100% |           |
 | src/dinary/main.py                                             |      126 |        8 |     94% |52-54, 185, 191, 197, 207, 217 |
 | src/dinary/recurrence/evidence.py                              |       90 |        0 |    100% |           |
@@ -121,7 +122,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9701** |  **649** | **93%** |           |
+| **TOTAL**                                                      | **9753** |  **661** | **93%** |           |
 
 
 ## Setup coverage badge
