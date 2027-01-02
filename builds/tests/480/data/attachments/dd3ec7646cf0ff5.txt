@@ -1,4 +1,0 @@
-Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.
-  (use "git pull" to update your local branch)
-Updating 37781ac..a70f675
-Fast-forward

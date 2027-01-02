@@ -1,1 +1,0 @@
-2027-01-01 18:15:15,611 INFO     dinary.background.sheet_logging.income_sheet_logging — Income (2026, 5) already logged; skipping

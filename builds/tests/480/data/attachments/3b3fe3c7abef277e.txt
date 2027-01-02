@@ -1,8 +1,0 @@
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 60s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 120s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 240s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 480s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 960s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 1800s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 1800s
-WARNING  dinary.background.sheet_logging.backoff:backoff.py:32 test circuit breaker: backoff for 60s

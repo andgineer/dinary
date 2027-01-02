@@ -1,0 +1,3 @@
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 1 for Food/Essentials in 2026-04 (1 expenses, batch 64b359d2-fc0a-4996-9f8f-e1b32acfc484)
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:435 Leaving RowKey(year=2027, month=4, sheet_category='Food', sheet_group='Essentials') for the next sweep: its row was already tried
+INFO     dinary.background.sheet_logging.sheet_logging:sheet_logging.py:346 Added 2 for Food/Essentials in 2027-04 (1 expenses, batch 9fa8cec7-e4df-4d5c-b4a4-692b668a43be)
