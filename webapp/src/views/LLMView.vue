@@ -73,6 +73,7 @@ onBeforeUnmount(() => {
       :provider="provider"
       :now="now"
       @toggle="isOnline ? llmStore.toggleDisabled(provider.name) : requireOnline()"
+      @save-key="(key) => (isOnline ? llmStore.saveKey(provider.name, key) : requireOnline())"
     />
 
     <div

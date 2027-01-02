@@ -38,7 +38,8 @@ def run(port: int) -> int:
     subprocess.run([docker, "pull", IMAGE], check=False)  # noqa: S603
     # The app has no login, so it is opened to this computer only.
     publish = f"127.0.0.1:{port}:8000"
-    command = [docker, "run", "--rm", "-p", publish, "-v", "dinary-data:/app/data", IMAGE]
+    options = ["-p", publish, "-v", "dinary-data:/app/data", "-e", "DINARY_LLM_KEY_ENTRY=true"]
+    command = [docker, "run", "--rm", *options, IMAGE]
     with tempfile.TemporaryFile() as log:
         container = subprocess.Popen(command, stdout=log, stderr=log)  # noqa: S603
         exit_code = _serve(container, f"http://localhost:{port}")

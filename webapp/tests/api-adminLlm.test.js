@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { getStatus, disableProvider, enableProvider } from "../src/api/adminLlm.js";
+import { getStatus, disableProvider, enableProvider, setProviderKey } from "../src/api/adminLlm.js";
 
 beforeEach(async () => {
   await allure.epic("Infrastructure");
@@ -46,6 +46,15 @@ describe("LLM provider API URLs", () => {
     await enableProvider("groq-llama");
     expect(globalThis.fetch.mock.calls[0][0]).toBe("/api/llm/providers/groq-llama/enable");
     expect(globalThis.fetch.mock.calls[0][1].method).toBe("POST");
+  });
+
+  it("setProviderKey PUTs the key to /api/llm/providers/{name}/key", async () => {
+    globalThis.fetch = vi.fn(async () => okJson());
+    await setProviderKey("groq-llama", "gsk_1");
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toBe("/api/llm/providers/groq-llama/key");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ key: "gsk_1" });
   });
 
   it("encodes provider names with special characters", async () => {

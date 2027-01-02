@@ -42,8 +42,8 @@ export const useLlmStore = defineStore("llm", () => {
     }
   }
 
-  // The provider list is owned by llmbroker's curated model list; the only
-  // mutation the UI offers is the persistent user disable/enable latch.
+  // The provider list is owned by llmbroker's curated model list; the UI only
+  // disables or enables a provider and, where the server allows it, sets its key.
   async function toggleDisabled(name) {
     const idx = providers.value.findIndex((p) => p.name === name);
     if (idx === -1) return;
@@ -63,6 +63,15 @@ export const useLlmStore = defineStore("llm", () => {
     }
   }
 
+  async function saveKey(name, key) {
+    try {
+      await llmApi.setProviderKey(name, key);
+      await refresh();
+    } catch (err) {
+      useToastStore().show(err?.message || "Key was not saved", "error");
+    }
+  }
+
   return {
     providers,
     health,
@@ -73,5 +82,6 @@ export const useLlmStore = defineStore("llm", () => {
     loadIfNeeded,
     refresh,
     toggleDisabled,
+    saveKey,
   };
 });

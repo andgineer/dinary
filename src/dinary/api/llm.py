@@ -1,11 +1,16 @@
-"""LLM provider API: /api/llm/* — read-only status plus user disable/enable."""
+"""LLM provider API: /api/llm/* — status, user disable/enable and provider keys."""
 
 import llmbroker
 from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel
 
-from dinary.api.controllers.llm import llm_status, set_provider_disabled
+from dinary.api.controllers.llm import llm_status, set_provider_disabled, set_provider_key
 
 router = APIRouter()
+
+
+class ProviderKey(BaseModel):
+    key: str
 
 
 def _get_llms(request: Request) -> llmbroker.AsyncBroker:
@@ -30,4 +35,10 @@ async def disable_provider(provider_name: str, request: Request) -> Response:
 @router.post("/api/llm/providers/{provider_name}/enable", status_code=204)
 async def enable_provider(provider_name: str, request: Request) -> Response:
     await set_provider_disabled(provider_name, disabled=False, llms=_get_llms(request))
+    return Response(status_code=204)
+
+
+@router.put("/api/llm/providers/{provider_name}/key", status_code=204)
+async def set_key(provider_name: str, body: ProviderKey, request: Request) -> Response:
+    await set_provider_key(provider_name, body.key, _get_llms(request))
     return Response(status_code=204)

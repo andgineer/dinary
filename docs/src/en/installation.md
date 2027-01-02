@@ -10,7 +10,11 @@ uvx dinary
 ```
 
 Dinary opens in your browser. Press Ctrl+C to stop it; your expenses are still there next time.
-To delete them, run `docker volume rm dinary-data`.
+
+To have scanned receipts sorted into categories, open the last tab ✨, follow a link to get a
+free key and paste it there.
+
+To delete your expenses, run `docker volume rm dinary-data`.
 
 ## Production deployment
 

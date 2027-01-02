@@ -101,7 +101,7 @@ Every shipped UI component, with its source file and one-line contract. The `.vu
 | Component | File | Contract |
 |---|---|---|
 | `HealthSummaryCard` | `components/HealthSummaryCard.vue` | Read-only card at top of LLM screen: status dot (`ok` when `healthy > 0`, otherwise `error`) + "N / M healthy". No add button. |
-| `ProviderCard` | `components/ProviderCard.vue` | Read-only per-provider tile: status dot + name + status badge (available / cooling down / no key / disabled), model code (mono), key-onboarding hint for no-key providers, usage line (call count + last call status), quality line (demoted pill and numeric quality bound, or "no ratings yet"). **Action row** (bottom, divider above): a single disable/enable toggle that emits `toggle`. |
+| `ProviderCard` | `components/ProviderCard.vue` | Per-provider tile: status dot + name + status badge (available / cooling down / no key / disabled), model code (mono), key-onboarding hint for no-key providers with a key field where the server accepts keys (emits `save-key`), usage line (call count + last call status), quality line (demoted pill and numeric quality bound, or "no ratings yet"). **Action row** (bottom, divider above): a single disable/enable toggle that emits `toggle`. |
 
 ## Composables (non-component reusable logic)
 

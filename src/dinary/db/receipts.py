@@ -326,6 +326,13 @@ def requeue_receipts(
     )
 
 
+def retry_waiting_jobs_now(conn: sqlite3.Connection) -> None:
+    """Make every job that is waiting for its next attempt due at once."""
+    conn.execute(
+        "UPDATE receipt_classification_jobs SET retry_after = NULL WHERE status = 'pending'",
+    )
+
+
 def classification_job_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """Return per-state counts for receipt_classification_jobs."""
     row = conn.execute(

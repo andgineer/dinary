@@ -54,6 +54,7 @@ def test_it_updates_runs_and_opens_the_published_image(docker, capfd):
     assert run[-1] == "andgineer/dinary:latest"
     assert "127.0.0.1:8123:8000" in run
     assert "dinary-data:/app/data" in run
+    assert "DINARY_LLM_KEY_ENTRY=true" in run
     assert docker["opened"] == ["http://localhost:8123"]
     assert "what the container says" not in "".join(capfd.readouterr())
 

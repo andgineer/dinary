@@ -109,6 +109,45 @@ describe("ProviderCard", () => {
   });
 });
 
+describe("ProviderCard — key entry", () => {
+  const NO_KEY = {
+    ...BASE_PROVIDER,
+    has_key: false,
+    status: "no_key",
+    key_entry: true,
+    help: "Create a free API key at [groq](https://console.groq.com/keys) (sign in, then New API Key).",
+  };
+
+  it("turns the address in the hint into a link that opens in a new tab", () => {
+    const wrapper = mount(ProviderCard, { props: { provider: NO_KEY } });
+    const link = wrapper.find(".key-hint a");
+    expect(link.attributes("href")).toBe("https://console.groq.com/keys");
+    expect(link.attributes("target")).toBe("_blank");
+    expect(wrapper.find(".key-hint").text().replace(/\s+/g, " ")).toBe(
+      "Create a free API key at groq (sign in, then New API Key).",
+    );
+  });
+
+  it("links nothing but https addresses", () => {
+    const help = "See [this](javascript:alert(1)).";
+    const wrapper = mount(ProviderCard, { props: { provider: { ...NO_KEY, help } } });
+    expect(wrapper.find(".key-hint a").exists()).toBe(false);
+  });
+
+  it("emits the pasted key without surrounding spaces", async () => {
+    const wrapper = mount(ProviderCard, { props: { provider: NO_KEY } });
+    expect(wrapper.find(".key-save").attributes("disabled")).toBeDefined();
+    await wrapper.find("[data-testid=provider-key]").setValue(" gsk_1 ");
+    await wrapper.find(".key-form").trigger("submit");
+    expect(wrapper.emitted("save-key")).toEqual([["gsk_1"]]);
+  });
+
+  it("offers no field where the server does not accept keys", () => {
+    const wrapper = mount(ProviderCard, { props: { provider: { ...NO_KEY, key_entry: false } } });
+    expect(wrapper.find(".key-form").exists()).toBe(false);
+  });
+});
+
 describe("ProviderCard — reliability line", () => {
   it("reports no calls in the window, never 'no failures'", () => {
     const wrapper = mount(ProviderCard, {

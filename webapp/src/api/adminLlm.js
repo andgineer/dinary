@@ -7,3 +7,6 @@ export const disableProvider = (name) =>
 
 export const enableProvider = (name) =>
   apiRequest(`/api/llm/providers/${encodeURIComponent(name)}/enable`, { method: "POST" });
+
+export const setProviderKey = (name, key) =>
+  apiRequest(`/api/llm/providers/${encodeURIComponent(name)}/key`, { method: "PUT", body: { key } });

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { Power } from "@lucide/vue";
 import { parseServerTime } from "../composables/serverTime.js";
 import StatusDot from "./StatusDot.vue";
@@ -8,7 +8,17 @@ const props = defineProps({
   provider: { type: Object, required: true },
   now: { type: Number, default: () => Date.now() },
 });
-const emit = defineEmits(["toggle"]);
+const emit = defineEmits(["toggle", "save-key"]);
+
+const key = ref("");
+
+// The help text comes with markdown links: odd parts are [label](url) matches.
+const helpParts = computed(() =>
+  (props.provider.help ?? "").split(/(\[[^\]]+\]\(https:\/\/[^)\s]+\))/).map((text) => {
+    const link = /^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/.exec(text);
+    return link ? { text: link[1], url: link[2] } : { text };
+  }),
+);
 
 const STATUS_LABELS = {
   available: "available",
@@ -76,8 +86,23 @@ const qualityPercent = computed(() => {
     <div class="card-model">{{ provider.model }}</div>
 
     <div v-if="provider.status === 'no_key' && provider.help" class="key-hint">
-      {{ provider.help }}
+      <template v-for="(part, i) in helpParts" :key="i">
+        <a v-if="part.url" :href="part.url" target="_blank" rel="noopener">{{ part.text }}</a>
+        <template v-else>{{ part.text }}</template>
+      </template>
     </div>
+
+    <form v-if="provider.key_entry" class="key-form" @submit.prevent="emit('save-key', key.trim())">
+      <input
+        v-model="key"
+        type="password"
+        autocomplete="off"
+        placeholder="Paste the key"
+        :aria-label="`Key for ${provider.name}`"
+        data-testid="provider-key"
+      />
+      <button type="submit" class="btn btn-primary key-save" :disabled="!key.trim()">Save</button>
+    </form>
 
     <div class="meta-row">
       <span class="reliability" :class="{ 'is-danger': reliability.danger }">
@@ -179,6 +204,26 @@ const qualityPercent = computed(() => {
   border-radius: 8px;
   padding: 0.4rem 0.5rem;
   margin-bottom: 0.4rem;
+}
+
+.key-hint a {
+  color: var(--llm);
+}
+
+.key-form {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.key-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-save {
+  width: auto;
+  padding: 0.5rem 0.9rem;
 }
 
 .meta-row,

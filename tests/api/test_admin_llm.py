@@ -1,4 +1,4 @@
-"""LLM admin API tests — read-only status plus the user disable/enable latch.
+"""LLM admin API tests — status, the user disable/enable latch and provider keys.
 
 Providers are owned by llmbroker's curated model list, merged into the DB registry
 on startup; there is no add/edit/delete path. Tests write the registry directly and
@@ -11,11 +11,13 @@ from datetime import UTC, datetime, timedelta
 import allure
 import llmbroker
 import pytest
-from llmbroker.sqlite import Store
+from llmbroker.sqlite import Secrets, Store
 
+from dinary.api.controllers import llm as llm_controller
 from dinary.api.controllers.llm import RECENT_WINDOW_DAYS
 from dinary.config import settings
 from dinary.db import storage
+from dinary.db.receipts import classification_job_counts
 
 from _api_helpers import db  # noqa: F401
 from _llmbroker_support import build_app_client, seed_registry
@@ -76,6 +78,17 @@ def _journal(*calls: llmbroker.Call, ratings: tuple[tuple[str, float], ...] = ()
 
 def _provider(client, name: str) -> dict:
     return next(x for x in client.get("/api/llm/status").json()["providers"] if x["name"] == name)
+
+
+def _stored_key(ref: str) -> str:
+    async def _run() -> str:
+        secrets = Secrets(storage.DB_PATH)
+        try:
+            return await secrets.resolve(ref)
+        finally:
+            await secrets.aclose()
+
+    return asyncio.run(_run())
 
 
 @pytest.fixture
@@ -162,6 +175,7 @@ class TestLLMStatus:
             "base_url",
             "disabled",
             "has_key",
+            "key_entry",
             "cooldown_until",
             "status",
             "recent_calls",
@@ -235,6 +249,78 @@ class TestLLMStatus:
         )
         assert p["quality_bound"] is None
         assert p["demoted"] is False
+
+
+@allure.epic("Receipts")
+@allure.feature("Admin")
+class TestProviderKey:
+    _URL = "/api/llm/providers/openrouter/key"
+
+    @pytest.fixture
+    def key_entry(self, monkeypatch):
+        monkeypatch.setattr(settings, "llm_key_entry", True)
+
+    def test_a_saved_key_works_without_a_restart(self, key_entry, seeded_client):  # noqa: ARG002
+        assert _provider(seeded_client, "openrouter")["key_entry"] is True
+
+        resp = seeded_client.put(self._URL, json={"key": "  sk-or-v1-pasted\n"})
+
+        assert resp.status_code == 204
+        p = _provider(seeded_client, "openrouter")
+        assert p["status"] == "available"
+        assert p["key_entry"] is False
+        assert _stored_key("OPENROUTER_API_KEY") == "sk-or-v1-pasted"
+
+    def test_a_saved_key_survives_a_restart(self, key_entry, seed_providers):  # noqa: ARG002
+        with build_app_client() as c:
+            c.put(self._URL, json={"key": "sk-or-v1-pasted"})
+        with build_app_client() as c:
+            assert _provider(c, "openrouter")["status"] == "available"
+
+    def test_no_answer_contains_a_stored_key(self, key_entry, seeded_client):  # noqa: ARG002
+        seeded_client.put(self._URL, json={"key": "sk-or-v1-pasted"})
+        assert "sk-or-v1-pasted" not in seeded_client.get("/api/llm/status").text
+
+    def test_a_server_that_does_not_allow_it_keeps_its_keys(self, seeded_client):
+        assert _provider(seeded_client, "openrouter")["key_entry"] is False
+
+        resp = seeded_client.put("/api/llm/providers/groq-llama/key", json={"key": "other"})
+
+        assert resp.status_code == 403
+        assert _stored_key("GROQ_API_KEY") == "real-key"
+
+    @pytest.mark.parametrize("key", ["", "   ", "two words", "ключ"])
+    def test_text_that_cannot_be_a_key_is_refused(self, key, key_entry, seeded_client):  # noqa: ARG002
+        assert seeded_client.put(self._URL, json={"key": key}).status_code == 422
+        assert _provider(seeded_client, "openrouter")["status"] == "no_key"
+
+    def test_an_unknown_provider_is_refused(self, key_entry, seeded_client):  # noqa: ARG002
+        resp = seeded_client.put("/api/llm/providers/ghost/key", json={"key": "k"})
+        assert resp.status_code == 404
+
+    def test_receipts_waiting_for_a_provider_are_retried_at_once(
+        self,
+        key_entry,  # noqa: ARG002
+        seeded_client,
+        monkeypatch,
+    ):
+        woken = []
+        monkeypatch.setattr(llm_controller, "notify_new_receipt", lambda: woken.append(True))
+        with storage.connection() as conn:
+            conn.execute(
+                "INSERT INTO receipts (id, client_receipt_id, url) VALUES (1, 'r', 'https://example.test/r')"
+            )
+            conn.execute(
+                "INSERT INTO receipt_classification_jobs (receipt_id, status, retry_count, retry_after)"
+                " VALUES (1, 'pending', 3, datetime('now', '+15 minutes'))",
+            )
+
+        seeded_client.put(self._URL, json={"key": "sk-or-v1-pasted"})
+
+        with storage.connection() as conn:
+            counts = classification_job_counts(conn)
+        assert counts["pending"] == 1
+        assert woken == [True]
 
 
 @allure.epic("Receipts")

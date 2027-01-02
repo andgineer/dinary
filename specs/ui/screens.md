@@ -524,10 +524,10 @@ Reads still render from cache. Writes are blocked with an info toast. Refresh is
 
 ## LLM view
 
-Read-only provider dashboard plus a per-provider disable toggle. The provider list is
+Provider dashboard with a per-provider disable toggle and, in the demo, a key field. The provider list is
 owned by llmbroker's curated free-tier list and cannot be added to, edited, or
 deleted from the UI. Backend API: `/api/llm/status` for the dashboard;
-`/api/llm/providers/{name}/disable` and `.../enable` for the toggle.
+`/api/llm/providers/{name}/disable` and `.../enable` for the toggle, `.../key` for the key.
 
 ```
 ┌──────────────────────────────────────┐
@@ -567,8 +567,12 @@ provider's deadline has passed.
 - **Quality line** — a demoted pill when the model is demoted for receipt classification,
   and a numeric quality indicator when ratings exist (otherwise "no ratings yet").
 - **Key hint** — no-key providers show the onboarding hint for that key from the
-  curated model list; an installation that follows no list renders the no-key state
-  without a hint.
+  curated model list, its address as a link; an installation that follows no list renders
+  the no-key state without a hint.
+- **Key field** — shown on no-key providers only where the installation accepts keys from the
+  screen. The demo does. A server does not by default: the app has no login, so anyone who can
+  open it could replace its keys. A saved key takes effect at once, also for receipts already
+  waiting for a provider, and is never shown again.
 - **Toggle** — a single disable/enable button in the action row. There is no add, edit,
   delete, reorder, or test control.
 

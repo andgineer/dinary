@@ -166,6 +166,10 @@ class Settings(BaseSettings):
     # llmbroker's refresh clock and dinary's own startup merge.
     llm_sync_interval_sec: float | None = 86400.0
 
+    # Lets the AI screen save provider keys. Off by default: the app has no login, so
+    # anyone who can open a shared server could replace its keys.
+    llm_key_entry: bool = False
+
     # Expense datetimes are stored in this zone; cross-DST ORDER BY comparisons
     # may be off by 1 hour, accepted as a rare edge case.
     user_timezone: str = "Europe/Belgrade"

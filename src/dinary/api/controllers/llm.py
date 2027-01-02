@@ -2,17 +2,25 @@
 
 The provider list is owned by llmbroker's curated model list, merged into the
 broker's registry on startup. There is no add/edit/delete path here; the only
-mutation is the user disable/enable latch, which llmbroker persists.
+mutations are the user disable/enable latch and, where the installation allows it,
+a provider's key. llmbroker persists both.
 """
 
+import asyncio
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 import llmbroker
 from fastapi import HTTPException
 from llmbroker.models import CallStatus, LLMSnapshot, LLMStats, PoolSnapshot
+from llmbroker.sqlite import Secrets
 
 from dinary.background.classification.receipt_classifier import CLASSIFICATION_OPERATION
+from dinary.background.classification.task import notify_new_receipt
+from dinary.config import settings
+from dinary.db import storage
+from dinary.db.receipts import retry_waiting_jobs_now
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +28,8 @@ RECENT_WINDOW_DAYS = 30
 
 _FAILURE_STATUSES = frozenset({CallStatus.RATE_LIMITED, CallStatus.UNAVAILABLE, CallStatus.ERROR})
 _NEUTRAL_STATUSES = frozenset({CallStatus.SUPERSEDED})
+# A key travels in an HTTP header, which carries no spaces or non-ASCII text.
+_KEY_RE = re.compile(r"[!-~]+")
 
 
 def _derive_status(snap: LLMSnapshot, *, cooling: bool) -> str:
@@ -58,6 +68,7 @@ def _snapshot_to_dict(
         "base_url": snap.config.base_url,
         "disabled": snap.disabled,
         "has_key": snap.has_key,
+        "key_entry": settings.llm_key_entry and not snap.has_key,
         "cooldown_until": cooldown_until.isoformat() if cooldown_until else None,
         "status": status,
         "recent_calls": recent_calls,
@@ -118,3 +129,27 @@ async def set_provider_disabled(name: str, *, disabled: bool, llms: llmbroker.As
         await llms.disable_llm(name)
     else:
         await llms.enable_llm(name)
+
+
+def _retry_waiting_receipts() -> None:
+    with storage.connection() as conn:
+        retry_waiting_jobs_now(conn)
+    notify_new_receipt()
+
+
+async def set_provider_key(name: str, key: str, llms: llmbroker.AsyncBroker) -> None:
+    if not settings.llm_key_entry:
+        raise HTTPException(status_code=403, detail="Keys are set on the server")
+    snapshot = await _pool_snapshot(llms)
+    if snapshot is None or name not in snapshot:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    key = key.strip()
+    if not _KEY_RE.fullmatch(key):
+        raise HTTPException(status_code=422, detail="This does not look like a key")
+    secrets = Secrets(storage.DB_PATH)
+    try:
+        await secrets.set(snapshot[name].config.api_key_ref, key)
+    finally:
+        await secrets.aclose()
+    await llms.rebuild()
+    await asyncio.to_thread(_retry_waiting_receipts)

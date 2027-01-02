@@ -168,6 +168,24 @@ describe("llm store: toggleDisabled()", () => {
   });
 });
 
+describe("llm store: saveKey()", () => {
+  it("sends the key and reloads the providers", async () => {
+    const statusSpy = vi.spyOn(llmApi, "getStatus").mockResolvedValue(SAMPLE_STATUS);
+    const keySpy = vi.spyOn(llmApi, "setProviderKey").mockResolvedValue(null);
+    await useLlmStore().saveKey("openrouter", "sk-1");
+    expect(keySpy).toHaveBeenCalledWith("openrouter", "sk-1");
+    expect(statusSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows why a key was refused", async () => {
+    vi.spyOn(llmApi, "setProviderKey").mockRejectedValue(new Error("This does not look like a key"));
+    const { useToastStore } = await import("../src/stores/toast.js");
+    const showSpy = vi.spyOn(useToastStore(), "show");
+    await useLlmStore().saveKey("openrouter", "a b");
+    expect(showSpy).toHaveBeenCalledWith("This does not look like a key", "error");
+  });
+});
+
 describe("llm store: markDirty()", () => {
   it("sets dirtyFlag to true and persists to localStorage", () => {
     const store = useLlmStore();
