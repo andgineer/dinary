@@ -35,8 +35,9 @@ def make_chart_pair(
     monthly_totals = (
         expense_monthly_df.group_by("month").agg(pl.sum("total").alias("expenses")).sort("month")
     )
+    monthly_income = income_monthly_df.group_by("month").agg(pl.sum("income"))
     savings_df = (
-        income_monthly_df.join(monthly_totals, on="month", how="left")
+        monthly_income.join(monthly_totals, on="month", how="left")
         .fill_null(0)
         .sort("month")
         .with_columns((pl.col("income") - pl.col("expenses")).alias("saved"))

@@ -250,6 +250,33 @@ def test_make_chart_pair_main_layers(chart_data):
 
 @allure.epic("Analytics")
 @allure.feature("Dashboard")
+def test_saved_line_has_one_point_for_a_month_with_several_incomes():
+    expenses = pl.DataFrame(
+        {
+            "month": ["2025-01", "2025-01", "2025-02"],
+            "category": ["food", "rent", "food"],
+            "cat_rank": [0, 1, 0],
+            "total": [200.0, 300.0, 100.0],
+        }
+    )
+    incomes = pl.DataFrame(
+        {"month": ["2025-01", "2025-02", "2025-01"], "income": [400.0, 250.0, 300.0]}
+    )
+    year = pl.DataFrame({"category": ["food", "rent"], "total": [300.0, 300.0]})
+    spec = make_chart_pair(expenses, incomes, year, 950.0, ["food", "rent"], "EUR").to_dict()
+
+    line = next(
+        sub
+        for layer in spec["hconcat"][0]["layer"]
+        for sub in layer["layer"]
+        if sub["mark"]["type"] == "line"
+    )
+    points = spec["datasets"][line["data"]["name"]]
+    assert [(p["month"], p["saved"]) for p in points] == [("2025-01", 200.0), ("2025-02", 150.0)]
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
 def test_make_chart_pair_no_invalid_mark_params(chart_data):
     exp_df, inc_df, yr_df, total_inc, cat_order = chart_data
     chart = make_chart_pair(exp_df, inc_df, yr_df, total_inc, cat_order, "EUR")
