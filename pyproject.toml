@@ -24,9 +24,8 @@ dependencies = [
     "cachetools>=7.0.6",
     "tzdata>=2024.1",
     "pyyaml>=6.0.2",
-    # ``invoke`` is a runtime dependency on the prod VM: deploy / admin /
-    # import operations (``inv build-static``, ``inv bootstrap-catalog``,
-    # ``inv import-*``, ``inv migrate``) all run on the server through
+    # ``invoke`` is a runtime dependency on the prod VM: deploy and
+    # admin operations (``inv build-static``, ``inv migrate``) run on the server through
     # ``uv run inv …``. Keeping it in runtime deps lets ``uv sync --no-dev``
     # produce a lean prod env that still has the orchestrator those flows
     # need, instead of silently re-pulling the full ``dev`` group.

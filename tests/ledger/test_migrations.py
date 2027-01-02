@@ -103,10 +103,7 @@ class TestInitialSchema:
             "app_metadata",
         }
         assert expected.issubset(tables)
-        assert "import_sources" not in tables, (
-            "import_sources migrated out of the ledger — the registry now "
-            "lives in .deploy/import_sources.json (see dinary.config)."
-        )
+        assert "import_sources" not in tables
 
     def test_creates_expected_ledger_tables(self, fresh_db):
         con = _connect(fresh_db)

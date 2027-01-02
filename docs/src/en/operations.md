@@ -452,17 +452,6 @@ inv restore-yadisk --prod            # restore the server DB from Yandex.Disk
 inv restart-server                   # start; yoyo applies forward migrations
 ```
 
-## Coordinated import reset
-
-To rebuild expenses and income from Google Sheets (e.g. after restoring a backup that predates recent sheet edits). The category catalog seeds itself automatically on service start:
-
-```bash
-inv import-budget-all --yes
-inv import-income-all --yes
-inv import-verify-bootstrap-all
-inv import-verify-income-all
-```
-
 ## VM2 host-key refresh
 
 After VM2 is reprovisioned, refresh trust from the operator machine:
