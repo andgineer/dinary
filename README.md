@@ -14,6 +14,7 @@
 | src/dinary/adapters/receipts/types.py                          |       16 |        0 |    100% |           |
 | src/dinary/adapters/sheets\_client.py                          |       47 |       22 |     53% |31, 45, 57-66, 75-87 |
 | src/dinary/analytics\_chat.py                                  |        8 |        0 |    100% |           |
+| src/dinary/analytics\_env.py                                   |      113 |        0 |    100% |           |
 | src/dinary/api/analytics.py                                    |      186 |        1 |     99% |        59 |
 | src/dinary/api/catalog.py                                      |       81 |        9 |     89% |68-70, 105-113, 158-169 |
 | src/dinary/api/category\_templates.py                          |       33 |        0 |    100% |           |
@@ -47,6 +48,7 @@
 | src/dinary/api/receipts.py                                     |       61 |        5 |     92% |   111-116 |
 | src/dinary/api/recurring.py                                    |       62 |        0 |    100% |           |
 | src/dinary/api/rules.py                                        |       26 |        0 |    100% |           |
+| src/dinary/app\_data.py                                        |       12 |        0 |    100% |           |
 | src/dinary/background/classification/batch.py                  |       69 |        0 |    100% |           |
 | src/dinary/background/classification/examples.py               |       65 |        0 |    100% |           |
 | src/dinary/background/classification/item\_normalizer.py       |       13 |        0 |    100% |           |
@@ -69,6 +71,7 @@
 | src/dinary/background/sheet\_logging/sheets\_write.py          |       66 |        0 |    100% |           |
 | src/dinary/background/sheet\_logging/task.py                   |       65 |        5 |     92% | 41-48, 88 |
 | src/dinary/category\_templates/loader.py                       |       65 |        0 |    100% |           |
+| src/dinary/cli.py                                              |       22 |        0 |    100% |           |
 | src/dinary/config.py                                           |       82 |        5 |     94% |31, 41, 109-111 |
 | src/dinary/db/catalog.py                                       |      123 |        1 |     99% |        90 |
 | src/dinary/db/category\_apply.py                               |       40 |        0 |    100% |           |
@@ -88,7 +91,7 @@
 | src/dinary/db/recurrence\_rules.py                             |       60 |        1 |     98% |       175 |
 | src/dinary/db/sql\_loader.py                                   |       31 |        0 |    100% |           |
 | src/dinary/db/storage.py                                       |      135 |        7 |     95% |64, 245-248, 256-262 |
-| src/dinary/demo.py                                             |       53 |       12 |     77% |19-20, 24-28, 55, 67-70 |
+| src/dinary/demo.py                                             |       46 |        8 |     83% |16-17, 21-25, 52 |
 | src/dinary/local\_day.py                                       |       11 |        0 |    100% |           |
 | src/dinary/main.py                                             |      126 |        8 |     94% |52-54, 185, 191, 197, 207, 217 |
 | src/dinary/recurrence/evidence.py                              |       90 |        0 |    100% |           |
@@ -102,7 +105,7 @@
 | src/dinary/sheets/sheet\_layout.py                             |       77 |        0 |    100% |           |
 | src/dinary/sheets/sheet\_mapping.py                            |      141 |       11 |     92% |245-247, 264-265, 325, 328-333, 347-348 |
 | src/dinary/sheets/sheets.py                                    |      102 |        7 |     93% |46-47, 66, 84, 95, 113, 196 |
-| src/dinary/version.py                                          |       37 |        0 |    100% |           |
+| src/dinary/version.py                                          |       48 |        0 |    100% |           |
 | src/dinary\_analytics/agents/access.py                         |       65 |        0 |    100% |           |
 | src/dinary\_analytics/agents/cli\_errors.py                    |       16 |        0 |    100% |           |
 | src/dinary\_analytics/agents/clis.py                           |      124 |       10 |     92% |62-65, 83-84, 112, 244-245, 247 |
@@ -116,9 +119,10 @@
 | src/dinary\_analytics/chat\_route.py                           |       69 |        0 |    100% |           |
 | src/dinary\_analytics/chat\_tools.py                           |       47 |        2 |     96% |    41, 44 |
 | src/dinary\_analytics/connection.py                            |      102 |        9 |     91% |142-145, 188-189, 217-219 |
+| src/dinary\_analytics/launcher.py                              |       96 |        1 |     99% |       141 |
 | src/dinary\_analytics/llm.py                                   |      116 |        0 |    100% |           |
-| src/dinary\_analytics/notebooks/dashboard.py                   |      516 |      107 |     79% |48, 100, 109, 122, 139, 155-158, 172-214, 236-238, 240, 244-245, 369, 382, 474, 494-503, 556, 570-582, 596-626, 640-674, 686-699, 704-706, 741-749, 760, 765-769, 774-778, 804, 820, 962, 991, 1031, 1217, 1254-1257, 1290, 1348-1350, 1363-1364, 1369, 1408 |
-| src/dinary\_analytics/paths.py                                 |       18 |        0 |    100% |           |
+| src/dinary\_analytics/notebooks/dashboard.py                   |      516 |      107 |     79% |48, 100, 109, 122, 139, 155-158, 172-217, 239-241, 243, 247-248, 372, 385, 477, 497-506, 559, 573-585, 599-629, 643-677, 689-702, 707-709, 744-752, 763, 768-772, 777-781, 807, 823, 965, 994, 1034, 1220, 1257-1260, 1293, 1351-1353, 1366-1367, 1372, 1411 |
+| src/dinary\_analytics/paths.py                                 |        8 |        0 |    100% |           |
 | src/dinary\_analytics/receipt\_replay.py                       |      113 |        2 |     98% |  102, 132 |
 | src/dinary\_analytics/receipt\_replay\_metrics.py              |       99 |        1 |     99% |       191 |
 | src/dinary\_analytics/receipt\_replay\_run.py                  |      212 |      109 |     49% |81-83, 87-90, 94-98, 102-108, 112-127, 133, 137, 194-201, 209-233, 275, 288-325, 329-333, 337-362, 366-387, 391 |
@@ -131,9 +135,10 @@
 | src/dinary\_analytics/recurrence\_replay\_validation.py        |      217 |       11 |     95% |517-526, 589-594, 598, 623-624, 628 |
 | src/dinary\_analytics/recurrence\_supply\_model.py             |       70 |        0 |    100% |           |
 | src/dinary\_analytics/refresh.py                               |      110 |        2 |     98% |   52, 173 |
+| src/dinary\_analytics/service.py                               |      136 |        1 |     99% |        45 |
 | src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **10545** |  **620** | **94%** |           |
+| **TOTAL**                                                      | **10918** |  **618** | **94%** |           |
 
 
 ## Setup coverage badge
