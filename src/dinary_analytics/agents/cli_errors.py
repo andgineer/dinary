@@ -31,7 +31,11 @@ _KNOWN_REASONS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\bnot logged in\b|please run /login|\bcodex login\b|\binvalid api key\b"
-            r"|\bunauthorized\b|\boauth token\b.{0,40}\b(?:expired|revoked)\b",
+            r"|\bunauthorized\b|\boauth token\b.{0,40}\b(?:expired|revoked)\b"
+            r"|\blogin (?:has )?expired\b|\bcould not be refreshed\b"
+            r"|\bfailed to authenticate\. api error: 401\b"
+            # "… or sign in again" is Claude's last resort for a passing problem.
+            r"|(?<!\bor )\b(?:sign|log) in again\b",
             re.IGNORECASE,
         ),
         NOT_SIGNED_IN,

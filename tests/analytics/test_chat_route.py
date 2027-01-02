@@ -166,6 +166,42 @@ def test_the_warning_stays_until_the_subscription_answers(access, monkeypatch):
     )
 
 
+def test_a_reload_after_a_refused_sign_in_tries_the_subscription_again(access, monkeypatch):
+    known = access("usable", "signed out")
+    known.failed(CODEX, CliError("not signed in"))
+    assert chat_badge(Route.AUTOMATIC, known) == Badge(
+        f"{_PAID} · Codex not signed in, Claude not signed in", paid=True
+    )
+    known.page_loaded()
+    assert chat_badge(Route.AUTOMATIC, known) == Badge(
+        f"Trying Codex again; if that fails: {_PAID} · Codex not signed in earlier, "
+        "Claude not signed in",
+        paid=True,
+    )
+    assert _answering_route(monkeypatch, known, Route.AUTOMATIC, fail_first=False) == "Codex"
+
+
+def test_a_reload_elsewhere_does_not_disturb_a_running_question(access, monkeypatch):
+    known = access("usable", "signed out")
+    asked: list[str] = []
+
+    def ask(cli, _question, _tools) -> str:
+        asked.append(cli.name)
+        known.page_loaded()
+        raise CliError("not signed in")
+
+    monkeypatch.setattr(SubscriptionCli, "ask", ask)
+    monkeypatch.setattr(llm_module, "_ask_api_key", lambda _turn: ChatReply("the answer", "paid"))
+    monkeypatch.setattr(llm_module, "subscriptions", known)
+    for _ in range(2):
+        reply = llm_module.run_chat_turn("system", [], [], "hi")
+        assert reply.answered_by == "paid · Codex not signed in, Claude not signed in"
+        assert chat_badge(Route.AUTOMATIC, known) == Badge(
+            f"{_PAID} · Codex not signed in, Claude not signed in", paid=True
+        )
+    assert asked == ["Codex"]
+
+
 def test_the_api_key_choice_names_where_the_key_is(access, monkeypatch):
     known = access("usable", "usable")
     assert chat_badge(Route.API_KEY, known) == Badge(_PAID, paid=True)

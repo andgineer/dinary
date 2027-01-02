@@ -18,6 +18,7 @@ import marimo as mo
 import polars as pl
 import pytest
 
+import dinary_analytics.agents.access as access_module
 import dinary_analytics.charts as charts_module
 import dinary_analytics.connection as connection_module
 import dinary_analytics.notebooks.dashboard as _dash_module
@@ -930,6 +931,19 @@ def test_the_paid_badge_is_highlighted_and_the_sign_in_check_keeps_running():
     assert "💳" not in free
     assert "background" not in free
     assert len(checks) == 2
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+def test_opening_the_page_looks_for_a_new_sign_in(monkeypatch):
+    loads: list = []
+    monkeypatch.setattr(
+        access_module,
+        "subscriptions",
+        types.SimpleNamespace(page_loaded=lambda: loads.append(1)),
+    )
+    _cell_defining("subscriptions").run()
+    assert loads == [1]
 
 
 def _log_cell():

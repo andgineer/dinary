@@ -104,7 +104,9 @@ Otherwise it shows the error. A subscription that failed is passed over for ten 
 and for an hour when its usage limit was reached, so that not every question first waits for
 a subscription that is unlikely to answer. A limit can last for days, so the end of that time
 does not mean that the subscription works again: Automatic only tries it once more. Choosing
-that subscription explicitly tries it at once.
+that subscription explicitly tries it at once. A CLI can report a sign-in that the vendor no
+longer accepts; the refused question then counts as "not signed in". Loading the page ends the
+ten minutes of that failure only, so that a new sign-in is used by the next question.
 
 **How a subscription answers.** Each question is one run of the vendor's CLI, which ends
 with the answer. The model works with the same tools as on the paid key. They are served to

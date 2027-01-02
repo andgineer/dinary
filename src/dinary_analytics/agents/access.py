@@ -4,7 +4,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 
-from dinary_analytics.agents.cli_errors import LIMIT_REACHED, CliError
+from dinary_analytics.agents.cli_errors import LIMIT_REACHED, NOT_SIGNED_IN, CliError
 from dinary_analytics.agents.clis import CLAUDE, CODEX, SubscriptionCli
 
 _LOGIN_TTL_SECONDS = 600
@@ -26,6 +26,14 @@ class SubscriptionAccess:
         self._checking = False
         self._logins: dict[str, tuple[float, str | None]] = {}
         self._failures: dict[str, tuple[float, str]] = {}
+
+    def page_loaded(self) -> None:
+        """Expect a sign-in made a moment ago: look it up, and let a refused one be tried again."""
+        with self._lock:
+            for name, (_, reason) in self._failures.items():
+                if reason == NOT_SIGNED_IN:
+                    self._failures[name] = (self._clock(), reason)
+        self.start_check(even_if_fresh=True)
 
     def start_check(self, *, even_if_fresh: bool = False) -> None:
         """Look up sign-ins that are unknown or old, without making the caller wait."""

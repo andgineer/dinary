@@ -44,7 +44,7 @@ def _():
     )
 
     # Reloading the page picks up a sign-in made a moment ago.
-    subscriptions.start_check(even_if_fresh=True)
+    subscriptions.page_loaded()
     return (
         MCP_PORT,
         ROUTE_CONFIG_KEY,

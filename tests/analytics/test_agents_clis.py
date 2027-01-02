@@ -117,6 +117,27 @@ def test_claude_is_locked_down(fake_clis):
         ("You’ve hit your usage limit. Try again at Jan 8th, 2027 7:17 AM.", "limit reached"),
         ("You've hit your session limit · resets 6pm (Europe/Belgrade)", "limit reached"),
         ("Not logged in · Please run /login", "not signed in"),
+        (
+            "Your access token could not be refreshed because your refresh token was revoked. "
+            "Please log out and sign in again.",
+            "not signed in",
+        ),
+        ("This account needs to sign in again", "not signed in"),
+        (
+            "Failed to authenticate: OAuth session expired and could not be refreshed",
+            "not signed in",
+        ),
+        ("Failed to authenticate: your claude.ai login expired.", "not signed in"),
+        (
+            "Failed to authenticate: this login reached its time limit · Sign in again to continue",
+            "not signed in",
+        ),
+        ("Failed to authenticate. API Error: 401 Invalid credentials", "not signed in"),
+        (
+            "Failed to refresh OAuth token: another Claude Code process is refreshing it. Retry in "
+            "a minute, and if it persists close other Claude Code processes or sign in again",
+            "failed",
+        ),
         ("unexpected status 429 Too Many Requests", "rate-limited"),
         ("something else", "failed"),
     ],

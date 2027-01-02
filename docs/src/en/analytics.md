@@ -38,6 +38,8 @@ A new computer needs only the address of your Dinary server; the page asks for i
 
 The chat prefers a subscription you already pay for. Install the [Codex](https://developers.openai.com/codex/cli) or [Claude Code](https://code.claude.com/docs) command-line program on this computer and sign in once with your subscription: `codex login` or `claude auth login`. Dinary finds it by itself. After signing in, reload the page.
 
+A sign-in can expire or be revoked. The chat then says **Codex not signed in** or **Claude not signed in**: sign in again the same way and reload the page, and **Automatic** tries that subscription with your next question.
+
 Choose what answers with **Answer with** above the question box. The choice is remembered:
 
 | Choice | What answers |
@@ -48,7 +50,7 @@ Choose what answers with **Answer with** above the question box. The choice is r
 
 The badge above the question box names what the next question will use. With **Automatic** it also names the backup, for example **Codex subscription · paid API key if it fails**. The paid key is highlighted, with the reason when a subscription was passed over, for example **Paid API key · OpenAI · from the server · Codex limit reached, Claude not signed in**. Every answer names what gave it.
 
-A subscription that reached its limit is passed over for an hour; choose it yourself to try it sooner. After that hour **Automatic** tries it again, and the badge says so until the subscription has answered: **Trying Codex again; if that fails: Paid API key · OpenAI · from the server · Codex limit reached earlier, Claude not signed in**.
+A subscription that reached its limit is passed over for an hour; choose it yourself to try it sooner. After any other failure it is passed over for ten minutes. After that time **Automatic** tries it again, and the badge says so until the subscription has answered: **Trying Codex again; if that fails: Paid API key · OpenAI · from the server · Codex limit reached earlier, Claude not signed in**.
 
 ### The paid API key
 

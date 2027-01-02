@@ -72,7 +72,7 @@ def test_a_reloaded_page_looks_the_sign_in_up_at_once(clock):
     access = SubscriptionAccess([cli], clock)
     access.login_problem(cli)
     cli.problem = None
-    access.start_check(even_if_fresh=True)
+    access.page_loaded()
     _wait(access)
     assert access.known_problem(cli) is None
 
@@ -85,6 +85,23 @@ def test_a_failure_counts_for_a_while(clock, reason, seconds):
     clock.now += seconds - 1
     assert access.known_problem(cli) == reason
     clock.now += 1
+    assert access.known_problem(cli) is None
+    assert access.unanswered_failure(cli) == reason
+
+
+@pytest.mark.parametrize(
+    ("reason", "seconds"), [("not signed in", 0), ("limit reached", 3600), ("timed out", 600)]
+)
+def test_a_reloaded_page_ends_only_the_wait_for_a_new_sign_in(clock, reason, seconds):
+    cli = _Cli("Codex")
+    access = SubscriptionAccess([cli], clock)
+    access.failed(cli, CliError(reason))
+    access.page_loaded()
+    _wait(access)
+    if seconds:
+        clock.now += seconds - 1
+        assert access.known_problem(cli) == reason
+        clock.now += 1
     assert access.known_problem(cli) is None
     assert access.unanswered_failure(cli) == reason
 
