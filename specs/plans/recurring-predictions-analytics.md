@@ -24,8 +24,9 @@ the server without that.
   (`dinary_analytics.recurrence_replay_validation`) before it is offered: it must
   improve matched payments or shopping hits on held-out periods without adding false
   warnings. Proposal types that do not pass are not shown.
-- The paid model of the analytics chat may be used, since this runs on the user's
-  machine at the user's request. Payloads follow the same privacy rule as the server's
+- A model may be used, since this runs on the user's machine at the user's request. It is
+  reached by the analytics chat's route: a Codex or Claude subscription first, the paid key
+  as backup, with the same choice and the same visible notice of paid use. Payloads follow the same privacy rule as the server's
   labelling: names and categories, never amounts, dates or histories.
 
 ## Steps
