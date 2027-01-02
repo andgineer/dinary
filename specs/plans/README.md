@@ -5,6 +5,4 @@ deleted (anything spec-worthy moves into `specs/` first) and its row here goes w
 
 ## Order
 
-| # | Plan | Blocked by | Notes |
-|---|---|---|---|
-| 1 | [Improve recurring predictions in Dinary Analytics](recurring-predictions-analytics.md) | — | Optional analytics mode that proposes grouping and reminder refinements, scored by the replay. Builds on the analytics chat's subscription-first model route. |
+There are no active plans.

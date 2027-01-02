@@ -442,6 +442,26 @@ typed by the same labels, 385 of 604 with 119; name grouping won 5 of 12 folds, 
 and tied 3, which does not separate them. Labelling stays on because it gives more
 correct shopping suggestions on the day-level ledger, 101 against 96 hits in 144 slots.
 
+### Value of correcting the groups
+
+Dinary Analytics offers no proposals for correcting product groups, payment timing or
+missing reminders, because the replay leaves them almost nothing to improve. This was
+measured as a best case: the hand-assigned reference products replaced the learned
+groups from the first day, on the same day-level folds and with the same decision rule.
+A real detector would know less.
+
+- **Shopping:** the learned groups hit 101 of 144 slots, the full reference grouping 102,
+  and only splitting wrongly joined products 104, winning 3 folds and losing none
+  (p = 0.125). None of 36 single joins or 40 single splits met the rule.
+- **Payments:** the learned groups matched 11 of 11 forecasts, the reference grouping 12
+  of 13. Neither raised a false warning.
+- **Timing:** in the three months with forecasts, October to December, no forecast was
+  missed, so there was no timing to correct.
+- **Reminders for payments marked as paid:** a mark exists only on a reminder the user has
+  already created, so marks cannot reveal a missing one.
+
+The evidence is one ledger up to December 19, 2026, with three gradable months of payments.
+
 ### Types from labels
 
 The types come from labels alone. On the same folds, with the same product groups, they
