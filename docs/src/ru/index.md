@@ -27,12 +27,21 @@
 
 ## Быстрый старт {#quick-start}
 
-Dinary — ваш собственный небольшой сервер, а приложение на телефоне — страница,
-которую он отдаёт. Он бесплатно работает на виртуалке Oracle Cloud Always Free и
-доступен через вашу приватную сеть Tailscale.
+### Попробовать сейчас
 
-Хотите просто посмотреть? Если установлены Docker и
-[uv](https://docs.astral.sh/uv/getting-started/installation/), выполните на компьютере `uvx dinary`.
+На компьютере, где установлены [Docker](https://docs.docker.com/get-started/get-docker/) и
+[uv](https://docs.astral.sh/uv/getting-started/installation/):
+
+```bash
+uvx dinary
+```
+
+Это демо. Его данные остаются на вашем компьютере. [Подробнее о демо](installation.md#try-it)
+
+### Установить для себя
+
+Чтобы пользоваться Dinary с телефона, разместите его на своём небольшом сервере. Он бесплатно
+работает в Oracle Cloud и доступен только вашим устройствам, через приватную сеть Tailscale.
 
 === "С ИИ-агентом"
 

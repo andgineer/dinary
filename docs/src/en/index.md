@@ -27,12 +27,21 @@ Montenegro), analyze spending with AI.
 
 ## Quick start {#quick-start}
 
-Dinary is a small server of your own, and the app on your phone is the page it
-serves. It runs free on an Oracle Cloud Always Free VM, reached through your private
-Tailscale network.
+### Try it now
 
-Just want to look? With Docker and [uv](https://docs.astral.sh/uv/getting-started/installation/)
-installed, run `uvx dinary` on your computer.
+On your computer, with [Docker](https://docs.docker.com/get-started/get-docker/) and
+[uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
+
+```bash
+uvx dinary
+```
+
+This is a demo. Its data stays on your computer. [More about the demo](installation.md#try-it)
+
+### Install it for real
+
+To use Dinary from your phone, put it on a small server of your own. It runs free on
+Oracle Cloud, and only your devices can reach it, through your private Tailscale network.
 
 === "With an AI agent"
 

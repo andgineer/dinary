@@ -1,6 +1,6 @@
 # Установка
 
-## Попробовать
+## Попробовать {#try-it}
 
 Нужны [Docker](https://docs.docker.com/get-started/get-docker/) и
 [uv](https://docs.astral.sh/uv/getting-started/installation/):

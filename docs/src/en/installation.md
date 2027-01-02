@@ -1,6 +1,6 @@
 # Installation
 
-## Try it
+## Try it {#try-it}
 
 With [Docker](https://docs.docker.com/get-started/get-docker/) and
 [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
