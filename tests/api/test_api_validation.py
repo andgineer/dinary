@@ -57,7 +57,8 @@ class TestPostExpenseValidation:
         )
         assert resp.status_code == 422
 
-    def test_inactive_category_is_activated_on_use(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_inactive_category_is_activated_on_use(self, _mock_get_rate_fn, client):
         """A category that exists but is ``is_active=FALSE`` (and not
         hidden/retired) is reactivated on first use rather than rejected."""
         resp = client.post(
@@ -82,7 +83,8 @@ class TestPostExpenseValidation:
             con.close()
         assert bool(is_active) is True
 
-    def test_unknown_category_does_not_insert_row(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_unknown_category_does_not_insert_row(self, _mock_get_rate_fn, client):
         """The unknown-category 422 path bails out before
         ``insert_expense``, so no ledger row is created and a corrected
         retry succeeds cleanly."""

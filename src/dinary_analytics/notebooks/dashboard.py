@@ -340,18 +340,15 @@ def _(open_ledger, pl, replica_status):
     )
 
     expense_monthly_df = pl.DataFrame(
-        {
-            "month": [r[0] for r in _exp_rows],
-            "category": [r[1] for r in _exp_rows],
-            "total": [float(r[2]) for r in _exp_rows],
-        },
+        _exp_rows,
+        schema={"month": pl.String, "category": pl.String, "total": pl.Float64},
+        orient="row",
     ).join(_rank_df, on="category", how="left")
 
     income_monthly_df = pl.DataFrame(
-        {
-            "month": [r[0] for r in _inc_rows],
-            "income": [float(r[1]) for r in _inc_rows],
-        },
+        _inc_rows,
+        schema={"month": pl.String, "income": pl.Float64},
+        orient="row",
     )
 
     year_df = (
@@ -532,14 +529,14 @@ def _(category_order, open_ledger, pl, replica_status, year_selector):
         finally:
             _con.close()
         comp_expense_monthly_df = pl.DataFrame(
-            {
-                "month": [r[0] for r in _exp_rows],
-                "category": [r[1] for r in _exp_rows],
-                "total": [float(r[2]) for r in _exp_rows],
-            },
+            _exp_rows,
+            schema={"month": pl.String, "category": pl.String, "total": pl.Float64},
+            orient="row",
         ).join(_rank_df, on="category", how="left")
         comp_income_monthly_df = pl.DataFrame(
-            {"month": [r[0] for r in _inc_rows], "income": [float(r[1]) for r in _inc_rows]},
+            _inc_rows,
+            schema={"month": pl.String, "income": pl.Float64},
+            orient="row",
         )
 
     comp_year_df = (

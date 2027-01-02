@@ -9,6 +9,7 @@ does not catch — so the loop thread always exits cleanly and cannot pollute
 whatever test runs next; each such test ``join()``s the thread before asserting.
 """
 
+import http.server
 import json
 import logging
 import stat
@@ -53,6 +54,7 @@ class _FakeResponse:
         self._body = body
         self._pos = 0
         self._chunk_size = chunk_size
+        self.headers = {"Content-Length": str(len(body))}
 
     def read(self, n: int = -1) -> bytes:
         size = self._chunk_size if self._chunk_size is not None else n
@@ -182,6 +184,59 @@ def test_refresh_replica_raises_on_invalid_snapshot(tmp_path, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _FakeResponse(200, bad_body))
 
     with pytest.raises(RefreshError, match="not a valid SQLite database"):
+        refresh_replica()
+
+    assert db_path.read_bytes() == b"previous-complete-replica"
+    assert not db_path.with_suffix(".tmp").exists()
+
+
+@pytest.fixture
+def cut_connection_server():
+    """Start a server that closes the connection halfway through the announced body."""
+    servers = []
+
+    def start(header: tuple[str, str], sent: bytes) -> str:
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header(*header)
+                self.end_headers()
+                self.wfile.write(sent)
+
+            def log_message(self, *_args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+@allure.epic("Analytics")
+@allure.feature("Refresh Daemon")
+@pytest.mark.parametrize(
+    ("header", "sent"),
+    [
+        (("Content-Length", "4096"), _VALID_HEADER + b"\x00" * 1000),
+        (("Transfer-Encoding", "chunked"), b"400\r\n" + _VALID_HEADER + b"\x00" * 100),
+    ],
+    ids=["content-length", "chunked"],
+)
+def test_refresh_replica_keeps_the_old_replica_when_the_connection_is_cut(
+    tmp_path, monkeypatch, cut_connection_server, header, sent
+):
+    db_path = tmp_path / "replica.db"
+    db_path.write_bytes(b"previous-complete-replica")
+    app_url = cut_connection_server(header, sent)
+    monkeypatch.setattr(refresh_module, "REPLICA_PATH", db_path)
+    monkeypatch.setattr(refresh_module, "get_app_url", lambda: app_url)
+
+    with pytest.raises(RefreshError, match="failed to download ledger snapshot"):
         refresh_replica()
 
     assert db_path.read_bytes() == b"previous-complete-replica"

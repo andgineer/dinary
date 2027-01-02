@@ -12,7 +12,7 @@ import pytest
 from dinary.config import settings
 from dinary.db import storage
 
-from _api_helpers import db  # noqa: F401
+from _api_helpers import _mock_get_rate, db  # noqa: F401
 
 
 def _insert_expense(con, eid, cid, *, client_expense_id=None, days_ago=0, receipt_id=None):
@@ -568,7 +568,8 @@ class TestPatchExpenseDate:
 @allure.feature("API")
 @allure.story("POST /api/expenses")
 class TestPostExpenseResponse:
-    def test_response_includes_frequent_categories(self, client, db):  # noqa: ARG002
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_response_includes_frequent_categories(self, _mock_get_rate_fn, client, db):  # noqa: ARG002
         resp = client.post(
             "/api/expenses",
             json={

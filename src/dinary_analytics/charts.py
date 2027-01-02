@@ -41,9 +41,8 @@ def make_chart_pair(
         .sort("month")
         .with_columns((pl.col("income") - pl.col("expenses")).alias("saved"))
     )
-    first_month = expense_monthly_df["month"].min()
     label_df = (
-        expense_monthly_df.filter(pl.col("month") == first_month)
+        expense_monthly_df.filter(pl.col("month") == pl.col("month").min())
         .sort("cat_rank")
         .with_columns(pl.col("total").cum_sum().alias("y_top"))
         .with_columns((pl.col("y_top") - pl.col("total") / 2).alias("y_mid"))

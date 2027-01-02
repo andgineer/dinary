@@ -386,6 +386,51 @@ def test_dashboard_selectors_cell_runs(ledger_db, monkeypatch):
     assert tyr is None or tyr.isdigit()
 
 
+def _cell_defining(name: str):
+    return next(c for c in _dash_module.app._cell_manager.cells() if name in c.defs)
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+@pytest.mark.parametrize("emptied", [("income",), ("expenses",), ("income", "expenses")])
+def test_overview_charts_of_a_ledger_without_income_or_expenses(ledger_db, emptied):
+    with contextlib.closing(sqlite3.connect(ledger_db)) as con:
+        for table in emptied:
+            con.execute(f"DELETE FROM {table}")
+        con.commit()
+    years = sorted({str(_months_ago(2).year), str(_months_ago(1).year)})
+    ledger = {
+        "open_ledger": lambda: open_ledger(replica_path=ledger_db),
+        "pl": pl,
+        "replica_status": {"ok": True},
+    }
+
+    _, overview = _cell_defining("year_df").run(**ledger)
+    _, comparison = _cell_defining("comp_year_df").run(
+        category_order=overview["category_order"],
+        year_selector=types.SimpleNamespace(value=years),
+        **ledger,
+    )
+
+    income = 0 if "income" in emptied else 4100
+    expenses = 0 if "expenses" in emptied else 1280
+    for prefix, total, defs in (
+        ("", "total_annual_income", overview),
+        ("comp_", "total_comp_income", comparison),
+    ):
+        assert defs[total] == income
+        assert defs[f"{prefix}year_df"]["total"].sum() == expenses
+        chart = make_chart_pair(
+            defs[f"{prefix}expense_monthly_df"],
+            defs[f"{prefix}income_monthly_df"],
+            defs[f"{prefix}year_df"],
+            defs[total],
+            overview["category_order"],
+            "EUR",
+        )
+        assert f"{income - expenses:+,} EUR" in json.dumps(chart.to_dict())
+
+
 @allure.epic("Analytics")
 @allure.feature("Dashboard")
 def test_make_event_chart_builds_valid_spec(event_expense_df):

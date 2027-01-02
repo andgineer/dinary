@@ -1,5 +1,6 @@
 """Background daemon that refreshes the local ledger replica from the dinary server."""
 
+import http.client
 import json
 import logging
 import os
@@ -96,7 +97,12 @@ def refresh_replica() -> Path:
             with open(tmp_path, "wb", opener=_open_owner_only) as f:
                 while chunk := resp.read(65536):
                     f.write(chunk)
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+            # Reading in chunks ends without an error when the connection is cut.
+            announced = int(resp.headers.get("Content-Length") or 0)
+            received = tmp_path.stat().st_size
+            if received < announced:
+                raise OSError(f"the connection was cut after {received} of {announced} bytes")
+    except (OSError, http.client.HTTPException, ValueError) as exc:
         tmp_path.unlink(missing_ok=True)
         raise RefreshError(f"failed to download ledger snapshot: {exc}") from exc
 

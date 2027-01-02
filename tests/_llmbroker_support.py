@@ -149,7 +149,7 @@ def build_app_client() -> Iterator[TestClient]:
     """Mirrors the shared ``client`` fixture but keeps the network stubs active for
     the whole lifespan (startup, requests, and shutdown)."""
     with (
-        unittest.mock.patch.object(helpers, "_get_json_or_none", return_value=None),
+        unittest.mock.patch.object(helpers, "_get_json_with_retry", return_value=None),
         unittest.mock.patch.object(db_migrations, "migrate_db"),
         unittest.mock.patch.object(category_seed, "bootstrap_categories"),
     ):

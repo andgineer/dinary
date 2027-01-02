@@ -375,7 +375,8 @@ class TestExpenseDefaults:
     """POST /api/expenses returns usage-based defaults so the PWA can
     pre-select the most-used group and category on next form open."""
 
-    def test_no_history_returns_null_defaults(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_no_history_returns_null_defaults(self, _mock_get_rate_fn, client):
         resp = client.post(
             "/api/expenses",
             json={
@@ -393,7 +394,8 @@ class TestExpenseDefaults:
         assert data["default_group_id"] == 1
         assert data["default_category_ids"]["1"] == 1
 
-    def test_most_used_manual_category_returned(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_most_used_manual_category_returned(self, _mock_get_rate_fn, client):
         con = storage.get_connection()
         try:
             _insert_expense_direct(con, 10, 1)
@@ -415,7 +417,8 @@ class TestExpenseDefaults:
         assert data["default_group_id"] == 1
         assert data["default_category_ids"]["1"] == 1
 
-    def test_receipt_sourced_expenses_excluded(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_receipt_sourced_expenses_excluded(self, _mock_get_rate_fn, client):
         con = storage.get_connection()
         try:
             con.execute(
@@ -443,7 +446,8 @@ class TestExpenseDefaults:
         assert data["default_group_id"] == 1
         assert data["default_category_ids"]["1"] == 1
 
-    def test_old_expenses_excluded_from_defaults(self, client):
+    @patch("dinary.adapters.rates.service.get_rate", side_effect=_mock_get_rate)
+    def test_old_expenses_excluded_from_defaults(self, _mock_get_rate_fn, client):
         con = storage.get_connection()
         try:
             # Category 2 used heavily but 100 days ago (outside 3-month window)

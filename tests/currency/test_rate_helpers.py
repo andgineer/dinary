@@ -5,6 +5,8 @@ import httpx
 import pytest
 from tenacity import RetryError
 
+from _llmbroker_support import build_app_client
+from dinary.adapters.rates import nbp, nbs
 from dinary.adapters.rates.helpers import _get_json_or_none, _get_json_with_retry
 
 _URL = "https://kurs.resenje.org/api/v1/currencies/eur/rates/2025-02-24"
@@ -96,3 +98,22 @@ class TestGetJsonOrNone:
         r.json.side_effect = ValueError("not json")
         mock_get.return_value = r
         assert _get_json_or_none(_URL) is None
+
+
+@allure.epic("Currencies")
+@allure.feature("Rate resolution")
+@allure.story("The test app downloads no rates")
+class TestAppClientStub:
+    @staticmethod
+    def _assert_no_request():
+        with patch("dinary.adapters.rates.helpers.httpx.get") as mock_get:
+            assert nbs._get_json_or_none(_URL) is None
+            assert nbp._get_json_or_none(_URL) is None
+        mock_get.assert_not_called()
+
+    def test_client_fixture(self, client):  # noqa: ARG002
+        self._assert_no_request()
+
+    def test_build_app_client(self, db):  # noqa: ARG002
+        with build_app_client():
+            self._assert_no_request()
