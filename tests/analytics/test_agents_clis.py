@@ -116,6 +116,8 @@ def test_claude_is_locked_down(fake_clis):
     [
         ("You’ve hit your usage limit. Try again at Jan 8th, 2027 7:17 AM.", "limit reached"),
         ("You've hit your session limit · resets 6pm (Europe/Belgrade)", "limit reached"),
+        ("You've hit your monthly spend limit", "limit reached"),
+        ("You're out of usage credits", "limit reached"),
         ("Not logged in · Please run /login", "not signed in"),
         (
             "Your access token could not be refreshed because your refresh token was revoked. "

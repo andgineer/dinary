@@ -23,7 +23,8 @@ NOT_SIGNED_IN = "not signed in"
 _KNOWN_REASONS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"\busage limit\b|\bhit your (?:[\w-]+ )?limit\b|\bquota\b|upgrade your subscription",
+            r"\busage limit\b|\bhit your (?:[\w'’-]+ ){0,4}limit\b|\bout of usage credits\b"
+            r"|\bquota\b|upgrade your subscription",
             re.IGNORECASE,
         ),
         LIMIT_REACHED,
