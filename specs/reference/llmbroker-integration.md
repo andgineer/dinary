@@ -1,9 +1,10 @@
 # llmbroker integration
 
-dinary uses `llmbroker` as an external PyPI dependency for all LLM access. One
+dinary uses `llmbroker` as an external PyPI dependency for all LLM access, except the
+analytics chat on a Codex or Claude subscription, which goes through the vendor's CLI. One
 `AsyncBroker` instance lives for the full FastAPI application lifetime; a short-lived
-synchronous `Broker` serves the analytics chat, which calls one paid model directly
-and never touches the server's database.
+synchronous `Broker` serves the analytics chat when it runs on a paid key: it calls one
+model directly and never touches the server's database.
 
 ## Broker design
 
@@ -44,7 +45,7 @@ overwrite it. Changing an already-seeded key is a manual database operation. Gen
 the env-var stubs the curated list needs with `llmbroker env freetier`.
 
 The analytics chat is the exception: it does not use the free pool or the keys in the
-database. It calls one paid model directly — the curated paid catalog's `"gpt-fast"`
+database. Without a subscription it calls one paid model directly — the curated paid catalog's `"gpt-fast"`
 alias, so a new model version reaches the chat without a dinary change. Its key is the one
 set on the analytics computer, or else the one in the server's environment, which comes
 from `.deploy/.env`: analytics gets the chat key from the server on demand and never stores

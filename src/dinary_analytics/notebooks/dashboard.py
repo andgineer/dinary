@@ -16,8 +16,9 @@ def _():
     import marimo as mo
     import polars as pl
 
+    from dinary_analytics.agents.access import subscriptions
     from dinary_analytics.charts import make_basket_chart, make_chart_pair, make_event_chart
-    from dinary_analytics.chat_key import chat_badge
+    from dinary_analytics.chat_route import ROUTE_CONFIG_KEY, Route, chat_badge, saved_route
     from dinary_analytics.connection import (
         accounting_currency,
         ledger_schema,
@@ -42,8 +43,12 @@ def _():
         load_view_frame,
     )
 
+    # Reloading the page picks up a sign-in made a moment ago.
+    subscriptions.start_check(even_if_fresh=True)
     return (
         MCP_PORT,
+        ROUTE_CONFIG_KEY,
+        Route,
         accounting_currency,
         alt,
         chat_badge,
@@ -71,7 +76,9 @@ def _():
         run_chat_turn,
         save_server_address,
         save_view,
+        saved_route,
         set_config_json,
+        subscriptions,
         timedelta,
         timezone,
         urllib,
@@ -941,19 +948,25 @@ def _(mo, pending, send_message, suggestions):
 
 
 @app.cell
-def _(
-    ai_system_prompt,
-    ai_tools,
-    bump_input,
-    input_ver,
-    pending,
-    run_chat_turn,
-    set_chat_history,
-    set_pending,
-):
+def _(ai_system_prompt, ai_tools, route_selector, run_chat_turn, saved_route):
+    def ask_analyst(job: dict):
+        """Answer a queued question over the route chosen beside the question box."""
+        return run_chat_turn(
+            ai_system_prompt,
+            ai_tools,
+            job["base"],
+            job["text"],
+            saved_route(route_selector.value),
+        )
+
+    return (ask_analyst,)
+
+
+@app.cell
+def _(ask_analyst, bump_input, input_ver, pending, set_chat_history, set_pending):
     _job = pending()
     if _job is not None:
-        _reply = run_chat_turn(ai_system_prompt, ai_tools, _job["base"], _job["text"])
+        _reply = ask_analyst(_job)
         set_chat_history(
             [
                 *_job["base"],
@@ -966,7 +979,47 @@ def _(
 
 
 @app.cell
-def _(chat_badge, input_ver, mo, send_message):
+def _(ROUTE_CONFIG_KEY, Route, get_config_json, mo, saved_route, set_config_json):
+    route_selector = mo.ui.dropdown(
+        options=[str(_route) for _route in Route],
+        value=str(saved_route(get_config_json(ROUTE_CONFIG_KEY))),
+        allow_select_none=False,
+        label="Answer with:",
+        on_change=lambda _choice: set_config_json(ROUTE_CONFIG_KEY, _choice),
+    )
+    route_selector
+    return (route_selector,)
+
+
+@app.cell
+def _(
+    chat_badge,
+    input_ver,
+    mo,
+    refresh_ticker,
+    route_selector,
+    saved_route,
+    subscriptions,
+):
+    # The sign-in check runs in the background, so the badge is redrawn on every tick.
+    _ = (input_ver(), refresh_ticker.value)
+    subscriptions.start_check()
+    _badge = chat_badge(saved_route(route_selector.value))
+    _paid_style = {"border": "2px solid #d97706", "background": "#fef3c7", "color": "#78350f"}
+    _free_style = {"border": "1px solid #64748b"}
+    _label = mo.md(f"**💳 {_badge.text}**" if _badge.paid else _badge.text).style(
+        {
+            **(_paid_style if _badge.paid else _free_style),
+            "border-radius": "999px",
+            "padding": "0.1rem 0.75rem",
+            "font-size": "0.85rem",
+        },
+    )
+    mo.hstack([_label], justify="start")
+
+
+@app.cell
+def _(input_ver, mo, send_message):
     _ = input_ver()  # recreate the input after each send to clear it
     msg_input = mo.ui.text_area(placeholder="Ask the analyst…", full_width=True, rows=2)
     _send_btn = mo.ui.button(
@@ -974,20 +1027,7 @@ def _(chat_badge, input_ver, mo, send_message):
         kind="success",
         on_click=lambda _v: send_message(msg_input.value),
     )
-    _badge = mo.md(chat_badge()).style(
-        {
-            "border": "1px solid #d97706",
-            "border-radius": "999px",
-            "padding": "0.1rem 0.75rem",
-            "font-size": "0.85rem",
-        },
-    )
-    mo.vstack(
-        [
-            mo.hstack([_badge], justify="start"),
-            mo.hstack([msg_input, _send_btn], widths=[8, 1], align="end"),
-        ],
-    )
+    mo.hstack([msg_input, _send_btn], widths=[8, 1], align="end")
     return (msg_input,)
 
 

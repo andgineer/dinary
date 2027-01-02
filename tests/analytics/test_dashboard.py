@@ -23,8 +23,10 @@ import dinary_analytics.connection as connection_module
 import dinary_analytics.notebooks.dashboard as _dash_module
 import dinary_analytics.settings as settings_module
 from dinary_analytics.charts import ChartSize, make_basket_chart, make_chart_pair, make_event_chart
+from dinary_analytics.chat_route import ROUTE_CONFIG_KEY, Badge, Route, saved_route
+from dinary_analytics.chat_tools import HARMLESS_TOOLS, tool_name
 from dinary_analytics.connection import open_ledger
-from dinary_analytics.llm import ChatReply, tool_name
+from dinary_analytics.llm import ChatReply
 from dinary_analytics.views import (
     drill_down_view,
     duplicate_basket_name,
@@ -856,19 +858,78 @@ def test_chips_cell_builds_clickable_starters():
 @allure.feature("Dashboard")
 def test_chat_input_cell_builds():
     """The input cell builds a text area + send button without invalid marimo params."""
-
-    cells = list(_dash_module.app._cell_manager.cells())
-    input_cell = next(c for c in cells if "msg_input" in c.defs)
-
-    output, defs = input_cell.run(
-        chat_badge=lambda: "Paid API key · OpenAI · from the server",
+    output, defs = _cell_defining("msg_input").run(
         input_ver=lambda: 0,
         mo=mo,
         send_message=lambda _t: None,
     )
 
-    assert "Paid API key · OpenAI · from the server" in output.text
+    assert output is not None
     assert defs["msg_input"] is not None
+
+
+def _route_selector(saved: object, written: list):
+    _, defs = _cell_defining("route_selector").run(
+        ROUTE_CONFIG_KEY=ROUTE_CONFIG_KEY,
+        Route=Route,
+        get_config_json=lambda _key: saved,
+        mo=mo,
+        saved_route=saved_route,
+        set_config_json=lambda *item: written.append(item),
+    )
+    return defs["route_selector"]
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+@pytest.mark.parametrize(
+    ("saved", "shown"),
+    [(None, "Automatic"), ("Claude", "Claude"), ("API key", "API key"), ("Gemini", "Automatic")],
+)
+def test_the_route_selector_offers_four_routes_and_opens_on_the_saved_one(saved, shown):
+    selector = _route_selector(saved, [])
+    assert list(selector.options) == ["Automatic", "Codex", "Claude", "API key"]
+    assert selector.value == shown
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+def test_a_new_route_is_remembered():
+    written: list = []
+    _route_selector(None, written)._update(["Codex"])
+    assert written == [(ROUTE_CONFIG_KEY, "Codex")]
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+def test_the_paid_badge_is_highlighted_and_the_sign_in_check_keeps_running():
+    badge_cell = next(
+        c for c in _dash_module.app._cell_manager.cells() if "chat_badge" in c.refs and not c.defs
+    )
+    checks: list = []
+
+    def _render(badge: Badge) -> str:
+        asked: list = []
+        output, _ = badge_cell.run(
+            chat_badge=lambda route: asked.append(route) or badge,
+            input_ver=lambda: 0,
+            mo=mo,
+            refresh_ticker=types.SimpleNamespace(value="1"),
+            route_selector=mo.ui.dropdown(["Codex"], value="Codex"),
+            saved_route=saved_route,
+            subscriptions=types.SimpleNamespace(start_check=lambda: checks.append(1)),
+        )
+        assert asked == [Route.CODEX]
+        return output.text
+
+    paid = _render(Badge("Paid API key · Codex limit reached", paid=True))
+    free = _render(Badge("Codex subscription", paid=False))
+    assert "💳 Paid API key · Codex limit reached" in paid
+    assert "background" in paid
+    assert "Codex subscription" in free
+    assert "💳" not in free
+    assert "background" not in free
+    assert len(checks) == 2
 
 
 def _log_cell():
@@ -883,7 +944,7 @@ def _actions_cell():
 
 def _runner_cell():
     cells = list(_dash_module.app._cell_manager.cells())
-    return next(c for c in cells if "run_chat_turn" in c.refs and not c.defs)
+    return next(c for c in cells if "ask_analyst" in c.refs)
 
 
 def _draft_chart_cell():
@@ -1025,23 +1086,27 @@ def test_llm_runner_cell_runs_pending_turn():
     captured: dict = {}
     set_calls: dict = {}
 
-    def _fake_turn(system_prompt, tools, hist, user_text):
-        captured["hist"] = hist
-        captured["user_text"] = user_text
+    def _fake_turn(*args):
+        captured["args"] = args
         return ChatReply("the reply", "Paid API key")
 
-    _runner_cell().run(
+    _, defs = _cell_defining("ask_analyst").run(
         ai_system_prompt="system",
         ai_tools=[],
+        route_selector=mo.ui.dropdown(["Claude"], value="Claude"),
+        run_chat_turn=_fake_turn,
+        saved_route=saved_route,
+    )
+    _runner_cell().run(
+        ask_analyst=defs["ask_analyst"],
         bump_input=lambda _v: None,
         input_ver=lambda: 0,
         pending=lambda: {"text": "now", "base": base},
-        run_chat_turn=_fake_turn,
         set_chat_history=lambda new: set_calls.__setitem__("history", new),
         set_pending=lambda job: set_calls.__setitem__("pending", job),
     )
 
-    assert captured == {"hist": base, "user_text": "now"}
+    assert captured["args"] == ("system", [], base, "now", Route.CLAUDE)
     assert set_calls["history"] == [
         *base,
         {"role": "user", "content": "now"},
@@ -1057,12 +1122,10 @@ def test_llm_runner_cell_idle_when_no_pending():
     set_calls: dict = {}
 
     _runner_cell().run(
-        ai_system_prompt="system",
-        ai_tools=[],
+        ask_analyst=lambda _job: pytest.fail("nothing is asked when idle"),
         bump_input=lambda _v: None,
         input_ver=lambda: 0,
         pending=lambda: None,
-        run_chat_turn=lambda *_a: pytest.fail("run_chat_turn must not be called when idle"),
         set_chat_history=lambda new: set_calls.__setitem__("history", new),
         set_pending=lambda job: set_calls.__setitem__("pending", job),
     )
@@ -1488,6 +1551,19 @@ def _view_tools(draft, stack, saved=None):
         view_list_ver=lambda: 0,
     )
     return {tool_name(fn): fn for fn in defs["ai_view_tools_tuple"]}
+
+
+@allure.epic("Analytics")
+@allure.feature("Dashboard")
+def test_only_tools_that_leave_the_draft_and_the_views_alone_count_as_harmless():
+    _, defs = _cell_defining("ai_ledger_tools_pair").run(
+        json=json,
+        load_query=connection_module.load_query,
+        open_ledger=connection_module.open_ledger,
+        open_ledger_restricted=connection_module.open_ledger_restricted,
+    )
+    reading = {tool_name(fn) for fn in defs["ai_ledger_tools_pair"]}
+    assert reading | {"suggest_next"} == HARMLESS_TOOLS
 
 
 @allure.epic("Analytics")

@@ -97,8 +97,3 @@ def forget_server_key(rejected: ChatKey) -> None:
 def key_label(source: KeySource) -> str:
     """Name the paid key from ``source`` for the user, without showing it."""
     return f"Paid API key · {provider_label()} · {source}"
-
-
-def chat_badge() -> str:
-    """Name the key the next question will use, without asking the server."""
-    return key_label(KeySource.LOCAL if local_key() else KeySource.SERVER)

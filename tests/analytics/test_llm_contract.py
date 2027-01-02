@@ -10,6 +10,7 @@ import pytest
 
 import dinary_analytics.chat_key as chat_key_module
 from dinary.analytics_chat import CHAT_ALIAS, key_ref
+from dinary_analytics.chat_route import Route
 from dinary_analytics.llm import run_chat_turn
 
 from _llmbroker_support import FakeProviders, response, route_provider_http, serve_bundled_presets
@@ -46,7 +47,7 @@ def test_a_chat_turn_runs_its_tools_on_the_chat_model(providers, caplog):
     chat_model = next(row for row in llmbroker.curated_paid() if row.alias == CHAT_ALIAS)
 
     with caplog.at_level(logging.INFO, logger="llmbroker"):
-        reply = run_chat_turn("Use add for arithmetic.", [_add], [], "2+3?")
+        reply = run_chat_turn("Use add.", [_add], [], "2+3?", Route.API_KEY)
 
     assert reply.text == "sum is 5"
     assert len(providers.bodies) == 2
@@ -74,7 +75,7 @@ def test_a_chat_turn_runs_its_tools_on_the_chat_model(providers, caplog):
 def test_a_provider_failure_reaches_the_user_as_text(providers, response, expected):
     providers.reply = lambda _body: response
 
-    assert expected in run_chat_turn("system", [_add], [], "2+3?").text
+    assert expected in run_chat_turn("system", [_add], [], "2+3?", Route.API_KEY).text
 
 
 @allure.epic("Analytics")
@@ -87,7 +88,7 @@ def test_the_server_key_reaches_the_provider_and_no_file(providers, monkeypatch,
     providers.reply = lambda _body: response("hello")
 
     with caplog.at_level(logging.DEBUG):
-        reply = run_chat_turn("system", [], [], "hi")
+        reply = run_chat_turn("system", [], [], "hi", Route.API_KEY)
 
     assert reply.text == "hello"
     assert providers.authorizations == ["Bearer fake-from-server"]

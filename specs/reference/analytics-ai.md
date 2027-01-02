@@ -28,7 +28,10 @@ src/dinary_analytics/
   ai_service.py       # background app: MCP server + health/refresh-now HTTP routes
   refresh.py          # replica-refresh daemon
   chat_key.py         # the chat's API key: this computer first, then the server
-  llm.py              # chat turn against the paid model
+  chat_route.py       # what answers the next question: a subscription or the paid key
+  chat_tools.py       # the chat's tools as the models see them
+  agents/             # Codex and Claude CLIs: sign-in, one locked-down run, its tool server
+  llm.py              # chat turn over the chosen route
   views.py            # basket view data
   charts.py           # chart builders
   settings.py         # analytics.sqlite read/write (SQLite)
@@ -80,18 +83,50 @@ DuckDB-WASM without rewrite.
 
 ## LLM strategy
 
-**Default — one paid model, called directly.** The Marimo dashboard chat does not use
-the free provider pool the receipt pipeline runs on. It calls one model from
-llmbroker's curated paid catalog by the `"gpt-fast"` alias, so a new model version
-reaches the chat without a dinary change. There is no failover: a rate limit or an
-outage of that model is reported in the chat and the user retries. The request/response
-transport and tool-calling loop are shared with the server's LLM broker. The model
-executes DuckDB queries via tool calls.
+**Subscriptions first, a paid key as backup.** The dashboard chat answers on a Codex or
+Claude subscription signed in on this computer, because a subscription costs nothing extra
+per question. Without one it uses a paid API key. The user chooses beside the question
+box, and the choice is remembered in `analytics.sqlite`:
+
+- **Automatic**, the default: Codex, then Claude, then the paid key.
+- **Codex** or **Claude**: only that subscription. Its failure is shown; the paid key is
+  never used in its place.
+- **API key**: only the paid key.
+
+A subscription counts only when the vendor's CLI is installed and reports a subscription
+sign-in. A CLI signed in with an API key does not count, and a sign-in that cannot be
+recognised does not either. The sign-in is looked up again before every question, and no
+CLI ever sees an API key from the environment.
+
+Automatic moves on to the next route after a failure only if no tool that changes the
+draft or the pinned views has run, because a repeated question would change them twice.
+Otherwise it shows the error. A subscription that failed is passed over for ten minutes,
+and for an hour when its usage limit was reached, so the badge does not promise a
+subscription that will not answer. Choosing that subscription explicitly tries it at once.
+
+**How a subscription answers.** Each question is one run of the vendor's CLI, which ends
+with the answer. The model works with the same tools as on the paid key. They are served to
+the CLI for that one run on a local port that only this computer can reach, behind a secret
+made for the run. The tools run on the chat's own thread, the only place where the page's
+state can change.
+
+The CLI starts in an empty folder, with the user's own settings and MCP servers ignored,
+with no access to shell and web, and unable to write files. The conversation and the secret
+never appear on its command line, which other users of the computer can read. A run that
+fails, takes longer than three minutes or is interrupted leaves no process, port or
+temporary file behind, and a tool call that arrives after it is refused.
+
+**The paid model.** The paid route does not use the free provider pool the receipt pipeline
+runs on. It calls one model from llmbroker's curated paid catalog by the `"gpt-fast"` alias,
+so a new model version reaches the chat without a dinary change. There is no failover behind
+it: a rate limit or an outage of that model is reported in the chat and the user retries. The
+request/response transport and tool-calling loop are shared with the server's LLM broker. The
+model executes DuckDB queries via tool calls.
 
 **The chat's key.** A new analytics computer needs only the server address. A key set on
 this computer wins: the one in the deploy env file, or else the one exported in the shell
 that starts analytics. Otherwise analytics asks the server for the key at the first
-question, keeps it in memory until analytics closes, and never stores it. A failed request
+question that needs it, keeps it in memory until analytics closes, and never stores it. A failed request
 is not remembered: the next question asks again. When the provider rejects the server's key, analytics asks the server once more and
 repeats the question with a changed key, but only if the model has not run a tool yet,
 because a repeated tool call would change the draft twice.
@@ -103,10 +138,13 @@ as they can read the ledger; the private network is the protection of both.
 The chat tells three failures apart: the server has no key, the server is unreachable, and
 the provider rejected the key. The charts work in all three.
 
-**Paid use is always visible.** A badge at the chat input names the paid key the next
-question will use, its provider, and whether it comes from this computer or from the
-server. It is shown before the first question and without contacting the server, so a slow
-server does not hold up the page. Every answer also names the key that paid for it.
+**What answers is always visible.** A badge at the chat input names what the next question
+will use. For the paid key it is highlighted and names the provider and whether the key
+comes from this computer or from the server. When a better route is passed over, the badge
+says why, such as "Codex limit reached". It is shown before the first question. The page
+waits neither for the server nor for the sign-in check: until the sign-ins are known, the
+badge warns that the paid key may be used. Every answer names what gave it, with the same
+reasons.
 
 **What the model is told about the ledger.** The schema of the bookkeeping tables —
 expenses, categories, category groups, events, tags, income, exchange rates, stores,
@@ -127,9 +165,10 @@ not needed for analysis, so model-written SQL cannot read it and the schema give
 model does not show it.
 
 **What leaves the machine.** The charts are computed locally and send nothing. The
-chat sends the user's question, the ledger description above and the results of the
-queries the model runs to the model's provider. An external MCP client does the same
-with whatever provider it uses.
+chat sends the conversation, the ledger description above and the results of the queries the
+model runs to one company: OpenAI for a Codex subscription and for the paid key, Anthropic
+for a Claude subscription. When Automatic moves on from one route to another, both receive
+the question. An external MCP client does the same with whatever provider it uses.
 
 **Power users — Claude Code / Claude Desktop via MCP.** User connects their Claude
 subscription to the `dinary-analytics` MCP server. Claude can answer arbitrary
@@ -172,12 +211,13 @@ achievable without rewrite.
 - Analytics is strictly read-only against `ledger.*`. `ATTACH (READ_ONLY)` enforced at connection level.
 - `dinary` server package never depends on `dinary_analytics`.
 - DuckDB is a query engine only — no application state stored there.
-- `analytics.sqlite` is the sole write target for pinned views and dashboard selections.
+- `analytics.sqlite` is the sole write target for pinned views and dashboard selections, the chat route included.
 - SQL written by a model, in the dashboard chat or through an MCP client, runs against the
   bookkeeping tables only: it cannot see any other table, read or write any file, or load
   an extension.
 - The ledger snapshot holds no provider keys, neither stored ones nor remains of deleted ones.
 - Analytics gets the chat key from the server on demand and never stores it.
+- A question for which the user chose Codex or Claude is never answered on a paid key.
 
 ---
 

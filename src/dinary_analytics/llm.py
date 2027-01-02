@@ -1,19 +1,19 @@
 """LLM chat turn for the analytics dashboard.
 
-Calls one paid model directly through the standalone ``llmbroker`` package.
-Tool calling drives the draft view (propose_view, query_ledger, …).
+Asks a signed-in Codex or Claude subscription through its CLI, or one paid model directly
+through the standalone ``llmbroker`` package. Tool calling drives the draft view
+(propose_view, query_ledger, …).
 """
 
-import functools
-import inspect
-import re
-import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import llmbroker
 
 from dinary.analytics_chat import CHAT_ALIAS, key_ref
+from dinary_analytics.agents.access import subscriptions
+from dinary_analytics.agents.cli_errors import CliError
+from dinary_analytics.agents.clis import Question, SubscriptionCli
 from dinary_analytics.chat_key import (
     ChatKey,
     KeySource,
@@ -22,6 +22,28 @@ from dinary_analytics.chat_key import (
     forget_server_key,
     key_label,
     resolve_chat_key,
+)
+from dinary_analytics.chat_route import (
+    ROUTE_CLIS,
+    Route,
+    skipped_label,
+    subscription_label,
+    with_reasons,
+)
+from dinary_analytics.chat_tools import ChatTools
+
+_NO_TEXT = "*(view updated — see the draft below)*"
+_CLI_INSTRUCTIONS = (
+    "You answer inside the dinary analytics page. Your only tools are those of the `dinary` "
+    "MCP server, under the names used above; you have no files, shell or web access."
+)
+_CHOOSE_ANOTHER = (
+    "The paid API key is not used while this subscription is chosen. Press 🔁 Retry later, or "
+    "choose another option beside the question box."
+)
+_NOT_REPEATED = (
+    "It had already changed the draft or the pinned views, so the question was not repeated "
+    "elsewhere. Check them, then press 🔁 Retry or ask for the next step."
 )
 
 _SERVER_HAS_NO_KEY = (
@@ -67,59 +89,6 @@ _ERROR_REPLIES: tuple[tuple[type[Exception], str], ...] = (
     (llmbroker.LLMRequestError, "**AI model unavailable:** {detail}"),
 )
 
-_JSON_TYPES: dict[type, str] = {
-    str: "string",
-    int: "integer",
-    float: "number",
-    bool: "boolean",
-}
-
-
-# Functions defined inside Marimo cells get a `_cell_<id>_` prefix on __name__.
-_CELL_PREFIX = re.compile(r"^_cell_[A-Za-z0-9]+_")
-
-
-def tool_name(fn: Callable[..., object]) -> str:
-    """Clean a Python tool callable's name into a stable LLM-facing tool name.
-
-    Strips Marimo's cell prefix, leading/trailing underscores and a trailing `_fn`,
-    so the names match what the system prompt references (e.g. propose_view).
-    """
-    name = _CELL_PREFIX.sub("", fn.__name__).strip("_")
-    return name[:-3] if name.endswith("_fn") else name
-
-
-def _json_type(annotation: object) -> dict:
-    origin = typing.get_origin(annotation)
-    if origin in (list, set, tuple):
-        return {"type": "array", "items": {}}
-    if origin is dict or annotation is dict:
-        return {"type": "object"}
-    if isinstance(annotation, type) and annotation in _JSON_TYPES:
-        return {"type": _JSON_TYPES[annotation]}
-    return {"type": "string"}
-
-
-def _tool_schema(fn: Callable[..., object]) -> dict:
-    properties: dict[str, dict] = {}
-    required: list[str] = []
-    for name, param in inspect.signature(fn).parameters.items():
-        properties[name] = _json_type(param.annotation)
-        if param.default is inspect.Parameter.empty:
-            required.append(name)
-    return {
-        "type": "function",
-        "function": {
-            "name": tool_name(fn),
-            "description": inspect.getdoc(fn) or "",
-            "parameters": {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-            },
-        },
-    }
-
 
 def _messages(
     system_prompt: str,
@@ -136,19 +105,28 @@ def _messages(
     ]
 
 
+def _question(
+    system_prompt: str,
+    history: Sequence[dict[str, str]],
+    user_text: str,
+) -> Question:
+    earlier = "\n\n".join(
+        f"{'Analyst' if m['role'] == 'model' else 'User'}: {m['content']}" for m in history
+    )
+    return Question(
+        instructions=f"{system_prompt}\n\n{_CLI_INSTRUCTIONS}",
+        conversation=(
+            f"The conversation so far:\n\n{earlier}\n\nThe user's new message:\n\n{user_text}"
+            if earlier
+            else user_text
+        ),
+    )
+
+
 @dataclass
 class _Turn:
     messages: list[dict]
-    tools: Sequence[Callable[..., object]]
-    tool_has_run: bool = False
-
-    def _tracked(self, fn: Callable[..., object]) -> Callable[..., object]:
-        @functools.wraps(fn)
-        def call(*args: object, **kwargs: object) -> object:
-            self.tool_has_run = True
-            return fn(*args, **kwargs)
-
-        return call
+    tools: ChatTools
 
     def ask(self, key: ChatKey) -> str:
         secrets = llmbroker.DictSecrets({key_ref(): key.value})
@@ -159,10 +137,10 @@ class _Turn:
             result = llmbroker.run_tool_loop(
                 model,
                 self.messages,
-                tools=[_tool_schema(fn) for fn in self.tools],
-                dispatch={tool_name(fn): self._tracked(fn) for fn in self.tools},
+                tools=self.tools.schemas,
+                dispatch=self.tools.dispatch,
             )
-        return result.text or "*(view updated — see the draft below)*"
+        return result.text or _NO_TEXT
 
 
 def _changed_key(rejected: ChatKey) -> ChatKey | None:
@@ -183,7 +161,7 @@ def _answer(turn: _Turn, key: ChatKey, *, may_retry: bool = True) -> ChatReply:
         if key.source is KeySource.SERVER:
             forget_server_key(key)
             # Repeating a turn whose tools ran would change the draft twice.
-            fresh = _changed_key(key) if may_retry and not turn.tool_has_run else None
+            fresh = _changed_key(key) if may_retry and not turn.tools.has_run else None
             if fresh is not None:
                 return _answer(turn, fresh, may_retry=False)
         return ChatReply(_KEY_REJECTED[key.source].format(ref=key_ref()))
@@ -191,24 +169,88 @@ def _answer(turn: _Turn, key: ChatKey, *, may_retry: bool = True) -> ChatReply:
         return ChatReply(_error_text(exc, key))
 
 
-def run_chat_turn(
-    system_prompt: str,
-    tools: Sequence[Callable[..., object]],
-    history: Sequence[dict[str, str]],
-    user_text: str,
-) -> ChatReply:
-    """Send history + user_text to the chat model and return the reply.
-
-    history items are {"role": "user"|"model", "content": str}. Provider/network
-    errors (including rate limits) are returned as user-facing text, not raised.
-    """
+def _ask_api_key(turn: _Turn) -> ChatReply:
     try:
         key = resolve_chat_key()
     except ServerHasNoKeyError:
         return ChatReply(_SERVER_HAS_NO_KEY.format(ref=key_ref()))
     except ServerUnreachableError:
         return ChatReply(_SERVER_UNREACHABLE)
-    return _answer(_Turn(_messages(system_prompt, history, user_text), tools), key)
+    return _answer(turn, key)
+
+
+def _ask_cli(cli: SubscriptionCli, question: Question, tools: ChatTools) -> str:
+    try:
+        answer = cli.ask(question, tools)
+    except CliError:
+        raise
+    except Exception as exc:
+        raise CliError("failed", str(exc)[:300]) from exc
+    if not answer and not tools.may_have_changed_views:
+        raise CliError("gave no answer")
+    return answer or _NO_TEXT
+
+
+def _ask_subscription(cli: SubscriptionCli, question: Question, tools: ChatTools) -> str:
+    # Looked up every time: a CLI that now holds an API key would be billed to that key.
+    problem = subscriptions.login_problem(cli)
+    if problem is not None:
+        raise CliError(problem)
+    try:
+        answer = _ask_cli(cli, question, tools)
+    except CliError as exc:
+        subscriptions.failed(cli, exc)
+        raise
+    subscriptions.answered(cli)
+    return answer
+
+
+def _cli_failure(cli: SubscriptionCli, error: CliError, hint: str) -> ChatReply:
+    detail = f"\n\n{error.detail}" if error.detail else ""
+    return ChatReply(f"**{skipped_label(cli, error.reason)}.** {hint}{detail}")
+
+
+def _after_subscriptions(reply: ChatReply, skipped: Sequence[str]) -> ChatReply:
+    if reply.answered_by is not None:
+        return ChatReply(reply.text, with_reasons(reply.answered_by, skipped))
+    if skipped:
+        return ChatReply(f"{reply.text}\n\nSubscriptions: {', '.join(skipped)}.")
+    return reply
+
+
+def run_chat_turn(
+    system_prompt: str,
+    tools: Sequence[Callable[..., object]],
+    history: Sequence[dict[str, str]],
+    user_text: str,
+    route: Route = Route.AUTOMATIC,
+) -> ChatReply:
+    """Answer user_text over the chosen route and return the reply.
+
+    history items are {"role": "user"|"model", "content": str}. Every failure, a rate
+    limit included, is returned as user-facing text, not raised.
+    """
+    explicit = route in (Route.CODEX, Route.CLAUDE)
+    question = _question(system_prompt, history, user_text)
+    skipped: list[str] = []
+    for cli in ROUTE_CLIS[route]:
+        failure = None if explicit else subscriptions.recent_failure(cli)
+        if failure is not None:
+            skipped.append(skipped_label(cli, failure))
+            continue
+        attempt = ChatTools(tools)
+        try:
+            answer = _ask_subscription(cli, question, attempt)
+        except CliError as exc:
+            if explicit:
+                return _cli_failure(cli, exc, _CHOOSE_ANOTHER)
+            if attempt.may_have_changed_views:
+                return _cli_failure(cli, exc, _NOT_REPEATED)
+            skipped.append(skipped_label(cli, exc.reason))
+        else:
+            return ChatReply(answer, with_reasons(subscription_label(cli), skipped))
+    turn = _Turn(_messages(system_prompt, history, user_text), ChatTools(tools))
+    return _after_subscriptions(_ask_api_key(turn), skipped)
 
 
 def _error_text(exc: Exception, key: ChatKey) -> str:

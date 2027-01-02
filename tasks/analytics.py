@@ -46,7 +46,7 @@ def _llm_api_keys() -> dict[str, str]:
     value = dotenv_values(LOCAL_ENV_PATH).get(ref)
     if not value or not value.strip():
         if local_key() is None:
-            print(f"No {ref} on this computer — the AI chat will ask the server for its key.")
+            print(f"No {ref} on this computer — the AI chat will ask the server if it needs one.")
         return {}
     return {ref: value}
 

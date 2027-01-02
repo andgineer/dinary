@@ -18,8 +18,8 @@ from dinary_analytics.chat_key import (
     KeySource,
     ServerHasNoKeyError,
     ServerUnreachableError,
-    chat_badge,
     forget_server_key,
+    key_label,
     resolve_chat_key,
 )
 
@@ -72,7 +72,6 @@ def test_the_local_key_wins_and_the_server_is_not_asked(server, monkeypatch):
 def test_a_dotenv_beside_the_cwd_is_not_a_local_key(server, tmp_path):
     (tmp_path / ".env").write_text(f"{key_ref()}=from-file\n")
     assert resolve_chat_key() == ChatKey(_FAKE_KEY, KeySource.SERVER)
-    assert chat_badge().endswith(KeySource.SERVER)
 
 
 @pytest.mark.parametrize("value", ["", "  "])
@@ -140,7 +139,7 @@ def test_forgetting_a_rejected_key_keeps_a_newer_one(server):
 def test_the_key_is_not_logged_shown_or_written(server, tmp_path, caplog):
     with caplog.at_level(logging.DEBUG):
         key = resolve_chat_key()
-    assert _FAKE_KEY not in repr(key) + caplog.text + chat_badge()
+    assert _FAKE_KEY not in repr(key) + caplog.text + key_label(key.source)
 
     server.answer = server.key(_FAKE_KEY)[:-1]
     forget_server_key(key)
@@ -152,10 +151,3 @@ def test_the_key_is_not_logged_shown_or_written(server, tmp_path, caplog):
     assert _FAKE_KEY not in "".join(traceback.format_exception(exc))
     written = [path for path in tmp_path.rglob("*") if path.is_file()]
     assert not any(_FAKE_KEY.encode() in path.read_bytes() for path in written)
-
-
-def test_the_badge_names_the_source_without_asking_the_server(server, monkeypatch):
-    assert chat_badge() == "Paid API key · OpenAI · from the server"
-    monkeypatch.setenv(key_ref(), "local")
-    assert chat_badge() == "Paid API key · OpenAI · from this computer"
-    assert server.urls == []
