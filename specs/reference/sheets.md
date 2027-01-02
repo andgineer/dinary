@@ -4,6 +4,52 @@ The sheets layer provides runtime sheet logging — an ongoing drain that adds n
 expenses to the spreadsheet as they are classified. Enabled when the
 logging spreadsheet is configured.
 
+## Layout of an empty spreadsheet
+
+The user only creates an empty spreadsheet, shares it with the service account and sets its
+address. Everything else is created by the server, so no template has to be published or
+copied.
+
+The layout is created only in a completely empty spreadsheet: it has exactly one worksheet, and
+that worksheet holds no values or formulas. This step changes and adds nothing in any other
+spreadsheet. The layout consists of:
+
+- **`Expenses`**: the first worksheet, renamed, with the headings of the logging columns. Rows
+  are not prepared in advance, because they would count as data.
+- **The map tab**: the headings of the rule columns. Examples stand to the right of them as
+  plain text, outside the columns the parser reads, because one unknown category name rejects
+  the whole tab.
+- **`Income`**: the headings of the income export.
+- **`Summary`**: a table of expenses by month and sheet category, a table of monthly totals,
+  and a chart of these totals.
+
+Columns that only the server needs (month number and batch ID in `Expenses`, the key in
+`Income`) are hidden. The locale of the spreadsheet is never changed.
+
+The summary tables read whole columns including the heading row. New expense rows are inserted
+right below the heading, and a range that starts there would be pushed down by every
+insertion. The chart reads the table of monthly totals: a chart does not add up rows itself,
+and the total column of the category table moves with every new category.
+
+The layout is one atomic request, so it is applied completely or not at all. A lost response is
+harmless: the next check finds a spreadsheet that is not empty and changes nothing.
+
+The check runs at startup, before the map tab is loaded, and at the start of every export sweep,
+also when nothing waits for export, until it has created the layout or found a spreadsheet that
+is not empty once in the process. Attempts never run in parallel: a sweep waits for a startup
+attempt that is still running. A failure never stops the server.
+
+The layout has its own backoff, separate from those of the two exports. After a transient
+failure both exports wait until the layout is settled, because the first exported row would make
+the spreadsheet non-empty. A permanent failure does not hold the exports: expenses matter more
+than the layout. A backoff of the expense export holds neither the layout nor the income export.
+
+## Values and locales
+
+Exchange rates are sent as numbers and formulas separate their arguments with semicolons. Both
+are read the same way in every spreadsheet locale, while text with a decimal point and formulas
+with commas break in locales that use a decimal comma.
+
 ## Year-aware row matching
 
 The logging spreadsheet accumulates expenses across multiple years but column G
@@ -31,6 +77,10 @@ tables are swapped atomically. A parse error in the new map tab leaves the
 previous tables in place — the system continues operating with the last known
 good mapping rather than failing open with an empty or corrupt one.
 
+A missing map tab is handled the same way: the last known mapping stays in use. The tab is not
+created in a spreadsheet that is not empty, because an empty new tab in place of a renamed one
+would erase the working rules.
+
 ## Logging column layout
 
 Each row in the logging spreadsheet holds the total of all expenses that share a year,
@@ -38,14 +88,14 @@ month, sheet category and envelope. Columns:
 
 | Col | Content | Notes |
 |-----|---------|-------|
-| A | First day of the expense's month (`YYYY-MM-DD`, `USER_ENTERED`) | Google displays as `Apr-1`; underlying date serial retains the year |
+| A | First day of the expense's month (`YYYY-MM-DD`, `USER_ENTERED`) | Shown in the format of the column, in a created layout as month and year; underlying date serial retains the year |
 | B | RSD amount, a plain number: the row's total | If `currency_original == "RSD"`, `amount_original` is used verbatim; otherwise `amount` (accounting currency) is converted to RSD at the NBS rate for the expense date |
-| C | EUR conversion formula `=IF(H{r}="","",B{r}/H{r})` | Sheet-side approximation; not reconciled against `expenses.amount` |
+| C | EUR conversion formula `=IF(H{r}="";"";B{r}/H{r})` | Sheet-side approximation; not reconciled against `expenses.amount` |
 | D | `sheet_category` — resolved by the drain via `sheet_mapping` | Fallback: `categories.name` |
 | E | `sheet_group` (envelope) — resolved by the drain via `sheet_mapping` | Fallback: empty string |
 | F | Free-text comment | Semicolon-separated when multiple expenses share a row |
 | G | Month number 1–12 (literal) | Used for fast month-block scans; year-aware matching uses column A |
-| H | Manual EUR↔RSD rate cell | Written only when empty (set-if-missing) |
+| H | Manual EUR↔RSD rate cell | A number; written only when empty (set-if-missing) |
 | J | ID of the last batch added to the row | See "Idempotency" below |
 
 Column B is always RSD regardless of the accounting currency, so switching `accounting_currency` does not invalidate historical sheet values.

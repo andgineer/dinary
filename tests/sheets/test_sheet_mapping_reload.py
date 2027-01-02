@@ -6,6 +6,8 @@ Parsing lives in ``test_sheet_mapping_parse.py``; resolution in
 from unittest.mock import MagicMock, patch
 
 import allure
+import gspread
+import pytest
 
 from dinary.config import settings
 from dinary.sheets import sheet_mapping
@@ -100,6 +102,21 @@ class TestReloadNowOrdering:
         assert summary["modified_time_cached"] is True
         assert summary["modified_time"] == "2026-04-20T10:00:00Z"
         assert sheet_mapping._cache_state() == "2026-04-20T10:00:00Z"
+
+
+@allure.epic("Sheets Sync")
+@allure.feature("Sheet mapping")
+def test_missing_map_tab_is_reported_and_not_created(monkeypatch):
+    monkeypatch.setattr(settings, "sheet_logging_spreadsheet", "SSID")
+    sh = MagicMock()
+    sh.worksheet.side_effect = gspread.WorksheetNotFound("map")
+    with (
+        patch.object(sheet_mapping, "get_sheet", return_value=sh),
+        patch.object(sheet_mapping, "drive_get_modified_time", return_value="t"),
+        pytest.raises(sheet_mapping.MapTabError, match="rename the tab back or add one"),
+    ):
+        sheet_mapping.reload_now()
+    sh.add_worksheet.assert_not_called()
 
 
 @allure.epic("Sheets Sync")

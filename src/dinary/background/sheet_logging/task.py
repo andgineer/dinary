@@ -12,9 +12,15 @@ from dinary.sheets import sheet_mapping
 logger = logging.getLogger(__name__)
 
 
+def _prepare_and_load_map() -> dict:
+    sheet_logging.prepare_spreadsheet()
+    return sheet_mapping.reload_now()
+
+
 async def warm_sheet_mapping() -> None:
-    """Moves the ~1s Drive+Sheets round-trip off the first-expense hot path. Bounded
-    by ``warm_sheet_mapping_timeout_sec`` so a slow Google backend can't delay
+    """Creates the layout of an empty spreadsheet and moves the ~1s Drive+Sheets
+    round-trip of the map tab off the first-expense hot path. Bounded by
+    ``warm_sheet_mapping_timeout_sec`` so a slow Google backend can't delay
     ``/api/health`` and starve the platform's health probe; on timeout/failure it
     logs and continues, since the drain loop retries on its own schedule.
     ``asyncio.wait_for`` cancels the awaitable but not the underlying ``to_thread``
@@ -28,7 +34,7 @@ async def warm_sheet_mapping() -> None:
         return
     try:
         summary = await asyncio.wait_for(
-            asyncio.to_thread(sheet_mapping.reload_now),
+            asyncio.to_thread(_prepare_and_load_map),
             timeout=timeout,
         )
         logger.info("sheet_mapping preloaded at startup: %s", summary)
@@ -65,6 +71,9 @@ async def sheet_logging_task() -> None:
                 wake.clear()
             first = False
             try:
+                if not await asyncio.to_thread(sheet_logging.prepare_spreadsheet):
+                    logger.debug("drain sweep postponed: the spreadsheet is not prepared yet")
+                    continue
                 summary = await asyncio.to_thread(sheet_logging.drain_pending)
                 income_summary = await asyncio.to_thread(drain_income_pending)
                 attempted = summary.get("attempted", 0)

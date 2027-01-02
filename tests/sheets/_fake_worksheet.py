@@ -9,6 +9,7 @@ from gspread.utils import ValueRenderOption, a1_to_rowcol
 _SHEETS_EPOCH = date(1899, 12, 30)
 _COLUMNS = 10
 _SUM_FORMULA = re.compile(r"=[\d.]+(\+[\d.]+)*")
+_BLANK_FORMULA = '=""'
 
 COL_AMOUNT = 2
 COL_COMMENT = 6
@@ -33,6 +34,8 @@ def _typed(value):
 def _unformatted(value):
     if isinstance(value, date):
         return (value - _SHEETS_EPOCH).days
+    if value == _BLANK_FORMULA:
+        return ""
     if isinstance(value, str) and _SUM_FORMULA.fullmatch(value):
         return sum(float(part) for part in value[1:].split("+"))
     return value
@@ -64,8 +67,13 @@ class FakeWorksheet:
     def as_spreadsheet(self):
         return SimpleNamespace(sheet1=self)
 
-    def get_all_values(self):
+    def get_all_values(self, value_render_option=None):
         self.calls.append("get_all_values")
+        if value_render_option == ValueRenderOption.formula:
+            return [
+                [cell if isinstance(cell, str) else _unformatted(cell) for cell in row]
+                for row in self.rows
+            ]
         return [[_formatted(cell) for cell in row] for row in self.rows]
 
     def batch_get(self, ranges, value_render_option=None):

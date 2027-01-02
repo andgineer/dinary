@@ -195,7 +195,11 @@ class TestMissingRate:
         ws.append_row.reset_mock()
 
         assert drain_income_pending()["appended"] == 1
-        assert [c.args[0][1] for c in ws.append_row.call_args_list] == [63720.0]
+        row = ws.append_row.call_args.args[0]
+        assert row[1] == 63720.0
+        assert row[2] == '=IF(D2="";"";B2/D2)'
+        assert row[3] == 118
+        assert isinstance(row[3], float)
         assert _jobs() == {}
 
 
@@ -267,3 +271,18 @@ class TestFailedWrite:
         assert drain_income_pending()["failed"] == 1
         assert _jobs() == {(2026, 5): "pending"}
         assert drain_income_pending() == {"backoff_active": True}
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+def test_missing_rate_of_an_existing_row_is_sent_as_a_number(ws, monkeypatch):
+    monkeypatch.setattr(settings, "app_currency", "RSD")
+    monkeypatch.setattr(income_sheet_logging, "get_rate", lambda *_: Decimal("117.5"))
+    monkeypatch.setattr(income_sheet_logging, "fetch_row_years", lambda *_: [None, 2026])
+    ws.get_all_values.return_value = [_HEADER, ["May 2026", "1.00", "", "", "5", "2026-5"]]
+
+    assert drain_income_pending()["updated"] == 1
+
+    sent = {u["range"]: u["values"][0][0] for u in ws.batch_update.call_args.args[0]}
+    assert sent["D2"] == 117.5
+    assert isinstance(sent["D2"], float)

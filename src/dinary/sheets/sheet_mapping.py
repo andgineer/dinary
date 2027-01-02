@@ -29,7 +29,7 @@ _TAG_SEPARATOR_RE = re.compile(r"[,\s]+")
 #: with either ``*`` or an empty cell without changing the resolver.
 WILDCARD = "*"
 
-#: Header row written when creating a new empty tab and skipped when
+#: Header row written when creating a new tab and skipped when
 #: reading rows from the tab.
 MAP_TAB_HEADER: list[str] = ["category", "event", "tags", "sheet_category", "envelope"]
 
@@ -272,8 +272,8 @@ def reload_now(*, check_after: bool = True) -> dict:
     except gspread.WorksheetNotFound as exc:
         msg = (
             f"map tab {settings.sheet_mapping_tab_name!r} not found on "
-            f"spreadsheet {spreadsheet_id!r}; create it via "
-            "ensure_default_map_tab() or copy the template from docs/"
+            f"spreadsheet {spreadsheet_id!r}; rename the tab back or add one with the "
+            f"headings {', '.join(MAP_TAB_HEADER)} in row 1"
         )
         raise MapTabError(msg) from exc
 
@@ -348,75 +348,3 @@ def ensure_fresh() -> None:
         logger.exception(
             "sheet_mapping: reload_now() failed; keeping cached mapping",
         )
-
-
-def _warn_if_existing_map_tab_is_stale(
-    ws: gspread.Worksheet,
-    con: sqlite3.Connection,
-) -> None:
-    """Dry-run the parser against an existing tab and WARN on stale names."""
-    try:
-        raw = ws.get_all_values()[1:]
-        cat_id_by_name, event_id_by_name, tag_id_by_name = _load_catalog(con)
-        parse_rows(
-            raw,
-            cat_id_by_name=cat_id_by_name,
-            event_id_by_name=event_id_by_name,
-            tag_id_by_name=tag_id_by_name,
-        )
-    except MapTabError as exc:
-        logger.warning(
-            "ensure_default_map_tab: existing %r tab references names not in the "
-            "current active catalog — runtime logging will fail until the tab is "
-            "fixed: %s",
-            settings.sheet_mapping_tab_name,
-            exc,
-        )
-    except Exception:
-        logger.exception(
-            "ensure_default_map_tab: could not validate existing %r tab; skipping staleness check",
-            settings.sheet_mapping_tab_name,
-        )
-
-
-# ---------------------------------------------------------------------------
-# Default template
-# ---------------------------------------------------------------------------
-
-
-def ensure_default_map_tab() -> None:
-    """Idempotent: a second call dry-runs the existing tab against the current
-    catalog and WARN-logs stale references rather than mutating."""
-    spreadsheet_id = spreadsheet_id_from_setting(settings.sheet_logging_spreadsheet)
-    if not spreadsheet_id:
-        logger.info("ensure_default_map_tab: sheet_logging_spreadsheet empty; skipping")
-        return
-    sh = get_sheet(spreadsheet_id)
-    try:
-        existing_ws = sh.worksheet(settings.sheet_mapping_tab_name)
-    except gspread.WorksheetNotFound:
-        pass
-    else:
-        with storage.connection() as con:
-            _warn_if_existing_map_tab_is_stale(existing_ws, con)
-        return
-
-    ws = sh.add_worksheet(
-        title=settings.sheet_mapping_tab_name,
-        rows=50,
-        cols=len(MAP_TAB_HEADER),
-    )
-    ws.update(range_name="A1", values=[MAP_TAB_HEADER])
-
-    try:
-        ws.columns_auto_resize(0, len(MAP_TAB_HEADER) - 1)
-    except Exception:  # noqa: BLE001 — cosmetic best-effort, must not fail the whole call
-        logger.warning(
-            "ensure_default_map_tab: failed to auto-resize columns; using Sheets defaults",
-        )
-
-    logger.info(
-        "ensure_default_map_tab: created %r with header row only — "
-        "add mapping rules before relying on runtime logging",
-        settings.sheet_mapping_tab_name,
-    )

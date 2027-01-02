@@ -34,23 +34,25 @@ def insert_logging_row(
     category: str,
     group: str,
     *,
-    rate: str | None = None,
+    rate: Decimal | None = None,
 ) -> None:
     """H is written as an explicit empty string when *rate* is None, enabling
     ``add_batch_to_row``'s set-if-missing backfill path."""
     ws.insert_rows([[]], row=insert_at)
     r = insert_at
+    # Every spreadsheet locale accepts ";" between arguments; decimal-comma ones reject ",".
+    eur_formula = f'=IF(H{r}="";"";B{r}/H{r})'
     date_str = expense_date.replace(day=1).strftime("%Y-%m-%d")
     ws.batch_update(
         [
             {"range": f"A{r}", "values": [[date_str]]},
             {"range": f"B{r}", "values": [[""]]},
-            {"range": f"C{r}", "values": [[f'=IF(H{r}="","",B{r}/H{r})']]},
+            {"range": f"C{r}", "values": [[eur_formula]]},
             {"range": f"D{r}", "values": [[category]]},
             {"range": f"E{r}", "values": [[group]]},
             {"range": f"F{r}", "values": [[""]]},
             {"range": f"G{r}", "values": [[str(month)]]},
-            {"range": f"H{r}", "values": [[rate or ""]]},
+            {"range": f"H{r}", "values": [["" if rate is None else float(rate)]]},
             {"range": f"J{r}", "values": [[""]]},
         ],
         value_input_option=ValueInputOption.user_entered,
@@ -67,7 +69,7 @@ def ensure_category_row(
     expense_date: date,
     *,
     years_by_row: list[int | None] | None = None,
-    rate: str | None = None,
+    rate: Decimal | None = None,
 ) -> tuple[int, list[list[str]]]:
     """Return ``(row_index, refreshed_values)`` for ``(year?, month, cat, grp)``.
 
@@ -108,7 +110,7 @@ class UnreadableAmountError(ValueError):
 class RowAddition:
     amount: Decimal
     comments: list[str]
-    rate: str | None
+    rate: Decimal | None
 
 
 def _first_cell(cell_range: Sequence[Sequence[object]]) -> object:
@@ -164,6 +166,6 @@ def add_batch_to_row(
         stored = [str(stored_comment)] if stored_comment != "" else []
         updates.append({"range": comment_addr, "values": [["; ".join(stored + comments)]]})
     if addition.rate is not None and stored_rate == "":
-        updates.append({"range": rate_addr, "values": [[addition.rate]]})
+        updates.append({"range": rate_addr, "values": [[float(addition.rate)]]})
 
     ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)

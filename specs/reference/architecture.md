@@ -175,7 +175,7 @@ src/dinary/          Python package (FastAPI server)
   background/        Async drain loops (classification, rate_prefetch, recurrence, sheet_logging)
   recurrence/        Recurring payment and supply detection, without I/O
   db/                SQLite layer — SQL in db/sql/, migrations in db/migrations/
-  sheets/            Google Sheets sheet-mapping / routing logic
+  sheets/            Google Sheets layout creation and sheet-mapping / routing logic
   config.py          Pydantic-settings (env prefix DINARY_, file .deploy/.env)
   main.py            FastAPI app factory + lifespan entry point
 webapp/              Vue 3 PWA (source); built into _static/ by inv build-static

@@ -14,6 +14,7 @@ import enum
 import functools
 import logging
 import sqlite3
+import threading
 import time
 import uuid
 from collections import Counter
@@ -52,11 +53,16 @@ from dinary.background.sheet_logging.sheets_write import (
 from dinary.config import settings, spreadsheet_id_from_setting
 from dinary.db import storage
 from dinary.sheets import sheet_mapping
+from dinary.sheets.sheet_layout import create_layout_if_empty
 from dinary.sheets.sheets import fetch_row_years
 
 logger = logging.getLogger(__name__)
 
 _backoff = Backoff("Expense export")
+
+_layout_backoff = Backoff("Spreadsheet layout")
+_layout_settled = threading.Event()
+_layout_lock = threading.Lock()
 
 # Wake-up channel: the lifespan drain loop registers an asyncio.Event
 # and its loop reference at startup; producers (e.g. POST /api/expenses)
@@ -105,6 +111,33 @@ def notify_new_work() -> None:
         # call. Dropping the notify is safe: the next lifespan startup
         # will sweep any enqueued jobs on its first iteration.
         return
+
+
+def prepare_spreadsheet() -> bool:
+    """Create the layout of an empty spreadsheet, until that is settled once per process.
+
+    Returns whether the exports may write: after a transient failure they have to wait,
+    because the first exported row would make the spreadsheet count as non-empty.
+    """
+    spreadsheet_id = get_logging_spreadsheet_id()
+    if spreadsheet_id is None or _layout_settled.is_set():
+        return True
+    # A startup attempt that timed out keeps running in its thread; wait for its outcome.
+    with _layout_lock:
+        if _layout_settled.is_set():
+            return True
+        if _layout_backoff.is_active():
+            return False
+        try:
+            create_layout_if_empty(get_sheet(spreadsheet_id))
+        except Exception as exc:
+            logger.exception("Could not check or create the spreadsheet layout; will retry")
+            if is_transient(exc):
+                _layout_backoff.activate()
+                return False
+            return True
+        _layout_settled.set()
+        return True
 
 
 class DrainResult(enum.Enum):
@@ -273,7 +306,7 @@ def _claim_row_batch(key: RowKey, expense_ids: list[int], rates: RateLookup) -> 
     return batch
 
 
-def _ensure_row(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date, rate: str | None) -> int:
+def _ensure_row(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date) -> int:
     key = batch.key
     try:
         sheet_row, all_values = ensure_category_row(
@@ -284,7 +317,7 @@ def _ensure_row(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date, rate:
             key.sheet_group,
             day,
             years_by_row=view.years_by_row,
-            rate=rate,
+            rate=batch.rate,
         )
     except Exception:
         # A half-done insertion has shifted the rows below it.
@@ -301,15 +334,14 @@ def _ensure_row(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date, rate:
 
 def _write_batch(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date) -> None:
     key = batch.key
-    rate = str(batch.rate) if batch.rate is not None else None
-    sheet_row = _ensure_row(sweep, view, batch, day, rate)
+    sheet_row = _ensure_row(sweep, view, batch, day)
     if view.years_by_row[sheet_row - 1] is None:
         sweep.undated_rows_tried.add((key.month, key.sheet_category, key.sheet_group))
     add_batch_to_row(
         view.ws,
         sheet_row,
         batch_id=batch.batch_id,
-        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=batch.rate),
     )
     logger.info(
         "Added %s for %s/%s in %d-%02d (%d expenses, batch %s)",

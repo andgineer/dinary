@@ -1,6 +1,7 @@
 """``add_batch_to_row``: the single read and write that add a batch to a row."""
 
 from decimal import Decimal
+from unittest.mock import MagicMock
 
 import allure
 import pytest
@@ -19,7 +20,9 @@ def _add(ws, amount="100", comments=(), rate=None) -> list:
         ws,
         2,
         batch_id="batch-1",
-        addition=RowAddition(amount=Decimal(amount), comments=list(comments), rate=rate),
+        addition=RowAddition(
+            amount=Decimal(amount), comments=list(comments), rate=rate and Decimal(rate)
+        ),
     )
     return ws.rows[1]
 
@@ -78,3 +81,16 @@ class TestAddBatchToRow:
     def test_rate_is_set_only_when_empty(self, stored, rate, expected):
         row = _add(FakeWorksheet([sheet_row(2026, 4, "Food", rate=stored)]), rate=rate)
         assert row[COL_RATE - 1] == expected
+
+    def test_rate_is_sent_as_a_number(self):
+        ws = MagicMock()
+        ws.batch_get.return_value = [[], [], []]
+        add_batch_to_row(
+            ws,
+            2,
+            batch_id="batch-1",
+            addition=RowAddition(amount=Decimal(1), comments=[], rate=Decimal("117.5")),
+        )
+        sent = {u["range"]: u["values"][0][0] for u in ws.batch_update.call_args.args[0]}
+        assert sent["H2"] == 117.5
+        assert isinstance(sent["H2"], float)

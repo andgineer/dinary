@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from dinary import main
 from dinary.adapters.rates import helpers
+from dinary.background.sheet_logging import sheet_logging
 from dinary.config import settings
 from dinary.db import category_seed, db_migrations, storage
 from dinary.main import create_app
@@ -21,6 +22,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _BUILT_STATIC = _PROJECT_ROOT / "_static"
 
 _REAL_ENSURE_FRESH = sheet_mapping.ensure_fresh
+_REAL_PREPARE_SPREADSHEET = sheet_logging.prepare_spreadsheet
 
 
 def _migration_connect(self, dburi):
@@ -119,6 +121,23 @@ def real_ensure_fresh(monkeypatch):
     """Opt out of ``_stub_sheet_mapping_ensure_fresh`` for tests that drive
     ``ensure_fresh`` through its real branches."""
     monkeypatch.setattr(sheet_mapping, "ensure_fresh", _REAL_ENSURE_FRESH)
+
+
+@pytest.fixture(autouse=True)
+def _stub_prepare_spreadsheet(monkeypatch):
+    """The drain loop opens the spreadsheet on its first sweep even with nothing queued."""
+    monkeypatch.setattr(sheet_logging, "prepare_spreadsheet", lambda: True)
+
+
+@pytest.fixture
+def real_prepare_spreadsheet(monkeypatch):
+    """Opt out of ``_stub_prepare_spreadsheet``, starting like a new process."""
+    monkeypatch.setattr(sheet_logging, "prepare_spreadsheet", _REAL_PREPARE_SPREADSHEET)
+    sheet_logging._layout_settled.clear()
+    sheet_logging._layout_backoff.reset()
+    yield
+    sheet_logging._layout_settled.clear()
+    sheet_logging._layout_backoff.reset()
 
 
 @pytest.fixture(scope="session")

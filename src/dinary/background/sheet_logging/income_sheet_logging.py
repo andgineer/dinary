@@ -4,7 +4,7 @@ Writes one row per calendar month to a worksheet named "Income" in the
 same logging spreadsheet.  Column layout:
   A = First day of month (YYYY-MM-DD, USER_ENTERED date)
   B = App-currency amount
-  C = EUR approximation formula =IF(D{r}="","",B{r}/D{r})
+  C = EUR approximation formula =IF(D{r}="";"";B{r}/D{r})
   D = Manual rate (set-if-missing)
   E = Month number 1-12 (literal)
   F = Idempotency marker "{year}-{month}"
@@ -28,6 +28,7 @@ from dinary.config import settings
 from dinary.db import storage
 from dinary.db.income import get_income_total_for_month
 from dinary.db.storage import best_effort_rollback, default_claim_stale_timeout
+from dinary.sheets.sheet_layout import INCOME_TAB_HEADER, INCOME_TAB_TITLE
 from dinary.sheets.sheets import fetch_row_years
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,6 @@ _INC_COL_RATE = 4
 _INC_COL_MONTH = 5
 _INC_COL_MARKER = 6
 
-_INCOME_WS_TITLE = "Income"
 _INCOME_HEADER_ROWS = 1
 
 
@@ -123,11 +123,11 @@ def _poison_income_job(con: sqlite3.Connection, job: _ClaimedMonth, error: str) 
 
 def _get_or_create_income_worksheet(ss: gspread.Spreadsheet) -> gspread.Worksheet:
     for ws in ss.worksheets():
-        if ws.title == _INCOME_WS_TITLE:
+        if ws.title == INCOME_TAB_TITLE:
             return ws
-    ws = ss.add_worksheet(title=_INCOME_WS_TITLE, rows=200, cols=10)
+    ws = ss.add_worksheet(title=INCOME_TAB_TITLE, rows=200, cols=10)
     ws.batch_update(
-        [{"range": "A1:F1", "values": [["Date", "Amount", "EUR", "Rate", "Month", "Key"]]}],
+        [{"range": "A1:F1", "values": [INCOME_TAB_HEADER]}],
         value_input_option=ValueInputOption.user_entered,
     )
     return ws
@@ -153,7 +153,7 @@ def _to_app_currency(
     con: sqlite3.Connection,
     total: Decimal,
     for_date: date,
-) -> tuple[float, str | None] | None:
+) -> tuple[float, float | None] | None:
     """Returns (amount, rate used if any), or None when a needed rate is unavailable."""
     accounting = settings.accounting_currency.upper()
     app = settings.app_currency.upper()
@@ -163,7 +163,7 @@ def _to_app_currency(
         rate = get_rate(con, for_date, accounting, app)
     except (ValueError, OSError):
         return None
-    return float((total * rate).quantize(Decimal("0.01"))), str(rate)
+    return float((total * rate).quantize(Decimal("0.01"))), float(rate)
 
 
 def _write_row_to_worksheet(
@@ -174,7 +174,7 @@ def _write_row_to_worksheet(
     month: int,
     app_amount: float,
     marker: str,
-    rate_str: str | None,
+    rate: float | None,
 ) -> str:
     """Find target row and write income. Returns 'appended', 'updated', or 'skipped'."""
     target_row = _find_income_row(all_values, years_by_row, year, month)
@@ -200,15 +200,22 @@ def _write_row_to_worksheet(
             {"range": f"B{r}", "values": [[app_amount]]},
             {"range": f"F{r}", "values": [[marker]]},
         ]
-        if not existing_rate and rate_str:
-            updates.append({"range": f"D{r}", "values": [[rate_str]]})
+        if not existing_rate and rate is not None:
+            updates.append({"range": f"D{r}", "values": [[rate]]})
         ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
         return "updated"
 
     r = len(all_values) + 1
     date_str = date(year, month, 1).strftime("%Y-%m-%d")
     ws.append_row(
-        [date_str, app_amount, f'=IF(D{r}="","",B{r}/D{r})', rate_str or "", month, marker],
+        [
+            date_str,
+            app_amount,
+            f'=IF(D{r}="";"";B{r}/D{r})',
+            "" if rate is None else rate,
+            month,
+            marker,
+        ],
         value_input_option=ValueInputOption.user_entered,
     )
     return "appended"
@@ -233,7 +240,7 @@ def _export_month(job: _ClaimedMonth, *, spreadsheet_id: str) -> str:
             _release_income_job(con, job)
             return "failed"
 
-    app_amount, rate_str = converted
+    app_amount, used_rate = converted
     ws = _get_or_create_income_worksheet(get_sheet(spreadsheet_id))
     all_values = ws.get_all_values()
     years_by_row = fetch_row_years(ws, len(all_values))
@@ -245,7 +252,7 @@ def _export_month(job: _ClaimedMonth, *, spreadsheet_id: str) -> str:
         month,
         app_amount,
         f"{year}-{month}",
-        rate_str,
+        used_rate,
     )
 
     if result == "skipped":
