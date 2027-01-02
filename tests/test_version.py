@@ -1,6 +1,6 @@
 import json
 import subprocess
-from importlib.metadata import PackageNotFoundError
+from importlib.metadata import FileHash, PackageNotFoundError, PackagePath
 from pathlib import Path
 
 import allure
@@ -13,8 +13,13 @@ pytestmark = [allure.epic("Infrastructure"), allure.feature("Version")]
 
 
 class Distribution:
-    def __init__(self, direct_url: dict | None):
+    def __init__(self, direct_url: dict | None, files: dict[str, str] | None = None):
         self.direct_url = direct_url
+        self.files = []
+        for name, digest in (files or {}).items():
+            file = PackagePath(name)
+            file.hash = FileHash(f"sha256={digest}") if digest else None
+            self.files.append(file)
 
     def read_text(self, name: str) -> str | None:
         assert name == "direct_url.json"
@@ -89,3 +94,24 @@ def test_a_missing_distribution_is_not_a_source_checkout(monkeypatch):
 
     monkeypatch.setattr(version, "distribution", missing)
     assert version.source_checkout() is None
+
+
+def test_the_contents_digest_ignores_where_and_how_it_is_installed(monkeypatch):
+    def digest(**files):
+        contents = {
+            "dinary/cli.py": "a",
+            "dinary_analytics/llm.py": "b",
+            "dinary-1.0.dist-info/METADATA": "c",
+            "dinary-1.0.dist-info/direct_url.json": "d",
+            "../../../bin/dinary": "e",
+        }
+        installed = Distribution(None, contents | files)
+        monkeypatch.setattr(version, "distribution", lambda _: installed)
+        return version.installed_files_digest()
+
+    original = digest()
+    assert digest(**{"../../../bin/dinary": "x"}) == original
+    assert digest(**{"dinary-1.0.dist-info/direct_url.json": "x"}) == original
+    assert digest(**{"dinary/__pycache__/cli.pyc": ""}) == original
+    assert digest(**{"dinary_analytics/llm.py": "x"}) != original
+    assert digest(**{"dinary-1.0.dist-info/METADATA": "x"}) != original

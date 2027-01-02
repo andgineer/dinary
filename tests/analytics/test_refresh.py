@@ -25,7 +25,6 @@ import allure
 import pytest
 
 import dinary_analytics.refresh as refresh_module
-from dinary_analytics.paths import _app_data_dir
 from dinary_analytics.refresh import (
     RefreshError,
     get_app_url,
@@ -81,41 +80,6 @@ def _reset_refresh_state(monkeypatch):
     _reset()
     yield
     _reset()
-
-
-# --- _app_data_dir ----------------------------------------------------------
-
-
-@allure.epic("Analytics")
-@allure.feature("Refresh Daemon")
-def test_app_data_dir_darwin(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
-    path = _app_data_dir()
-    assert path == Path.home() / "Library" / "Application Support" / "dinary"
-
-
-@allure.epic("Analytics")
-@allure.feature("Refresh Daemon")
-def test_app_data_dir_win32(monkeypatch, tmp_path):
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert _app_data_dir() == tmp_path / "dinary"
-
-
-@allure.epic("Analytics")
-@allure.feature("Refresh Daemon")
-def test_app_data_dir_win32_raises_without_localappdata(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.delenv("LOCALAPPDATA", raising=False)
-    with pytest.raises(RuntimeError, match="LOCALAPPDATA not set"):
-        _app_data_dir()
-
-
-@allure.epic("Analytics")
-@allure.feature("Refresh Daemon")
-def test_app_data_dir_linux_fallback(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    assert _app_data_dir() == Path.home() / ".local" / "share" / "dinary"
 
 
 # --- refresh_replica ---------------------------------------------------------

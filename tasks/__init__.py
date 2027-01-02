@@ -31,7 +31,7 @@ from .deploy import deploy
 from .devtools.build_docs import ALLOWED_DOC_LANGUAGES, build_docs, docs_task_factory
 from .devtools.constants import ALLOWED_VERSION_TYPES
 from .devtools.dev import build_static, dev, pre, reqs, test, uv, ver_task_factory, version
-from .dinary_ai import install_dinary_ai, setup_dinary_ai, uninstall_dinary_ai
+from .dinary_ai import setup_dinary_ai, uninstall_dinary_ai
 from .healthcheck import healthcheck
 from .receipt import classify_receipt, reclassify_receipts
 from .reports.report_tasks import report_expenses, report_income, sql_query
@@ -54,7 +54,6 @@ __all__ = [
     "dev",
     "docs_task_factory",
     "healthcheck",
-    "install_dinary_ai",
     "logs",
     "migrate",
     "pre",

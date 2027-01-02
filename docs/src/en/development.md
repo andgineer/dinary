@@ -76,6 +76,24 @@ inv restore-primary   # download a live snapshot from VM1 into data/dinary.db
 inv dev               # do NOT use --reset; that would wipe the snapshot
 ```
 
+## Analytics {#analytics}
+
+To run [the analyst](analytics.md) from your checkout, with your code changes:
+
+```bash
+uv sync --all-groups
+inv analytics   # http://localhost:2718
+```
+
+The chat's `OPENAI_API_KEY` is taken from `.deploy/.env`, then from your shell, then from the server.
+
+An installed `dinary analytics` uses the same background service and port. Whichever you started
+last has the service run its own copy of the code, so start `inv analytics` again to switch the
+service back to your checkout.
+
+The analytics dependencies are the `analytics` extra of the published package. The dependency group
+of the same name reuses the extra and adds scikit-learn for the replays.
+
 ## Receipt classification replay
 
 Use `uv run --group analytics python -m dinary_analytics.receipt_replay_run` to

@@ -71,7 +71,8 @@ Oracle и Tailscale, вписать ключ в файл, — а остальн�
    корректировать.
 5. При желании [настройте Google Sheets](google-sheets-setup.md), чтобы каждый
    расход попадал строкой в таблицу.
-6. Запустите `inv analytics` — своего [персонального финансового аналитика](analytics.md).
+6. На компьютере выполните `uv tool install dinary`, затем `dinary analytics` — откроется ваш
+   [персональный финансовый аналитик](analytics.md).
 
 ## Что умеет {#what-it-does}
 

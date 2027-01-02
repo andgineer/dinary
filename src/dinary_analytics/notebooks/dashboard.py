@@ -189,7 +189,10 @@ def _(
             mo.vstack(
                 [
                     mo.callout(
-                        mo.md("**dinary-ai not running** — run `inv analytics`"),
+                        mo.md(
+                            "**dinary-ai not running** — close analytics in its terminal and "
+                            "start it again (`dinary analytics`)",
+                        ),
                         kind="danger",
                     ),
                     _change_address_button,

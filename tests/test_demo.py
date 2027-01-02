@@ -87,6 +87,7 @@ def test_a_busy_port_names_the_way_out(docker, monkeypatch):
     assert docker["commands"] == []
 
 
-def test_the_command_does_not_load_the_server():
-    code = "import sys, dinary.demo; sys.exit('dinary.config' in sys.modules)"
+@pytest.mark.parametrize("module", ["dinary.demo", "dinary.cli"])
+def test_the_command_does_not_load_the_server(module):
+    code = f"import sys, {module}; sys.exit('dinary.config' in sys.modules)"
     subprocess.run([sys.executable, "-c", code], check=True)

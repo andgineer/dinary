@@ -178,6 +178,7 @@ src/dinary/          Python package (FastAPI server)
   sheets/            Google Sheets layout creation and sheet-mapping / routing logic
   config.py          Pydantic-settings (env prefix DINARY_, file .deploy/.env)
   main.py            FastAPI app factory + lifespan entry point
+src/dinary_analytics/  Analytics app for the user's own computer, never imported by src/dinary/
 webapp/              Vue 3 PWA (source); built into _static/ by inv build-static
 tasks/               Invoke task modules (deploy, imports, reports, backups, devtools)
 tests/               pytest tests
@@ -226,8 +227,10 @@ rate every morning, guaranteeing at least one write to `exchange_rates` per
 calendar day — the resulting Litestream segment lets the offsite backup script
 detect a stalled replica even on days with no expense activity.
 
-**Dependency isolation:** The server is deployed with `uv sync --no-dev --no-group analytics`,
-keeping heavy analytics dependencies (DuckDB, Polars, Marimo, LLM SDKs, scikit-learn) off the VM.
+**Dependency isolation:** Analytics ships in the published package, but its heavy dependencies
+(DuckDB, Polars, Marimo, Altair, the MCP SDK) are an optional extra that a plain install leaves
+out. The server is deployed with `uv sync --no-dev --no-group analytics` and the Docker image
+installs no extra, so neither carries them.
 On a 1 GB RAM host these packages would materially increase resident memory and import time.
 CI enforces this boundary: server tests run without the `analytics` group installed; analytics
 tests run in a separate step after `uv sync --group analytics`. A test failure in the server

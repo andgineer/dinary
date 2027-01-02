@@ -1,5 +1,6 @@
 """The installed version, or the Git version of the checkout an editable install runs from."""
 
+import hashlib
 import json
 import re
 import subprocess
@@ -9,6 +10,7 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 DISTRIBUTION = "dinary"
+PACKAGES = ("dinary", "dinary_analytics")
 DESCRIBE = (
     "git",
     "describe",
@@ -24,17 +26,34 @@ DESCRIPTION = re.compile(
 )
 
 
-def source_checkout() -> Path | None:
+def install_origin() -> dict | None:
+    """The PEP 610 record of an install from a folder, file, URL or repository, not from PyPI."""
     try:
         direct_url = distribution(DISTRIBUTION).read_text("direct_url.json")
     except PackageNotFoundError:
         return None
-    if not direct_url:
+    return json.loads(direct_url) if direct_url else None
+
+
+def file_url_path(url: str) -> Path:
+    return Path(url2pathname(urlparse(url).path))
+
+
+def source_checkout() -> Path | None:
+    origin = install_origin()
+    if not origin or not origin.get("dir_info", {}).get("editable"):
         return None
-    origin = json.loads(direct_url)
-    if not origin.get("dir_info", {}).get("editable"):
-        return None
-    return Path(url2pathname(urlparse(origin.get("url", "")).path))
+    return file_url_path(origin.get("url", ""))
+
+
+def installed_files_digest() -> str:
+    """Identify the installed contents, whatever folder they are installed into."""
+    digest = hashlib.sha256()
+    for file in sorted(distribution(DISTRIBUTION).files or [], key=str):
+        packaged = file.parts[0] in PACKAGES or file.name == "METADATA"
+        if packaged and file.hash:
+            digest.update(f"{file.as_posix()} {file.hash.value}\n".encode())
+    return digest.hexdigest()
 
 
 def checkout_version(checkout: Path) -> str | None:

@@ -68,7 +68,8 @@ Tailscale, putting your key in a file — and does the rest.
 3. [Install the PWA](pwa-install.md) on your phone.
 4. Optionally, [set up Google Sheets](google-sheets-setup.md) to get a row for
    every expense in a spreadsheet.
-5. Run `inv analytics` to talk to [your personal financial analyst](analytics.md).
+5. On your computer, run `uv tool install dinary`, then `dinary analytics`, to talk to
+   [your personal financial analyst](analytics.md).
 
 ## What it does {#what-it-does}
 

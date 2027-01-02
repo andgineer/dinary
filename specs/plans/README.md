@@ -5,4 +5,4 @@ deleted (anything spec-worthy moves into `specs/` first) and its row here goes w
 
 ## Order
 
-1. [`dinary analytics` without cloning the repo](dinary-analytics-command.md), issue 21.
+There are no active plans.

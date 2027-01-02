@@ -1,7 +1,10 @@
 # Your Personal Financial Analyst
 
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed on your computer:
+
 ```bash
-inv analytics
+uv tool install dinary
+dinary analytics
 ```
 
 Opens a browser page at `http://localhost:2718` where you can **chat with your own spending data** in plain language — and browse interactive charts while you do it.
@@ -34,7 +37,23 @@ Ask the analyst to rebuild your spending into baskets and it proposes a chart of
 
 ## Setup
 
-A new computer needs only the address of your Dinary server; the page asks for it on the first start.
+A new computer needs only uv and the address of your Dinary server; the page asks for the address on the first start.
+
+The first start downloads about 400 MB, so it takes a while. Later starts are fast and download nothing.
+
+On macOS and Windows a small background service starts when you log in and keeps the copy of your ledger fresh. On Linux the copy is refreshed only while the analyst is open.
+
+| To do this | Run |
+|---|---|
+| Open the analyst | `dinary analytics` |
+| Use another port | `dinary analytics --port 2800` |
+| Try it without installing | `uvx dinary analytics` |
+| Update | `uv tool upgrade dinary`, then `dinary analytics` |
+| Remove | `dinary analytics --uninstall`, then `uv tool uninstall dinary` |
+
+Remove in that order: the first command removes the background service and the downloaded files, and the second removes the `dinary` command itself. Your pinned charts, settings and the local copy of your ledger stay on the computer; the first command prints the folder, which you can delete. If you used `uvx`, run only `uvx dinary analytics --uninstall`.
+
+### What answers your questions
 
 The chat prefers a subscription you already pay for. Install the [Codex](https://developers.openai.com/codex/cli) or [Claude Code](https://code.claude.com/docs) command-line program on this computer and sign in once with your subscription: `codex login` or `claude auth login`. Dinary finds it by itself. After signing in, reload the page.
 
@@ -56,7 +75,7 @@ A subscription that reached its limit is passed over for an hour; choose it your
 
 The paid key runs one OpenAI model, not the free providers the receipt pipeline uses. The chat takes the key `OPENAI_API_KEY` from one of two places:
 
-1. **This computer** — the key in the local `.deploy/.env`, or, if that file has none, the one exported in your shell. A key found here is always the one used.
+1. **This computer** — the key exported in the shell you start the analyst from. A key found here is always the one used. Developers who start it [from a checkout](development.md#analytics) can also keep the key in `.deploy/.env`.
 2. **Your server** — otherwise the chat asks the server for the key at the first question that needs it and keeps it in memory until you close the analyst. It is never saved on this computer.
 
 To give the server the key, add `OPENAI_API_KEY` to `.deploy/.env` on the computer you deploy from and run `uv run inv deploy`. The server has no login, so anyone who can open it can also read this key: keep the server on your private network.

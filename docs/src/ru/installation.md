@@ -21,6 +21,17 @@ Dinary откроется в браузере. Ctrl+C останавливает
 - [Oracle Cloud Free Tier](deploy-oracle.md) — $0/месяц, всегда включённая VM
 - [Свой компьютер](deploy-selfhost.md) — $0, Tailscale Funnel или Cloudflare Tunnel
 
+## Финансовый аналитик на вашем компьютере
+
+Когда сервер работает, спрашивайте о своих расходах в чате и смотрите диаграммы:
+
+```bash
+uv tool install dinary
+dinary analytics
+```
+
+Нужен только uv, Docker не нужен. [Подробнее об аналитике](analytics.md)
+
 ## Локальный запуск (без Docker)
 
 См. страницу [Локальная разработка](development.md).

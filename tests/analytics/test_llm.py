@@ -207,7 +207,7 @@ def test_a_turn_whose_tool_ran_is_not_repeated(server_keys, monkeypatch, broker)
 
 @allure.epic("Analytics")
 @allure.feature("Chat")
-def test_a_rejected_local_key_points_to_the_local_file(server_keys, monkeypatch, broker):
+def test_a_rejected_local_key_points_to_where_it_is_set(server_keys, monkeypatch, broker):
     keys = server_keys("unused")
     _with_key(monkeypatch)
     _reject(monkeypatch, broker, "k1")
@@ -215,7 +215,8 @@ def test_a_rejected_local_key_points_to_the_local_file(server_keys, monkeypatch,
     assert "rejected the key from this computer" in reply.text
     assert key_ref() in reply.text
     assert ".deploy/.env" in reply.text
-    assert "shell" in reply.text
+    assert "in your shell" in reply.text
+    assert "inv analytics" not in reply.text
     assert broker.keys == ["k1"]
     assert keys.requests == 0
 

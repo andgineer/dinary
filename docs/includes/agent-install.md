@@ -444,9 +444,9 @@ Tell the user, briefly:
   replica-resync` (the replica holds the old VM's history, which the new one cannot
   continue), then `uv run inv status --prod`: Litestream must be active and list the
   database.
-- that `uv sync --inexact --group analytics`, then `uv run inv analytics`, in
-  `<checkout>` opens an analysis dashboard with an AI chat on their computer, if
-  they want it
+- that `uv tool install dinary`, then `dinary analytics`, opens an analysis
+  dashboard with an AI chat on their computer, if they want it. It runs from any
+  folder, downloads about 400 MB on the first start, and asks for the app's address
 - how to update later: paste the same prompt into an agent again and ask it to
   update; these instructions cover it
 - moving from an old VM that still exists: it can be terminated in Oracle's console

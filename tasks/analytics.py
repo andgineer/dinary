@@ -1,38 +1,13 @@
-import time
-import urllib.error
-import urllib.request
-from pathlib import Path
+import sys
 
 from dotenv import dotenv_values
 from invoke import task
 
 from dinary.analytics_chat import key_ref
+from dinary.analytics_env import DASHBOARD_PORT
+from dinary_analytics import launcher
 from dinary_analytics.chat_key import local_key
-from dinary_analytics.paths import MCP_PORT
 from tasks.devtools.constants import LOCAL_ENV_PATH
-
-_NOTEBOOKS_DIR = Path("src/dinary_analytics/notebooks")
-_DEFAULT_MARIMO_PORT = 2718
-
-
-def _ensure_dinary_ai(c) -> None:
-    try:
-        urllib.request.urlopen(f"http://localhost:{MCP_PORT}/health", timeout=2)
-        print(f"OK: dinary-ai reachable on port {MCP_PORT}")
-        return
-    except (urllib.error.URLError, OSError):
-        pass
-    print(f"dinary-ai not running on port {MCP_PORT} — running setup-dinary-ai")
-    c.run("uv run inv setup-dinary-ai")
-    for _ in range(30):
-        time.sleep(1)
-        try:
-            urllib.request.urlopen(f"http://localhost:{MCP_PORT}/health", timeout=2)
-            print(f"OK: dinary-ai reachable on port {MCP_PORT}")
-            return
-        except (urllib.error.URLError, OSError):
-            pass
-    raise SystemExit(f"dinary-ai did not start on port {MCP_PORT} after setup")
 
 
 def _llm_api_keys() -> dict[str, str]:
@@ -51,14 +26,8 @@ def _llm_api_keys() -> dict[str, str]:
     return {ref: value}
 
 
-@task(help={"port": f"Marimo dashboard port (default {_DEFAULT_MARIMO_PORT})."})
-def analytics(c, port=_DEFAULT_MARIMO_PORT):
+@task(help={"port": f"Marimo dashboard port (default {DASHBOARD_PORT})."})
+def analytics(_c, port=DASHBOARD_PORT):
     """Ensure dinary-ai is running, then open Marimo dashboard."""
-    _ensure_dinary_ai(c)
-    extra_env = _llm_api_keys()
-    c.run(
-        f"uv run marimo run {_NOTEBOOKS_DIR / 'dashboard.py'} --port {port} --no-token "
-        "--no-skew-protection",
-        pty=True,
-        env=extra_env,
-    )
+    if exit_code := launcher.run(port, _llm_api_keys()):
+        sys.exit(exit_code)

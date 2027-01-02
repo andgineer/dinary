@@ -217,6 +217,39 @@ jobs:
         publish_dir: gh-pages-dir/builds/tests
         destination_dir: builds/tests
 
+  # Smoke job: install the built package the way a user does and run `dinary analytics`.
+  analytics-command-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ env.PRIMARY_PYTHON_VERSION }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ env.PRIMARY_PYTHON_VERSION }}
+
+    - name: Install uv
+      run: pip install uv
+
+    - name: Install the built package
+      run: |
+        uv build --wheel
+        uv tool install dist/*.whl
+
+    - name: Run the command outside the checkout
+      run: |
+        script="$PWD/scripts/smoke_analytics.py"
+        cd "$RUNNER_TEMP"
+        python "$script" "$(uv tool dir --bin)/dinary"
+
   # Smoke job: build the Docker image, start it and check that it serves the API and the app.
   docker-image-smoke:
     runs-on: ubuntu-latest

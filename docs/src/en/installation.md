@@ -21,6 +21,17 @@ To delete your expenses, run `docker volume rm dinary-data`.
 - [Oracle Cloud Free Tier](deploy-oracle.md) — $0/month, always-on VM
 - [Your own computer](deploy-selfhost.md) — $0, Tailscale Funnel or Cloudflare Tunnel
 
+## Financial analyst on your computer
+
+Once your server is running, chat with your spending data and see charts:
+
+```bash
+uv tool install dinary
+dinary analytics
+```
+
+It needs uv but not Docker. [More about the analyst](analytics.md)
+
 ## Local run (without Docker)
 
 See the [Development](development.md) page.

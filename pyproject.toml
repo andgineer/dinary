@@ -35,6 +35,18 @@ dependencies = [
     "llmbroker[sqlite]==1.15.0",
     "python-dotenv>=1.0.0",
 ]
+
+[project.optional-dependencies]
+# `dinary analytics` installs these from PyPI without uv.lock, so each is held to
+# the release line the tests run on.
+analytics = [
+    "duckdb>=1.5.4,<2",
+    "marimo>=0.23.10,<0.24",
+    "mcp>=1.28.0,<2",
+    "altair>=5.0.0,<7",
+    "polars>=1.41.2,<2",
+]
+
 [[project.authors]]
 name = "Andrey Sorokin"
 email = "andrey@sorokin.engineer"
@@ -45,6 +57,9 @@ file = "LICENSE"
 [project.urls]
 Homepage = "https://andgineer.github.io/dinary/"
 Documentation = "https://andgineer.github.io/dinary/"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dinary", "src/dinary_analytics"]
 
 [tool.setuptools]
 packages = "find:"
@@ -100,14 +115,9 @@ dev = [
     "zensical>=0.0.41",
 ]
 analytics = [
-    "duckdb>=1.4.0",
-    "marimo>=0.10.0",
-    "google-genai>=1.0.0",
-    "mcp>=1.9.0",
-    "altair>=5.0.0",
-    "polars>=1.0.0",
+    "dinary[analytics]",
     "scikit-learn>=1.10",
 ]
 
 [project.scripts]
-dinary = "dinary.demo:main"
+dinary = "dinary.cli:main"

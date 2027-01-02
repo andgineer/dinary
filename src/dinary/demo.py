@@ -1,6 +1,5 @@
-"""The `dinary` command: runs the published Docker image on this computer."""
+"""`dinary` without a command: runs the published Docker image on this computer."""
 
-import argparse
 import shutil
 import socket
 import subprocess
@@ -9,8 +8,6 @@ import tempfile
 import time
 import urllib.request
 import webbrowser
-
-from dinary import __version__
 
 IMAGE = "andgineer/dinary:latest"
 
@@ -61,10 +58,3 @@ def _serve(container: subprocess.Popen, url: str) -> int:
         # The terminal sends Ctrl+C to Docker too, which stops the container.
         container.wait()
         return 0
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="dinary", description="Run Dinary in Docker")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--version", action="version", version=__version__)
-    sys.exit(run(parser.parse_args().port))

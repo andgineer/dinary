@@ -27,3 +27,16 @@ def test_numeric_libraries_are_not_server_dependencies():
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
     names = " ".join(project["project"]["dependencies"]).lower()
     assert not any(name in names for name in ("scikit-learn", "numpy", "scipy"))
+
+
+def test_the_analytics_launcher_needs_nothing_from_the_analytics_extra():
+    # It manages the service from an install without the extra, before the environment exists.
+    code = (
+        "import sys, dinary_analytics.launcher\n"
+        "extra = {'duckdb', 'marimo', 'mcp', 'altair', 'polars'}\n"
+        "print(sorted(extra & set(sys.modules)))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"

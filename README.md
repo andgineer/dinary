@@ -50,8 +50,19 @@ https://andgineer.github.io/dinary/agent-install/
 
 Or [install it yourself](https://andgineer.github.io/dinary/#quick-start).
 
-[Mobile app](https://andgineer.github.io/dinary/pwa-install/) ·
-[Analytics dashboard](https://andgineer.github.io/dinary/analytics/)
+Then [put the app on your phone](https://andgineer.github.io/dinary/pwa-install/).
+
+### Ask about your spending
+
+On your computer, with [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
+
+```bash
+uv tool install dinary
+dinary analytics
+```
+
+Charts and an AI chat over your own expenses open in your browser.
+[More about the analyst](https://andgineer.github.io/dinary/analytics/)
 
 ## Under the hood
 

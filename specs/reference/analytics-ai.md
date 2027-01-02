@@ -14,11 +14,15 @@ Out of scope: OLTP writes, sheet logging, imports, migrations, API surface.
 
 `src/dinary_analytics/` alongside `src/dinary/` in the monorepo root. One-way
 dependency: `dinary_analytics` imports from `dinary`; `dinary` never imports
-from `dinary_analytics`. Heavy deps (DuckDB, Polars, Marimo, LLM SDKs) live in
-the `analytics` dependency group in the root `pyproject.toml`.
+from `dinary_analytics`. The `dinary` command starts analytics as a separate process,
+which keeps that rule.
 
-`uv sync` on the laptop installs everything. The deploy task runs
-`uv sync --no-dev --no-group analytics` on VM 1, keeping the server image lean.
+Both packages ship in the one published `dinary` distribution. The heavy dependencies
+(DuckDB, Polars, Marimo, Altair, the MCP SDK) are its `analytics` extra, so the demo, the
+server and the Docker image do not carry them. Each is held to the release line the tests
+run on, because an installed copy resolves its dependencies without the repository's lock
+file. The `analytics` dependency group used in development reuses the extra and adds
+scikit-learn, which only the replays need.
 
 ## Package structure
 
@@ -52,6 +56,8 @@ These files live side by side in the platform-specific local app-data directory
   ledger-cache.duckdb   # bookkeeping tables only, rebuilt from the replica; what model-written SQL reads
 ```
 
+The private environment of an installed copy lives in the same directory.
+
 ## Storage
 
 ### Ledger replica
@@ -59,7 +65,7 @@ These files live side by side in the platform-specific local app-data directory
 Read-only SQLite replica of the dinary server DB, refreshed by a background daemon
 that periodically downloads a consistent snapshot over HTTP from the dinary server, with
 the provider keys removed from it —
-on its own schedule, independently of `inv analytics`, and on demand via the
+on its own schedule, independently of the dashboard where the service runs from login, and on demand via the
 dashboard's refresh control. DuckDB opens it with `ATTACH ... (READ_ONLY)` — never
 writable. The downloaded file is readable by its owner only.
 
@@ -134,8 +140,8 @@ request/response transport and tool-calling loop are shared with the server's LL
 model executes DuckDB queries via tool calls.
 
 **The chat's key.** A new analytics computer needs only the server address. A key set on
-this computer wins: the one in the deploy env file, or else the one exported in the shell
-that starts analytics. Otherwise analytics asks the server for the key at the first
+this computer wins. An installed copy takes it from the shell that starts analytics; a
+checkout looks in the deploy env file first, then in the shell. Otherwise analytics asks the server for the key at the first
 question that needs it, keeps it in memory until analytics closes, and never stores it. A failed request
 is not remembered: the next question asks again. When the provider rejects the server's key, analytics asks the server once more and
 repeats the question with a changed key, but only if the model has not run a tool yet,
@@ -192,18 +198,36 @@ subscription to the `dinary-analytics` MCP server. Claude can answer arbitrary
 questions and reconfigure dashboards (view configs, widget order) by writing to
 `analytics.sqlite`.
 
-## inv analytics
+## Starting analytics
 
-Single entry point. Ensures `dinary-ai` is reachable — installing and starting it
-via `setup-dinary-ai` if it isn't already running — then opens
-`notebooks/dashboard.py` via `marimo run`. Refreshing the ledger replica is the
-background daemon's responsibility, not a step of this flow; the dashboard surfaces
-replica readiness and lets the user trigger a refresh on demand.
+`dinary analytics` opens the dashboard for a user who has only `uv`: it needs neither a
+clone of the repository nor Docker. `inv analytics` does the same from a checkout, for
+development. Both make sure the background service runs, then open the dashboard. Refreshing
+the ledger replica is the service's responsibility, not a step of the start; the dashboard
+shows whether the replica is ready and lets the user refresh it on demand.
+
+**Private environment.** The first start of an installed copy downloads the analytics
+dependencies, about 400 MB, into a private environment in the runtime directory. Later
+starts reuse it and work offline. The environment always holds the same version as the
+`dinary` command, so the first start after an upgrade updates it. The background service
+needs this stable location, because the environment `uvx` runs a command from is temporary.
+
+**Background service.** On macOS and Windows it is registered with the system and starts at
+login. On Linux it runs only while the dashboard is open, and so do the replica refresh and
+the MCP server.
+
+**One service per computer.** An installed copy and a checkout share the service, its port
+and the runtime directory. Whichever starts last has the service run its own copy of the
+code, so the dashboard and the service always come from the same one.
+
+**Uninstall.** The service outlives the dashboard, so the user can remove it without the
+repository: `dinary analytics --uninstall` removes the service and the private environment.
+Pinned views, settings and the ledger replica stay, and the command names their folder.
 
 ## MCP server
 
-Runs inside the background service, so it is available whether or not the dashboard is
-open. It gives an external client four things: a read-only DuckDB query against the
+Runs inside the background service, so on macOS and Windows it is available whether or not
+the dashboard is open. It gives an external client four things: a read-only DuckDB query against the
 ledger replica, the same ledger description the dashboard chat gets, the pinned views
 (list, read, save, delete), and the dashboard's remembered selections (read, write).
 
@@ -217,8 +241,8 @@ and is labelled with it. The currency is read from the replica.
 
 ## Runtime tiers
 
-**Tier 1 — laptop/desktop (primary).** `inv analytics` opens Marimo in the browser.
-Full AI integration. Zero extra services.
+**Tier 1 — laptop/desktop (primary).** Marimo in the browser, started with one command.
+Full AI integration.
 
 **Tier 2 — DuckDB-WASM in browser (deferred).** SQL-first design keeps this
 achievable without rewrite.

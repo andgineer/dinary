@@ -1,79 +1,17 @@
-"""Tests for ``inv analytics``: dinary-ai readiness check and LLM key export."""
+"""Tests for ``inv analytics``: LLM key export and the start of the dashboard."""
 
 import importlib
-import time
-import urllib.error
-import urllib.request
-from unittest.mock import MagicMock
 
 import allure
 import pytest
 
 from dinary.analytics_chat import key_ref
-from dinary_analytics.paths import MCP_PORT
-from tasks.analytics import _ensure_dinary_ai, _llm_api_keys
+from dinary_analytics import launcher
+from tasks.analytics import _llm_api_keys
 
 # ``tasks.analytics`` the attribute is the Invoke Task named "analytics", so the
 # module itself has to come from the import system for monkeypatching.
 analytics_module = importlib.import_module("tasks.analytics")
-
-
-class _FakeContext:
-    """Minimal stand-in for an Invoke ``Context`` that records commands."""
-
-    def __init__(self) -> None:
-        self.commands: list[str] = []
-
-    def run(self, cmd, **_kwargs):
-        self.commands.append(cmd)
-        return MagicMock(ok=True, failed=False, stdout="")
-
-
-@allure.epic("Analytics")
-@allure.feature("Analytics dashboard")
-def test_ensure_dinary_ai_already_running(monkeypatch):
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: MagicMock())
-    ctx = _FakeContext()
-
-    _ensure_dinary_ai(ctx)
-
-    assert ctx.commands == []
-
-
-@allure.epic("Analytics")
-@allure.feature("Analytics dashboard")
-def test_ensure_dinary_ai_runs_setup_then_succeeds(monkeypatch):
-    attempts = {"n": 0}
-
-    def fake_urlopen(*_a, **_k):
-        attempts["n"] += 1
-        if attempts["n"] == 1:
-            raise urllib.error.URLError("connection refused")
-        return MagicMock()
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-    ctx = _FakeContext()
-
-    _ensure_dinary_ai(ctx)
-
-    assert ctx.commands == ["uv run inv setup-dinary-ai"]
-
-
-@allure.epic("Analytics")
-@allure.feature("Analytics dashboard")
-def test_ensure_dinary_ai_gives_up_after_timeout(monkeypatch):
-    def raising_urlopen(*_a, **_k):
-        raise urllib.error.URLError("connection refused")
-
-    monkeypatch.setattr(urllib.request, "urlopen", raising_urlopen)
-    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-    ctx = _FakeContext()
-
-    with pytest.raises(SystemExit, match=f"dinary-ai did not start on port {MCP_PORT}"):
-        _ensure_dinary_ai(ctx)
-
-    assert ctx.commands == ["uv run inv setup-dinary-ai"]
 
 
 def _write_env(tmp_path, monkeypatch, env_text: str):
@@ -128,3 +66,28 @@ def test_the_env_file_key_replaces_one_exported_in_the_shell(tmp_path, monkeypat
     monkeypatch.setenv(ref, "from-shell")
 
     assert _llm_api_keys()[ref] == "from-file"
+
+
+@allure.epic("Analytics")
+@allure.feature("Analytics dashboard")
+@pytest.mark.parametrize("exit_code", [0, 3])
+def test_it_starts_the_dashboard_with_the_key_and_passes_the_exit_code(
+    tmp_path, monkeypatch, exit_code
+):
+    ref = key_ref()
+    _write_env(tmp_path, monkeypatch, f"{ref}=from-file\n")
+    started = []
+
+    def run(port, env):
+        started.append((port, env))
+        return exit_code
+
+    monkeypatch.setattr(launcher, "run", run)
+    if exit_code:
+        with pytest.raises(SystemExit) as exited:
+            analytics_module.analytics.body(None, port=2800)
+        assert exited.value.code == exit_code
+    else:
+        analytics_module.analytics.body(None, port=2800)
+
+    assert started == [(2800, {ref: "from-file"})]
