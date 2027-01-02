@@ -12,7 +12,7 @@
 | src/dinary/adapters/receipts/montenegrin.py                    |       90 |        9 |     90% |84-85, 87, 94, 102, 117, 178-179, 193 |
 | src/dinary/adapters/receipts/serbian.py                        |      181 |       24 |     87% |81, 90-91, 126-127, 171, 181, 184-185, 200, 226-227, 231-232, 235, 260-262, 289-295, 303-304, 306 |
 | src/dinary/adapters/receipts/types.py                          |       16 |        0 |    100% |           |
-| src/dinary/adapters/sheets\_client.py                          |       44 |       28 |     36% |26-35, 39, 51-60, 69-81 |
+| src/dinary/adapters/sheets\_client.py                          |       47 |       22 |     53% |31, 45, 57-66, 75-87 |
 | src/dinary/api/analytics.py                                    |      168 |        1 |     99% |        57 |
 | src/dinary/api/catalog.py                                      |       81 |        9 |     89% |68-70, 105-113, 158-169 |
 | src/dinary/api/category\_templates.py                          |       33 |        0 |    100% |           |
@@ -121,7 +121,7 @@
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
 | src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9698** |  **655** | **93%** |           |
+| **TOTAL**                                                      | **9701** |  **649** | **93%** |           |
 
 
 ## Setup coverage badge
