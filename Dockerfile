@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.6
 
 # Stage 1: build the Vue 3 PWA into _static/
-FROM node:22-slim AS webapp-build
+# The output is the same for every platform, so it is built without emulation.
+FROM --platform=$BUILDPLATFORM node:22-slim AS webapp-build
 WORKDIR /webapp
 COPY webapp/package.json webapp/package-lock.json ./
 # npm ci has a long-standing bug with optional dependencies that makes it
@@ -9,26 +10,27 @@ COPY webapp/package.json webapp/package-lock.json ./
 # install resolves and installs it correctly for the build platform.
 RUN npm install --no-audit --no-fund
 COPY webapp/ ./
-RUN npm run build && test -f /_static/index.html
+ARG VERSION=0.0.0
+RUN APP_VERSION=$VERSION npm run build && test -f /_static/index.html
 
 # Stage 2: Python runtime
 FROM python:3.13-slim
 WORKDIR /app
+ENV UV_PYTHON_DOWNLOADS=never PATH="/app/.venv/bin:$PATH"
 
 RUN pip install --no-cache-dir uv
 
 COPY pyproject.toml uv.lock ./
-# hatchling's metadata 2.4 builder reads ``[project.license].file`` and
-# ``readme`` at wheel-prep time and aborts if those files are missing
-# from the build context — so they must be COPY'd before ``uv pip
-# install``, even though the resulting image never references them at
-# runtime.
-COPY LICENSE README.md ./
-COPY src/dinary/version.py src/dinary/version.py
-COPY src/dinary/__init__.py src/dinary/__init__.py
-RUN uv pip install --system .
+RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
+# hatchling aborts without the license and readme files that pyproject.toml names.
+COPY LICENSE README.md ./
 COPY src/ src/
+# The build context has no Git data to take the version from.
+ARG VERSION=0.0.0
+# Editable: the server looks for _static/ and data/ beside src/.
+RUN SETUPTOOLS_SCM_PRETEND_VERSION=$VERSION uv sync --frozen --no-dev --no-cache
+
 # Vue PWA build output served by FastAPI at /.
 COPY --from=webapp-build /_static/ _static/
 

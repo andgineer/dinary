@@ -18,6 +18,9 @@ cp .deploy.example/.env .deploy/.env
 docker compose up -d
 ```
 
+Open <http://localhost:8000>. Your expenses are kept in the `dinary-data` Docker volume, so
+rebuilding the container does not lose them; `docker compose down -v` deletes them.
+
 !!! tip
     Don't have a service account key yet? See [Google Sheets Setup](google-sheets-setup.md) first.
 

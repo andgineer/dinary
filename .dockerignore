@@ -1,0 +1,7 @@
+.git
+.deploy
+.venv
+_static
+data
+webapp/node_modules
+**/__pycache__

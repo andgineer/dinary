@@ -9,4 +9,8 @@ services:
       - DINARY_LOG_JSON=true
     volumes:
       - ~/.config/gspread/service_account.json:/app/credentials.json:ro
+      - dinary-data:/app/data
     restart: unless-stopped
+
+volumes:
+  dinary-data:

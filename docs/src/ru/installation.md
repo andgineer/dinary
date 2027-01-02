@@ -18,6 +18,9 @@ cp .deploy.example/.env .deploy/.env
 docker compose up -d
 ```
 
+Откройте <http://localhost:8000>. Расходы хранятся в Docker-томе `dinary-data` и не теряются при
+пересборке контейнера; `docker compose down -v` их удаляет.
+
 !!! tip
     Нет ключа сервисного аккаунта? См. [Настройка Google Sheets](google-sheets-setup.md).
 

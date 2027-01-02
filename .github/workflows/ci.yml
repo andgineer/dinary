@@ -217,10 +217,7 @@ jobs:
         publish_dir: gh-pages-dir/builds/tests
         destination_dir: builds/tests
 
-  # Smoke job: build the multi-stage Docker image and assert _static/ is
-  # populated by the Vue build. Catches regressions where the Node stage
-  # silently produces an empty _static/ (e.g. wrong outDir, missing
-  # index.html) before they reach a real deploy.
+  # Smoke job: build the Docker image, start it and check that it serves the API and the app.
   docker-image-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -236,21 +233,15 @@ jobs:
       with:
         timeout_minutes: 10
         max_attempts: 3
-        command: docker build -t dinary-smoke:ci .
+        command: docker build --build-arg VERSION=1.2.3 -t dinary-smoke:ci .
 
-    - name: Verify _static/ is populated
+    - name: Start the container and ask it
       run: |
-        cid=$(docker create dinary-smoke:ci)
-        docker cp "$cid":/app/_static ./_static_smoke
-        docker rm "$cid" >/dev/null
-        if [ ! -f ./_static_smoke/index.html ]; then
-          echo "::error::_static/index.html missing in built image"
-          ls -la ./_static_smoke || true
-          exit 1
-        fi
-        if ! ls ./_static_smoke/sw.js >/dev/null 2>&1; then
-          echo "::error::sw.js missing in built image"
-          ls -la ./_static_smoke || true
-          exit 1
-        fi
-        echo "_static/ contains: $(ls ./_static_smoke | wc -l) entries"
+        docker run -d --name dinary -p 8000:8000 dinary-smoke:ci
+        trap 'docker logs dinary' EXIT
+        get() { curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "http://127.0.0.1:8000$1"; }
+        test "$(get /api/health | jq -r .version)" = 1.2.3
+        get / | grep -q '<div id="app"'
+        get /sw.js > /dev/null
+        # The app offers an update when its version differs from the server's.
+        docker exec dinary grep -rqF 1.2.3 /app/_static/assets

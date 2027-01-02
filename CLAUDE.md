@@ -30,7 +30,7 @@ Everything an agent should remember across sessions — a correction from the ma
 | Release the current commit | `uv run inv ver-release` / `ver-feature` / `ver-bug` (`--dry-run` only previews) |
 | List all tasks | `uv run inv --list` |
 
-**The Git tag `vX.Y.Z` is the version; no committed file holds it.** `inv ver-*` tags the current pushed commit and pushes only the tag, so a release has no commit or test run of its own. The publish workflow looks up the CI run of that exact commit on `main`, waits for it if needed, and publishes only if it passed. After a failed or cancelled run, rerun CI, then the failed publish job. Any other commit builds as `<last release>+g<hash>`, which PyPI refuses. A release changes nothing on the server; `inv deploy --ref=…` does.
+**The Git tag `vX.Y.Z` is the version; no committed file holds it.** `inv ver-*` tags the current pushed commit and pushes only the tag, so a release has no commit or test run of its own. Two workflows, `pip_publish.yml` for PyPI and the GitHub release and `dockerhub.yml` for the Docker image, look up the CI run of that exact commit on `main`, wait for it if needed, and publish only if it passed. After a failed or cancelled run, rerun CI, then the failed publish jobs. Any other commit builds as `<last release>+g<hash>`, which PyPI refuses. A release changes nothing on the server; `inv deploy --ref=…` does.
 
 **Never call ruff directly.** Always use `inv pre` — it runs ruff, ruff-format, pyrefly, and pre-commit hygiene hooks in the correct order.
 
