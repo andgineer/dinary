@@ -112,4 +112,6 @@ jobs:
           name: Release ${{ steps.version.outputs.version }}
           tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          body: https://pypi.org/project/dinary/${{ steps.version.outputs.version }}/
+          body: |
+            https://pypi.org/project/dinary/${{ steps.version.outputs.version }}/
+            Docker image: https://hub.docker.com/r/andgineer/dinary/tags?name=${{ steps.version.outputs.version }}

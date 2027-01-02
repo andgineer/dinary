@@ -1,6 +1,6 @@
 services:
   dinary:
-    build: .
+    image: andgineer/dinary:latest
     ports:
       - "8000:8000"
     env_file: .deploy/.env
