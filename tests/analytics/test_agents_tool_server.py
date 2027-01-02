@@ -1,8 +1,12 @@
 """The chat's tools over MCP: who may call them, on which thread, and until when."""
 
+import json
+import socket
 import threading
+import time
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 import allure
 import pytest
@@ -81,5 +85,45 @@ def test_a_call_left_when_the_turn_ends_is_refused(draft):
         except OSError:
             pass  # the connection may close before the refusal is sent
     assert draft.changes == []
+    with pytest.raises(OSError):
+        call_tool(server.url, server.token, "propose_view", {"name": "B"})
+
+
+def _call_and_hang_up(server: ToolServer) -> None:
+    """Do what a killed CLI does to a tool call that was still waiting."""
+    address = urlsplit(server.url)
+    params = {"name": "propose_view", "arguments": {"name": "A"}}
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params})
+    request = (
+        f"POST {address.path} HTTP/1.1\r\nHost: {address.netloc}\r\n"
+        f"Authorization: Bearer {server.token}\r\nContent-Type: application/json\r\n"
+        "Accept: application/json, text/event-stream\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n{body}"
+    )
+    deadline = time.monotonic() + 10
+    with socket.create_connection((address.hostname, address.port)) as connection:
+        connection.sendall(request.encode())
+        while server._calls.empty():
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+    while not server._calls.queue[0].answer.cancelled():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def test_a_call_given_up_by_a_killed_cli_does_not_stop_the_shutdown(draft):
+    with ToolServer(draft.tools()) as server:
+        _call_and_hang_up(server)
+    assert not server._thread.is_alive()
+    assert draft.changes == []
+
+
+def test_the_server_shuts_down_even_when_refusing_the_calls_fails(draft, monkeypatch):
+    def broken() -> None:
+        raise ValueError("surprise")
+
+    with pytest.raises(ValueError, match="surprise"), ToolServer(draft.tools()) as server:
+        monkeypatch.setattr(server, "_refuse_waiting_calls", broken)
+    assert not server._thread.is_alive()
     with pytest.raises(OSError):
         call_tool(server.url, server.token, "propose_view", {"name": "B"})

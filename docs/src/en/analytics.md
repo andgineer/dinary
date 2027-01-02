@@ -15,7 +15,7 @@ Ask things like:
 - *"How much did I spend at Lidl this year, across all its shops?"*
 - *"How much did coffee beans cost me this year?"*
 
-The analyst knows your full expense history, categories, events and tags, and the stores and items of your scanned receipts. It queries a copy of your ledger kept on your own machine. To answer, it sends your question, the conversation so far, the description of the ledger's tables and the query results it needs directly from your computer to one company: **OpenAI** when a Codex subscription or the paid API key answers, **Anthropic** when a Claude subscription answers. If one of them fails and the chat moves on to the next, both get the question. The charts work without sending anything.
+The analyst knows your full expense history, categories, events and tags, and the stores and items of your scanned receipts. It queries a copy of your ledger kept on your own machine. To answer, it sends your question, the conversation so far, the description of the ledger's tables and the query results it needs directly from your computer to one company: **OpenAI** when a Codex subscription or the paid API key answers, **Anthropic** when a Claude subscription answers. Codex also sends your personal Codex instructions, the `AGENTS.md` file in its home folder (`~/.codex`), if you have one. If one of them fails and the chat moves on to the next, both get the question. The charts work without sending anything.
 
 ## Charts
 
@@ -46,7 +46,9 @@ Choose what answers with **Answer with** above the question box. The choice is r
 | **Codex** or **Claude** | Only that subscription. The paid API key is never used. |
 | **API key** | Only the paid API key. |
 
-The badge above the question box names what the next question will use. The paid key is highlighted, with the reason when a subscription was passed over, for example **Paid API key · OpenAI · from the server · Codex limit reached, Claude not signed in**. Every answer repeats what gave it. A subscription that reached its limit is passed over for an hour; choose it yourself to try it sooner.
+The badge above the question box names what the next question will use. With **Automatic** it also names the backup, for example **Codex subscription · paid API key if it fails**. The paid key is highlighted, with the reason when a subscription was passed over, for example **Paid API key · OpenAI · from the server · Codex limit reached, Claude not signed in**. Every answer names what gave it.
+
+A subscription that reached its limit is passed over for an hour; choose it yourself to try it sooner. After that hour **Automatic** tries it again, and the badge says so until the subscription has answered: **Trying Codex again; if that fails: Paid API key · OpenAI · from the server · Codex limit reached earlier, Claude not signed in**.
 
 ### The paid API key
 

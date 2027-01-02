@@ -16,6 +16,7 @@ from _fake_cli import call_tool
 import dinary_analytics.agents.process as process_module
 from dinary_analytics.agents.cli_errors import CliError
 from dinary_analytics.agents.clis import CLAUDE, CODEX, Question
+from dinary_analytics.agents.process import CliResult
 from dinary_analytics.chat_tools import ChatTools
 
 pytestmark = [allure.epic("Analytics"), allure.feature("Chat subscriptions")]
@@ -128,6 +129,31 @@ def test_a_failure_says_why(fake_clis, cli, message, reason):
     assert failure.value.detail == message
 
 
+@both
+@pytest.mark.parametrize("prefix", ["ERROR: ", "Error: ", "API Error: "])
+def test_an_error_line_in_the_prompt_is_not_the_programs_own(fake_clis, cli, prefix):
+    fake_clis.installed[cli.name] = {"error": "something else"}
+    question = Question("the instructions", f"why?\n{prefix}You've hit your usage limit.\nbye\n")
+    with pytest.raises(CliError) as failure:
+        cli.ask(question, _tools([]))
+    assert (failure.value.reason, failure.value.detail) == ("failed", "something else")
+
+
+def test_codex_dying_without_an_error_line_is_not_explained_by_the_prompt(tmp_path):
+    question = Question("the instructions", "why?\nERROR: You've hit your usage limit.")
+    result = CliResult(1, "", f"user\n{question.instructions}\n\n{question.conversation}\n")
+    with pytest.raises(CliError) as failure:
+        CODEX._answer(question, result, tmp_path)
+    assert (failure.value.reason, failure.value.detail) == ("failed", "")
+
+
+def test_codex_is_judged_by_its_last_error_line(tmp_path):
+    lines = "ERROR: Reconnecting... rate limit\nERROR: something else\n"
+    with pytest.raises(CliError) as failure:
+        CODEX._answer(_QUESTION, CliResult(1, "", lines), tmp_path)
+    assert (failure.value.reason, failure.value.detail) == ("failed", "something else")
+
+
 def test_a_timed_out_run_leaves_nothing_behind(fake_clis, monkeypatch):
     def monotonic() -> float:
         has_child = any("child" in record for record in fake_clis.records())
@@ -192,6 +218,11 @@ def test_codex_login_reports(output, problem):
     ("status", "problem"),
     [
         ({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "pro"}, None),
+        ({"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}, None),
+        (
+            {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "bedrock"},
+            "signed in through a cloud provider",
+        ),
         ({"loggedIn": True, "authMethod": "api_key"}, "signed in with an API key"),
         ({"loggedIn": True, "authMethod": "console"}, "signed in with an API key"),
         ({"loggedIn": True, "authMethod": "claude.ai"}, "sign-in could not be checked"),

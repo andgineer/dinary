@@ -86,6 +86,7 @@ def test_a_failure_counts_for_a_while(clock, reason, seconds):
     assert access.known_problem(cli) == reason
     clock.now += 1
     assert access.known_problem(cli) is None
+    assert access.unanswered_failure(cli) == reason
 
 
 def test_an_answer_ends_an_earlier_failure(clock):
@@ -94,3 +95,4 @@ def test_an_answer_ends_an_earlier_failure(clock):
     access.failed(cli, CliError("limit reached"))
     access.answered(cli)
     assert access.recent_failure(cli) is None
+    assert access.unanswered_failure(cli) is None

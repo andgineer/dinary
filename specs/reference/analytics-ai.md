@@ -101,8 +101,10 @@ CLI ever sees an API key from the environment.
 Automatic moves on to the next route after a failure only if no tool that changes the
 draft or the pinned views has run, because a repeated question would change them twice.
 Otherwise it shows the error. A subscription that failed is passed over for ten minutes,
-and for an hour when its usage limit was reached, so the badge does not promise a
-subscription that will not answer. Choosing that subscription explicitly tries it at once.
+and for an hour when its usage limit was reached, so that not every question first waits for
+a subscription that is unlikely to answer. A limit can last for days, so the end of that time
+does not mean that the subscription works again: Automatic only tries it once more. Choosing
+that subscription explicitly tries it at once.
 
 **How a subscription answers.** Each question is one run of the vendor's CLI, which ends
 with the answer. The model works with the same tools as on the paid key. They are served to
@@ -111,10 +113,16 @@ made for the run. The tools run on the chat's own thread, the only place where t
 state can change.
 
 The CLI starts in an empty folder, with the user's own settings and MCP servers ignored,
-with no access to shell and web, and unable to write files. The conversation and the secret
-never appear on its command line, which other users of the computer can read. A run that
-fails, takes longer than three minutes or is interrupted leaves no process, port or
-temporary file behind, and a tool call that arrives after it is refused.
+with no access to shell and web, and unable to write files. Codex still reads the user's
+personal instructions, the `AGENTS.md` in its home folder, and sends them to OpenAI with the
+question. The conversation and the secret never appear on the command line, which other
+users of the computer can read.
+
+A run leaves no process, port or temporary file behind when it succeeds, fails, takes longer
+than three minutes or is ended by a normal close of analytics, and a tool call that arrives
+after it is refused. When the analytics process itself is killed, for example with its
+terminal, the CLI may go on until its current request ends, and the run's temporary folder
+stays. That CLI can no longer reach the tools.
 
 **The paid model.** The paid route does not use the free provider pool the receipt pipeline
 runs on. It calls one model from llmbroker's curated paid catalog by the `"gpt-fast"` alias,
@@ -141,10 +149,17 @@ the provider rejected the key. The charts work in all three.
 **What answers is always visible.** A badge at the chat input names what the next question
 will use. For the paid key it is highlighted and names the provider and whether the key
 comes from this computer or from the server. When a better route is passed over, the badge
-says why, such as "Codex limit reached". It is shown before the first question. The page
-waits neither for the server nor for the sign-in check: until the sign-ins are known, the
-badge warns that the paid key may be used. Every answer names what gave it, with the same
-reasons.
+says why, such as "Codex limit reached". It is shown before the first question. Every answer
+names what gave it, with the same reasons.
+
+The paid key never comes as a surprise. In Automatic, the badge of a subscription also names
+what is asked if that subscription fails: the other subscription or the paid key. A
+subscription that failed is not promised again until it has answered a question: once it is
+due for another try, the badge says that it is tried again, why it failed earlier, and what
+answers otherwise. If that is the paid key, the badge stays highlighted. The page waits
+neither for the server nor for the sign-in check: until the sign-ins are known, the badge
+says that a subscription is being looked for and what answers without one. An explicit choice
+of Codex or Claude shows no paid-key warning.
 
 **What the model is told about the ledger.** The schema of the bookkeeping tables —
 expenses, categories, category groups, events, tags, income, exchange rates, stores,
@@ -167,7 +182,7 @@ model does not show it.
 **What leaves the machine.** The charts are computed locally and send nothing. The
 chat sends the conversation, the ledger description above and the results of the queries the
 model runs to one company: OpenAI for a Codex subscription and for the paid key, Anthropic
-for a Claude subscription. When Automatic moves on from one route to another, both receive
+for a Claude subscription. Codex adds the user's personal Codex instructions. When Automatic moves on from one route to another, both receive
 the question. An external MCP client does the same with whatever provider it uses.
 
 **Power users — Claude Code / Claude Desktop via MCP.** User connects their Claude

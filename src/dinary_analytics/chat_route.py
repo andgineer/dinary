@@ -1,8 +1,10 @@
 """What answers the chat's next question, and how the page names it."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import groupby
+from operator import itemgetter
 
 from dinary_analytics.agents.access import SubscriptionAccess, subscriptions
 from dinary_analytics.agents.clis import CLAUDE, CODEX, SubscriptionCli
@@ -27,6 +29,9 @@ ROUTE_CLIS: dict[Route, tuple[SubscriptionCli, ...]] = {
     Route.CLAUDE: (CLAUDE,),
     Route.API_KEY: (),
 }
+
+_LOOKING = "looking for a {} subscription"
+_RETRYING = "trying {} again"
 
 
 @dataclass(frozen=True)
@@ -61,25 +66,55 @@ def paid_label() -> str:
     return key_label(KeySource.LOCAL if local_key() else KeySource.SERVER)
 
 
+def _backup(rest: Sequence[SubscriptionCli], access: SubscriptionAccess) -> str:
+    """Name what is asked when the subscription before ``rest`` gives no answer."""
+    for cli in rest:
+        if access.known_problem(cli) is None:
+            if access.is_known(cli) and access.unanswered_failure(cli) is None:
+                return f"{subscription_label(cli)} if it fails"
+            return f"{cli.name} or paid API key if it fails"
+    return "paid API key if it fails"
+
+
+def _attempts_label(attempts: Iterable[tuple[str, str]]) -> str:
+    phrases = [
+        attempt.format(" or ".join(name for _, name in group))
+        for attempt, group in groupby(attempts, itemgetter(0))
+    ]
+    text = ", ".join(phrases)
+    return f"{text[0].upper()}{text[1:]}; if that fails: "
+
+
+def _automatic_badge(access: SubscriptionAccess) -> Badge:
+    clis = ROUTE_CLIS[Route.AUTOMATIC]
+    attempts: list[tuple[str, str]] = []
+    reasons: list[str] = []
+    label, paid, backup = paid_label(), True, ""
+    for position, cli in enumerate(clis, start=1):
+        # Read first: a sign-in that becomes known meanwhile is still shown as unknown.
+        known = access.is_known(cli)
+        if problem := access.known_problem(cli):
+            reasons.append(skipped_label(cli, problem))
+        elif not known:
+            attempts.append((_LOOKING, cli.name))
+        elif failure := access.unanswered_failure(cli):
+            attempts.append((_RETRYING, cli.name))
+            reasons.append(f"{skipped_label(cli, failure)} earlier")
+        else:
+            label, paid = subscription_label(cli), False
+            backup = "" if attempts else f" · {_backup(clis[position:], access)}"
+            break
+    first = _attempts_label(attempts) if attempts else ""
+    return Badge(f"{first}{with_reasons(label, reasons)}{backup}", paid)
+
+
 def chat_badge(route: Route, access: SubscriptionAccess = subscriptions) -> Badge:
     """Name what the next question will use, from what is already known."""
-    if route in (Route.CODEX, Route.CLAUDE):
-        cli = ROUTE_CLIS[route][0]
-        problem = access.known_problem(cli)
-        reasons = [skipped_label(cli, problem)] if problem else []
-        return Badge(with_reasons(subscription_label(cli), reasons), paid=False)
-    skipped: list[str] = []
-    for cli in ROUTE_CLIS[route]:
-        if not access.is_known(cli):
-            return Badge(
-                with_reasons(
-                    "Looking for a Codex or Claude subscription; without one: " + paid_label(),
-                    skipped,
-                ),
-                paid=True,
-            )
-        problem = access.known_problem(cli)
-        if problem is None:
-            return Badge(with_reasons(subscription_label(cli), skipped), paid=False)
-        skipped.append(skipped_label(cli, problem))
-    return Badge(with_reasons(paid_label(), skipped), paid=True)
+    if route is Route.AUTOMATIC:
+        return _automatic_badge(access)
+    if route is Route.API_KEY:
+        return Badge(paid_label(), paid=True)
+    cli = ROUTE_CLIS[route][0]
+    problem = access.known_problem(cli)
+    reasons = [skipped_label(cli, problem)] if problem else []
+    return Badge(with_reasons(subscription_label(cli), reasons), paid=False)

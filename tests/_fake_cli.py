@@ -62,9 +62,11 @@ def _log_in() -> None:
     print(json.dumps(status))
 
 
-def _finish(answer: str, error: str) -> None:
+def _finish(prompt: str, answer: str, error: str) -> None:
     if IS_CODEX:
-        print("user\nERROR-free transcript", file=sys.stderr)
+        # As the real one does, whatever the prompt's lines look like.
+        sys.stderr.buffer.write(f"user\n{prompt}\n".encode())
+        sys.stderr.flush()
         if error:
             print(f"ERROR: {error}", file=sys.stderr)
         else:
@@ -77,12 +79,13 @@ def _finish(answer: str, error: str) -> None:
 
 
 def _answer() -> None:
+    prompt = sys.stdin.buffer.read().decode("utf-8")
     _record(
         args=ARGS,
         env=dict(os.environ),
         folder=os.getcwd(),
         files=os.listdir(),
-        stdin=sys.stdin.buffer.read().decode("utf-8"),
+        stdin=prompt,
         pid=os.getpid(),
     )
     print("x" * SCENARIO.get("noise", 0), file=sys.stderr, flush=True)
@@ -92,7 +95,8 @@ def _answer() -> None:
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         _record(child=child.pid)
         time.sleep(60)
-    _finish(" ".join([SCENARIO.get("answer", "the answer"), *results]), SCENARIO.get("error", ""))
+    answer = " ".join([SCENARIO.get("answer", "the answer"), *results])
+    _finish(prompt, answer, SCENARIO.get("error", ""))
 
 
 if __name__ == "__main__":

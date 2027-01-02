@@ -72,6 +72,11 @@ class SubscriptionAccess:
             until, reason = self._failures.get(cli.name, (0.0, ""))
         return reason if reason and self._clock() < until else None
 
+    def unanswered_failure(self, cli: SubscriptionCli) -> str | None:
+        """Return the reason of a failure, however old, that no answer has followed yet."""
+        with self._lock:
+            return self._failures.get(cli.name, (0.0, None))[1]
+
     def failed(self, cli: SubscriptionCli, error: CliError) -> None:
         """Pass the subscription over for a while: a sign-in alone does not mean it answers."""
         ttl = _LIMIT_TTL_SECONDS if error.reason == LIMIT_REACHED else _FAILURE_TTL_SECONDS

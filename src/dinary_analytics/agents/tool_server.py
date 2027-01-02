@@ -133,13 +133,21 @@ class ToolServer:
     def _close(self) -> None:
         with self._lock:
             self._closed = True
+        try:
+            self._refuse_waiting_calls()
+        finally:
+            self._server.should_exit = True
+            if self._thread.ident is not None:
+                self._thread.join(_STOP_TIMEOUT_SECONDS)
+            self._socket.close()
+
+    def _refuse_waiting_calls(self) -> None:
         with contextlib.suppress(queue.Empty):
             while True:
-                self._calls.get_nowait().answer.set_exception(RuntimeError(_TURN_IS_OVER))
-        self._server.should_exit = True
-        if self._thread.ident is not None:
-            self._thread.join(_STOP_TIMEOUT_SECONDS)
-        self._socket.close()
+                answer = self._calls.get_nowait().answer
+                # False when the CLI has already given up on this call.
+                if answer.set_running_or_notify_cancel():
+                    answer.set_exception(RuntimeError(_TURN_IS_OVER))
 
     def run_next(self, timeout: float) -> None:
         """Wait up to ``timeout`` seconds for a tool call and run it on this thread."""

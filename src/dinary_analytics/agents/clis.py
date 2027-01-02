@@ -54,7 +54,7 @@ class SubscriptionCli(abc.ABC):
     def _stdin(self, question: Question) -> str: ...
 
     @abc.abstractmethod
-    def _answer(self, result: CliResult, private: Path) -> str:
+    def _answer(self, question: Question, result: CliResult, private: Path) -> str:
         """Return the final reply, or raise CliError."""
 
     def launcher(self) -> list[str]:
@@ -107,7 +107,7 @@ class SubscriptionCli(abc.ABC):
                 )
                 if result.stopped is not None:
                     raise CliError(result.stopped)
-                return self._answer(result, private)
+                return self._answer(question, result, private)
         except (OSError, ToolServerError) as exc:
             raise CliError("failed to start", str(exc)) from exc
 
@@ -134,7 +134,6 @@ class Codex(SubscriptionCli):
         "unified_exec",
         "view_image",
     )
-    # The transcript repeats the conversation, so only Codex's own error lines count.
     _ERROR_LINE = re.compile(r"^ERROR: (.*)$", re.MULTILINE)
 
     def login_problem(self, output: str) -> str | None:
@@ -177,9 +176,11 @@ class Codex(SubscriptionCli):
     def _stdin(self, question: Question) -> str:
         return f"{question.instructions}\n\n{question.conversation}"
 
-    def _answer(self, result: CliResult, private: Path) -> str:
+    def _answer(self, question: Question, result: CliResult, private: Path) -> str:
         if result.exit_code != 0:
-            raise cli_error(self._ERROR_LINE.findall(result.stderr))
+            # Codex repeats the prompt before its own lines; only its last error is final.
+            own_lines = result.stderr.rpartition(self._stdin(question).strip())[2]
+            raise cli_error(self._ERROR_LINE.findall(own_lines)[-1:])
         answer = private / "answer.txt"
         return answer.read_text("utf-8", errors="replace").strip() if answer.is_file() else ""
 
@@ -204,7 +205,8 @@ class Claude(SubscriptionCli):
         if status.get("apiProvider", "firstParty") != "firstParty":
             return "signed in through a cloud provider"
         method = str(status.get("authMethod") or "")
-        if method == "claude.ai" and status.get("subscriptionType"):
+        # "oauth_token" is a login from `claude setup-token`; its report names no plan.
+        if method == "oauth_token" or (method == "claude.ai" and status.get("subscriptionType")):
             return None
         return _USES_API_KEY if "key" in method.lower() or method == "console" else _LOGIN_UNKNOWN
 
@@ -236,7 +238,7 @@ class Claude(SubscriptionCli):
     def _stdin(self, question: Question) -> str:
         return question.conversation
 
-    def _answer(self, result: CliResult, private: Path) -> str:  # noqa: ARG002
+    def _answer(self, question: Question, result: CliResult, private: Path) -> str:  # noqa: ARG002
         try:
             envelope = json.loads(result.stdout)
         except ValueError:
