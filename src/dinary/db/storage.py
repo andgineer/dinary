@@ -122,7 +122,7 @@ def connect(
 
 
 def default_claim_stale_timeout() -> timedelta:
-    """Return the claim-stale cutoff used by the drain queue.
+    """Return the claim-stale cutoff used by the income export queue.
 
     Set to ``max(10 min, 2 × sheet_logging_drain_interval_sec)``.
     """

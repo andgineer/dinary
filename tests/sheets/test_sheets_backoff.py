@@ -2,6 +2,7 @@ from unittest.mock import patch
 from datetime import datetime, timedelta
 
 import allure
+from google.auth.exceptions import RefreshError, TransportError
 
 from dinary.background.sheet_logging import backoff
 from dinary.background.sheet_logging.backoff import Backoff, is_transient
@@ -97,6 +98,15 @@ class TestTransientClassification:
 
     def test_connection_error_is_transient(self):
         assert is_transient(ConnectionError("reset by peer")) is True
+
+    def test_network_failure_during_token_refresh_is_transient(self):
+        assert is_transient(TransportError("connection reset")) is True
+
+    def test_retryable_token_refresh_error_is_transient(self):
+        assert is_transient(RefreshError("server error", retryable=True)) is True
+
+    def test_rejected_credentials_stay_permanent(self):
+        assert is_transient(RefreshError("invalid_grant")) is False
 
     def test_plain_exception_is_permanent(self):
         assert is_transient(ValueError("bad category")) is False

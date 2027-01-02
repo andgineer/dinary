@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timedelta
 
 import gspread
+from google.auth.exceptions import GoogleAuthError, TransportError
 
 logger = logging.getLogger(__name__)
 
@@ -69,4 +70,6 @@ def is_transient(exc: Exception) -> bool:
         if code == _HTTP_TOO_MANY_REQUESTS or _is_quota_error(exc):
             return True
         return not (_HTTP_CLIENT_ERROR_MIN <= code <= _HTTP_CLIENT_ERROR_MAX)
+    if isinstance(exc, GoogleAuthError):
+        return isinstance(exc, TransportError) or exc.retryable
     return isinstance(exc, ConnectionError | TimeoutError | OSError)

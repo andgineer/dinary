@@ -19,7 +19,6 @@ from dinary.sheets.sheets import (
     fetch_row_years,
     find_category_row,
     find_month_range,
-    fmt_amount,
 )
 
 from _sheets_helpers import HEADER, SAMPLE_SHEET
@@ -175,16 +174,6 @@ class TestYearAwareMatching:
 @allure.epic("Sheets Sync")
 @allure.feature("Google Sheets API")
 class TestHelpers:
-    def test_fmt_amount_integer(self):
-
-        assert fmt_amount(1500.0) == "1500"
-        assert fmt_amount(1500) == "1500"
-
-    def test_fmt_amount_decimal(self):
-
-        assert fmt_amount(99.5) == "99.50"
-        assert fmt_amount(99.99) == "99.99"
-
     def test_is_numeric(self):
 
         assert _is_numeric("500")

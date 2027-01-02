@@ -35,11 +35,6 @@ def _is_numeric(value: str) -> bool:
     return True
 
 
-def fmt_amount(amount: float) -> str:
-    """Format as integer when possible, e.g. 1500.0 → '1500'."""
-    return str(int(amount)) if amount == int(amount) else f"{amount:.2f}"
-
-
 # Google Sheets stores dates as days since 1899-12-30 (the "1900 date system"
 # inherited from Excel with the Lotus 1-2-3 leap-year quirk).
 _SHEETS_EPOCH = date(1899, 12, 30)

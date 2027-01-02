@@ -1,39 +1,56 @@
-"""Optional sheet logging: append expense rows to Google Sheets.
+"""Optional sheet logging: add queued expenses to Google Sheets, one write per row.
 
 Enabled when ``DINARY_SHEET_LOGGING_SPREADSHEET`` is set. Disabled
 (silent no-op) when empty. Single writer: periodic ``drain_pending``.
 
 Circuit breaker: transient Sheets errors halt the sweep with
-exponential backoff (60s -> 30min cap). Permanent errors mark individual
-queue rows as ``poisoned`` and continue.
+exponential backoff (60s -> 30min cap). Permanent errors mark the jobs
+of that row as ``poisoned`` and continue.
 """
 
 import asyncio
 import dataclasses
 import enum
+import functools
 import logging
+import sqlite3
 import time
+import uuid
+from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 
 import gspread
 
-from dinary.adapters.rates.service import get_rate
 from dinary.adapters.sheets_client import get_sheet
 from dinary.background.sheet_logging.backoff import Backoff, is_transient
 from dinary.background.sheet_logging.logging_jobs import (
-    claim_logging_job,
-    clear_logging_job,
-    force_clear_logging_job,
+    claim_batch,
+    clear_batch,
+    delete_logging_job,
+    has_logging_work,
     list_logging_jobs,
+    poison_batch,
     poison_logging_job,
-    release_logging_claim,
+    reconcile_logging_jobs,
+    release_batch_member,
 )
-from dinary.background.sheet_logging.sheets_write import append_expense_atomic, ensure_category_row
+from dinary.background.sheet_logging.row_batches import (
+    RateLookup,
+    RowContribution,
+    RowKey,
+    resolve_contribution,
+    resolve_target,
+)
+from dinary.background.sheet_logging.sheets_write import (
+    COL_MARKER,
+    RowAddition,
+    add_batch_to_row,
+    ensure_category_row,
+)
 from dinary.config import settings, spreadsheet_id_from_setting
 from dinary.db import storage
-from dinary.db.catalog import logging_projection
-from dinary.db.expenses import ExpenseRow, get_expense_by_id, get_expense_tags
 from dinary.sheets import sheet_mapping
 from dinary.sheets.sheets import fetch_row_years
 
@@ -94,54 +111,23 @@ class DrainResult(enum.Enum):
     APPENDED = "appended"
     ALREADY_LOGGED = "already_logged"
     FAILED = "failed"
-    RECOVERED_WITH_DUPLICATE = "recovered_with_duplicate"
     NOOP_ORPHAN = "noop_orphan"
     POISONED = "poisoned"
-
-
-# ---------------------------------------------------------------------------
-# Single-job drain
-# ---------------------------------------------------------------------------
-
-
-def _derive_app_currency_amount_for_sheet(
-    con,
-    expense: ExpenseRow,
-    app_currency_rate: Decimal | None,
-    expense_date: date,
-) -> float | None:
-    """Uses ``amount_original`` verbatim when typed in app_currency (bit-identical
-    to what the user saw), otherwise converts via the pre-fetched rate or an
-    on-demand lookup. Returns None if a needed rate is unavailable, so the caller
-    requeues for the next sweep."""
-    app_currency = settings.app_currency.upper()
-    currency_original = (expense.currency_original or "").upper()
-    if currency_original == app_currency:
-        return float(expense.amount_original)
-
-    accounting_currency = settings.accounting_currency.upper()
-    if accounting_currency == app_currency:
-        return float(expense.amount)
-
-    if app_currency_rate is not None:
-        return float((expense.amount * app_currency_rate).quantize(Decimal("0.01")))
-
-    try:
-        rate = get_rate(con, expense_date, accounting_currency, app_currency)
-    except (ValueError, OSError):
-        return None
-    return float((expense.amount * rate).quantize(Decimal("0.01")))
 
 
 @dataclasses.dataclass(slots=True)
 class _SheetView:
     """Grid snapshot shared by every row of one sweep. The drain is the sheet's only
-    writer, so the snapshot only goes stale on a manual edit mid-sweep — a window the
-    per-row re-read never closed either, since it re-read before the same append."""
+    writer, so the snapshot only goes stale on a manual edit mid-sweep."""
 
     ws: gspread.Worksheet
     all_values: list[list[str]]
     years_by_row: list[int | None]
+
+    def markers(self) -> set[str]:
+        column = COL_MARKER - 1
+        cells = (row[column].strip() for row in self.all_values if len(row) > column)
+        return {cell for cell in cells if cell}
 
 
 def _open_sheet_view(spreadsheet_id: str) -> _SheetView:
@@ -154,245 +140,20 @@ def _open_sheet_view(spreadsheet_id: str) -> _SheetView:
     )
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class _ResolvedJob:
-    expense: ExpenseRow
-    claim_token: str
-    marker_key: str
-    sheet_category: str
-    sheet_group: str
+@dataclasses.dataclass(slots=True)
+class _Sweep:
+    spreadsheet_id: str
+    summary: dict
+    view: _SheetView | None = None
+    rates: RateLookup = dataclasses.field(default_factory=RateLookup)
+    rows_tried: int = 0
+    pause_due: bool = False
+    # A row without a readable date matches every year, so two row keys can share it.
+    undated_rows_tried: set[tuple[int, str, str]] = dataclasses.field(default_factory=set)
 
-
-def _release_claim_best_effort(con, expense_pk: int, claim_token: str) -> None:
-    try:
-        release_logging_claim(con, expense_pk, claim_token)
-    except Exception:
-        logger.exception("Failed to release claim for pk=%d", expense_pk)
-
-
-def _claim_and_resolve(
-    con,
-    expense_pk: int,
-) -> _ResolvedJob | DrainResult:
-    """Claim the job and resolve the sheet target; handles orphan/poison internally."""
-    claim_token = claim_logging_job(con, expense_pk)
-    if claim_token is None:
-        return DrainResult.FAILED
-
-    try:
-        expense = get_expense_by_id(con, expense_pk)
-        if expense is None:
-            logger.warning("Queue row for missing expense pk=%d; clearing", expense_pk)
-            clear_logging_job(con, expense_pk, claim_token)
-            return DrainResult.NOOP_ORPHAN
-
-        if expense.client_expense_id is None:
-            logger.error(
-                "Queue row for pk=%d has no client_expense_id; "
-                "poisoning (runtime rows must carry a UUID)",
-                expense_pk,
-            )
-            poison_logging_job(
-                con,
-                expense_pk,
-                f"Runtime expense pk={expense_pk} has no client_expense_id",
-            )
-            return DrainResult.POISONED
-
-        tag_ids = get_expense_tags(con, expense_pk)
-        projection = logging_projection(
-            con,
-            category_id=expense.category_id,
-            event_id=expense.event_id,
-            tag_ids=tag_ids,
-        )
-        if projection is None:
-            logger.error(
-                "Logging projection: unknown category_id=%d for expense pk=%d",
-                expense.category_id,
-                expense_pk,
-            )
-            poison_logging_job(
-                con,
-                expense_pk,
-                f"No sheet_mapping fallback possible for category_id={expense.category_id}",
-            )
-            return DrainResult.POISONED
-
-        sheet_category, sheet_group = projection
-        return _ResolvedJob(
-            expense=expense,
-            claim_token=claim_token,
-            marker_key=expense.client_expense_id,
-            sheet_category=sheet_category,
-            sheet_group=sheet_group,
-        )
-    except Exception:
-        _release_claim_best_effort(con, expense_pk, claim_token)
-        raise
-
-
-def _drain_one_job(
-    expense_pk: int,
-    *,
-    view: _SheetView,
-) -> DrainResult:
-    """Atomically claim, append, and clear one queue row."""
-    with storage.connection() as con:
-        resolved = _claim_and_resolve(con, expense_pk)
-        if isinstance(resolved, DrainResult):
-            return resolved
-
-        expense = resolved.expense
-        expense_date = expense.datetime.date()
-        accounting_currency = settings.accounting_currency.upper()
-        app_currency = settings.app_currency.upper()
-        rate: Decimal | None = None
-        rate_str: str | None = None
-        try:
-            rate = get_rate(con, expense_date, accounting_currency, app_currency)
-            rate_str = str(rate)
-        except (ValueError, OSError):
-            pass
-
-        amount_app = _derive_app_currency_amount_for_sheet(con, expense, rate, expense_date)
-        if amount_app is None:
-            logger.warning(
-                "Skip sheet append for pk=%d: no rate on %s to convert %s %s to %s;"
-                " will retry on next sweep",
-                expense_pk,
-                expense_date,
-                expense.amount,
-                accounting_currency,
-                app_currency,
-            )
-            _release_claim_best_effort(con, expense_pk, resolved.claim_token)
-            return DrainResult.FAILED
-
-        try:
-            wrote_new_row = _append_row_to_sheet(
-                view,
-                _ExpenseSheetRow(
-                    expense_pk=expense_pk,
-                    marker_key=resolved.marker_key,
-                    month=expense.datetime.month,
-                    sheet_category=resolved.sheet_category,
-                    sheet_group=resolved.sheet_group,
-                    amount=amount_app,
-                    comment=expense.comment or "",
-                    expense_date=expense_date,
-                    rate=rate_str,
-                ),
-            )
-            cleared = clear_logging_job(con, expense_pk, resolved.claim_token)
-            if not cleared:
-                deleted = force_clear_logging_job(con, expense_pk)
-                if deleted:
-                    logger.error(
-                        "Append succeeded for pk=%d but claim stolen; force-deleted",
-                        expense_pk,
-                    )
-                return DrainResult.RECOVERED_WITH_DUPLICATE
-            return DrainResult.APPENDED if wrote_new_row else DrainResult.ALREADY_LOGGED
-        except Exception:
-            logger.exception("Append to sheet failed for expense pk=%d", expense_pk)
-            _release_claim_best_effort(con, expense_pk, resolved.claim_token)
-            raise
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class _ExpenseSheetRow:
-    expense_pk: int
-    marker_key: str
-    month: int
-    sheet_category: str
-    sheet_group: str
-    amount: float
-    comment: str
-    expense_date: date
-    rate: str | None
-
-
-def _append_row_to_sheet(
-    view: _SheetView,
-    expense_row: "_ExpenseSheetRow",
-) -> bool:
-    """``marker_key`` is written verbatim into column J (last-key-only
-    idempotency, see ``specs/reference/sheets.md``)."""
-    ws = view.ws
-    years_by_row = view.years_by_row
-    target_year = expense_row.expense_date.year
-
-    sheet_row, all_values = ensure_category_row(
-        ws,
-        view.all_values,
-        expense_row.month,
-        expense_row.sheet_category,
-        expense_row.sheet_group,
-        expense_row.expense_date,
-        years_by_row=years_by_row,
-        rate=expense_row.rate,
-    )
-
-    if len(all_values) > len(years_by_row):
-        years_by_row = years_by_row[: sheet_row - 1] + [target_year] + years_by_row[sheet_row - 1 :]
-    view.all_values = all_values
-    view.years_by_row = years_by_row
-
-    written = append_expense_atomic(
-        ws,
-        sheet_row,
-        marker_key=expense_row.marker_key,
-        amount_app=expense_row.amount,
-        comment=expense_row.comment,
-        rate=expense_row.rate,
-    )
-
-    if written:
-        logger.info(
-            "Appended +%s for %s/%s in %d-%02d (pk=%d)",
-            expense_row.amount,
-            expense_row.sheet_category,
-            expense_row.sheet_group,
-            expense_row.expense_date.year,
-            expense_row.month,
-            expense_row.expense_pk,
-        )
-    else:
-        logger.info(
-            "Skipped duplicate for %s/%s in %d-%02d (pk=%d, marker present)",
-            expense_row.sheet_category,
-            expense_row.sheet_group,
-            expense_row.expense_date.year,
-            expense_row.month,
-            expense_row.expense_pk,
-        )
-    return written
-
-
-# ---------------------------------------------------------------------------
-# Periodic drain
-# ---------------------------------------------------------------------------
-
-
-def _poison_failing_job(expense_pk: int, exc: Exception) -> None:
-    with storage.connection() as con:
-        poison_logging_job(con, expense_pk, f"{type(exc).__name__}: {exc}")
-
-
-def _update_drain_summary(summary: dict, outcome: DrainResult) -> None:
-    if outcome is DrainResult.APPENDED:
-        summary["appended"] += 1
-    elif outcome is DrainResult.ALREADY_LOGGED:
-        summary["already_logged"] += 1
-    elif outcome is DrainResult.RECOVERED_WITH_DUPLICATE:
-        summary["recovered_with_duplicate"] += 1
-    elif outcome is DrainResult.NOOP_ORPHAN:
-        summary["noop_orphan"] += 1
-    elif outcome is DrainResult.POISONED:
-        summary["poisoned"] += 1
-    else:
-        summary["failed"] += 1
+    def count(self, outcome: DrainResult, expenses: int = 1) -> None:
+        self.summary["attempted"] += expenses
+        self.summary[outcome.value] += expenses
 
 
 def _new_drain_summary() -> dict:
@@ -401,42 +162,253 @@ def _new_drain_summary() -> dict:
         "appended": 0,
         "already_logged": 0,
         "failed": 0,
-        "recovered_with_duplicate": 0,
         "noop_orphan": 0,
         "poisoned": 0,
+        "rows_written": 0,
         "cap_reached": False,
     }
 
 
-def _sweep_jobs(expense_pks: list[int], view: _SheetView, summary: dict) -> bool:
-    """Drain each queue row in turn. Returns True when the sweep halted on a transient
-    failure, having already armed the backoff — the caller must not reset it."""
-    attempts = 0
-    max_attempts = settings.sheet_logging_drain_max_attempts_per_iteration
-    delay = settings.sheet_logging_drain_inter_row_delay_sec
+def _open_view(sweep: _Sweep) -> _SheetView | None:
+    """Returns None when the sweep cannot go on; the backoff is armed if it was transient."""
+    try:
+        sweep.view = _open_sheet_view(sweep.spreadsheet_id)
+    except Exception as exc:
+        logger.exception("Failed to open the logging sheet; stopping the sweep")
+        if is_transient(exc):
+            _backoff.activate()
+        sweep.summary["failed"] += 1
+        return None
+    return sweep.view
 
-    for expense_pk in expense_pks:
-        if attempts >= max_attempts:
-            summary["cap_reached"] = True
-            return False
-        if delay > 0 and attempts > 0:
-            time.sleep(delay)
-        summary["attempted"] += 1
+
+# ---------------------------------------------------------------------------
+# Grouping
+# ---------------------------------------------------------------------------
+
+
+def _resolve_or_settle[T](
+    con: sqlite3.Connection,
+    expense_id: int,
+    resolve: Callable[[sqlite3.Connection, int], T | None],
+    outcomes: Counter[DrainResult],
+) -> T | None:
+    """Settle the job when there is nothing to export: no expense, or one that cannot be."""
+    try:
+        resolved = resolve(con, expense_id)
+    except sqlite3.Error:
+        raise
+    except Exception as exc:
+        logger.exception("Expense pk=%d cannot be exported; poisoning", expense_id)
+        poison_logging_job(con, expense_id, f"{type(exc).__name__}: {exc}")
+        outcomes[DrainResult.POISONED] += 1
+        return None
+    if resolved is None:
+        logger.warning("Queue row for missing expense pk=%d; clearing", expense_id)
+        delete_logging_job(con, expense_id)
+        outcomes[DrainResult.NOOP_ORPHAN] += 1
+    return resolved
+
+
+def _group_by_row(con: sqlite3.Connection, sweep: _Sweep) -> dict[RowKey, list[int]]:
+    """Jobs come ordered by expense ID, which orders both the groups and their members."""
+    groups: dict[RowKey, list[int]] = {}
+    outcomes: Counter[DrainResult] = Counter()
+    for expense_id in list_logging_jobs(con):
         try:
-            outcome = _drain_one_job(expense_pk, view=view)
-        except Exception as exc:
-            logger.exception("Error draining expense pk=%d", expense_pk)
-            if is_transient(exc):
-                _backoff.activate()
-                summary["failed"] += 1
-                return True
-            _poison_failing_job(expense_pk, exc)
-            summary["poisoned"] += 1
-            attempts += 1
+            target = _resolve_or_settle(con, expense_id, resolve_target, outcomes)
+        except sqlite3.Error:
+            logger.exception("Database error resolving expense pk=%d", expense_id)
+            outcomes[DrainResult.FAILED] += 1
             continue
-        _update_drain_summary(summary, outcome)
-        attempts += 1
-    return False
+        if target is not None:
+            groups.setdefault(target.key, []).append(expense_id)
+    for outcome, expenses in outcomes.items():
+        sweep.count(outcome, expenses)
+    return groups
+
+
+# ---------------------------------------------------------------------------
+# One row
+# ---------------------------------------------------------------------------
+
+
+@dataclasses.dataclass(slots=True)
+class _Batch:
+    batch_id: str
+    key: RowKey
+    amount: Decimal = Decimal(0)
+    comments: list[str] = dataclasses.field(default_factory=list)
+    rate: Decimal | None = None
+    first_day: date | None = None
+    size: int = 0
+    outcomes: Counter[DrainResult] = dataclasses.field(default_factory=Counter)
+
+    def add(self, contribution: RowContribution, amount: Decimal) -> None:
+        self.size += 1
+        self.amount += amount
+        self.comments.append(contribution.comment)
+        if self.first_day is None:
+            self.first_day = contribution.day
+        if self.rate is None:
+            self.rate = contribution.rate
+
+
+def _claim_row_batch(key: RowKey, expense_ids: list[int], rates: RateLookup) -> _Batch:
+    """Re-reads every expense after the claim: it may have been edited since grouping."""
+    batch = _Batch(batch_id=str(uuid.uuid4()), key=key)
+    resolve = functools.partial(resolve_contribution, rates=rates)
+    with storage.connection() as con:
+        for expense_id in claim_batch(con, batch.batch_id, expense_ids):
+            contribution = _resolve_or_settle(con, expense_id, resolve, batch.outcomes)
+            if contribution is None:
+                continue
+            if contribution.key != key:
+                release_batch_member(con, batch.batch_id, expense_id)
+            elif contribution.amount is None:
+                release_batch_member(con, batch.batch_id, expense_id)
+                batch.outcomes[DrainResult.FAILED] += 1
+            else:
+                batch.add(contribution, contribution.amount)
+    return batch
+
+
+def _ensure_row(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date, rate: str | None) -> int:
+    key = batch.key
+    try:
+        sheet_row, all_values = ensure_category_row(
+            view.ws,
+            view.all_values,
+            key.month,
+            key.sheet_category,
+            key.sheet_group,
+            day,
+            years_by_row=view.years_by_row,
+            rate=rate,
+        )
+    except Exception:
+        # A half-done insertion has shifted the rows below it.
+        sweep.view = None
+        raise
+    if all_values is not view.all_values:
+        at = sheet_row - 1
+        view.years_by_row = [*view.years_by_row[:at], key.year, *view.years_by_row[at:]]
+        view.all_values = all_values
+        if len(all_values) != len(view.years_by_row):
+            sweep.view = None
+    return sheet_row
+
+
+def _write_batch(sweep: _Sweep, view: _SheetView, batch: _Batch, day: date) -> None:
+    key = batch.key
+    rate = str(batch.rate) if batch.rate is not None else None
+    sheet_row = _ensure_row(sweep, view, batch, day, rate)
+    if view.years_by_row[sheet_row - 1] is None:
+        sweep.undated_rows_tried.add((key.month, key.sheet_category, key.sheet_group))
+    add_batch_to_row(
+        view.ws,
+        sheet_row,
+        batch_id=batch.batch_id,
+        addition=RowAddition(amount=batch.amount, comments=batch.comments, rate=rate),
+    )
+    logger.info(
+        "Added %s for %s/%s in %d-%02d (%d expenses, batch %s)",
+        batch.amount,
+        key.sheet_category,
+        key.sheet_group,
+        key.year,
+        key.month,
+        batch.size,
+        batch.batch_id,
+    )
+
+
+def _settle_failed_write(sweep: _Sweep, batch: _Batch, exc: Exception) -> bool:
+    """Returns whether the sweep may go on. The batch ID stays on the jobs either way,
+    because the write may have landed."""
+    if is_transient(exc):
+        _backoff.activate()
+        sweep.count(DrainResult.FAILED, batch.size)
+        return False
+    try:
+        with storage.connection() as con:
+            poison_batch(con, batch.batch_id, f"{type(exc).__name__}: {exc}")
+    except sqlite3.Error:
+        logger.exception("Database error poisoning batch %s", batch.batch_id)
+        sweep.count(DrainResult.FAILED, batch.size)
+    else:
+        sweep.count(DrainResult.POISONED, batch.size)
+    return True
+
+
+def _export_row(
+    sweep: _Sweep,
+    view: _SheetView,
+    key: RowKey,
+    expense_ids: list[int],
+) -> bool:
+    """Returns whether the sweep may go on."""
+    try:
+        batch = _claim_row_batch(key, expense_ids, sweep.rates)
+    except sqlite3.Error:
+        logger.exception("Database error preparing the batch for %s", key)
+        sweep.count(DrainResult.FAILED, len(expense_ids))
+        return True
+    for outcome, expenses in batch.outcomes.items():
+        sweep.count(outcome, expenses)
+    if batch.first_day is None:
+        return True
+
+    sweep.rows_tried += 1
+    sweep.pause_due = True
+    try:
+        _write_batch(sweep, view, batch, batch.first_day)
+    except Exception as exc:
+        logger.exception("Writing batch %s for %s failed", batch.batch_id, key)
+        return _settle_failed_write(sweep, batch, exc)
+
+    try:
+        with storage.connection() as con:
+            clear_batch(con, batch.batch_id)
+    except sqlite3.Error:
+        logger.exception("Batch %s is in the sheet but its jobs remain", batch.batch_id)
+        sweep.count(DrainResult.FAILED, batch.size)
+        return True
+    sweep.summary["rows_written"] += 1
+    sweep.count(DrainResult.APPENDED, batch.size)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Periodic drain
+# ---------------------------------------------------------------------------
+
+
+def _pause_between_rows(sweep: _Sweep) -> None:
+    """Pauses before the claim, so that a claimed expense is written without delay."""
+    delay = settings.sheet_logging_drain_inter_row_delay_sec
+    if sweep.pause_due and delay > 0:
+        time.sleep(delay)
+    sweep.pause_due = False
+
+
+def _sweep_rows(sweep: _Sweep, groups: dict[RowKey, list[int]]) -> bool:
+    """Returns False when the sweep was halted — the caller must not reset the backoff."""
+    for key, expense_ids in groups.items():
+        if sweep.rows_tried >= settings.sheet_logging_drain_max_attempts_per_iteration:
+            sweep.summary["cap_reached"] = True
+            return True
+        if (key.month, key.sheet_category, key.sheet_group) in sweep.undated_rows_tried:
+            # A second batch could overwrite the ID of one that is not settled yet.
+            logger.info("Leaving %s for the next sweep: its row was already tried", key)
+            continue
+        view = sweep.view or _open_view(sweep)
+        if view is None:
+            return False
+        _pause_between_rows(sweep)
+        if not _export_row(sweep, view, key, expense_ids):
+            return False
+    return True
 
 
 def drain_pending() -> dict:
@@ -448,28 +420,25 @@ def drain_pending() -> dict:
     if _backoff.is_active():
         return {"backoff_active": True}
 
-    summary = _new_drain_summary()
+    sweep = _Sweep(spreadsheet_id=spreadsheet_id, summary=_new_drain_summary())
     with storage.connection() as con:
-        expense_pks = list_logging_jobs(con)
-
-    if not expense_pks:
+        has_work = has_logging_work(con)
+    if not has_work:
         _backoff.reset()
-        return summary
+        return sweep.summary
 
     # Lazy sheet-mapping refresh: cheap modifiedTime check via Drive API;
     # only reparses the map tab when it actually changed.
     sheet_mapping.ensure_fresh()
 
-    try:
-        view = _open_sheet_view(spreadsheet_id)
-    except Exception as exc:
-        logger.exception("Failed to open the logging sheet; skipping sweep")
-        if is_transient(exc):
-            _backoff.activate()
-        summary["failed"] += 1
-        return summary
+    view = _open_view(sweep)
+    if view is None:
+        return sweep.summary
 
-    halted = _sweep_jobs(expense_pks, view, summary)
-    if not halted and not summary["cap_reached"]:
+    with storage.connection() as con:
+        sweep.count(DrainResult.ALREADY_LOGGED, reconcile_logging_jobs(con, view.markers()))
+        groups = _group_by_row(con, sweep)
+
+    if _sweep_rows(sweep, groups) and not sweep.summary["cap_reached"]:
         _backoff.reset()
-    return summary
+    return sweep.summary

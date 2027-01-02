@@ -1,246 +1,164 @@
-"""Edge-case tests for the sheet-logging queue: idempotency marker, spreadsheet-unset
-short-circuit, circuit-breaker state, job-lock conflict, rate-limit knobs. Sibling
-files cover derive (``test_sheet_logging_derive.py``), drain happy-path
-(``test_sheet_logging_drain.py``), and single-job drain (``test_sheet_logging_drain_one.py``)."""
+"""When a sweep runs at all, how many rows it takes, and what it costs in API calls."""
 
-import sqlite3
-from datetime import datetime
-from unittest.mock import MagicMock, patch
+from datetime import date
+from unittest.mock import MagicMock
 
 import allure
+import pytest
 
-from dinary.config import settings
-from dinary.db import storage
 from dinary.background.sheet_logging import sheet_logging
-from dinary.background.sheet_logging.logging_jobs import claim_logging_job, list_logging_jobs
-from dinary.db.expenses import ExpensePayload, insert_expense
+from dinary.config import settings
 
 from _sheet_logging_helpers import (  # noqa: F401  (autouse + fixtures)
     _reset_backoff,
+    add_expense,
     api_error,
     data_dir,
-    setup,
+    execute,
+    jobs,
+    ledger,
+    worksheet,
 )
 
 
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestIdempotencyMarker:
-    """When ``append_expense_atomic`` returns False (marker already
-    present on the row), the drain must count it as ``ALREADY_LOGGED``
-    and still clear the queue row."""
-
-    @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
-    @patch("dinary.background.sheet_logging.sheet_logging.get_rate", return_value="117.0")
-    @patch("dinary.background.sheet_logging.sheet_logging.ensure_category_row")
-    @patch(
-        "dinary.background.sheet_logging.sheet_logging.append_expense_atomic", return_value=False
-    )
-    def test_marker_present_returns_already_logged_and_clears_queue(
-        self,
-        _aea,
-        mock_ecr,
-        _gr,
-        mock_sheet,
-        setup,
-    ):
-        ws = MagicMock()
-        values = [["header"], ["row1"], ["row2"], ["row3"]]
-        ws.get_all_values.return_value = values
-        mock_sheet.return_value.worksheet.return_value = ws
-        mock_sheet.return_value.sheet1 = ws
-        mock_ecr.return_value = (3, values)
-
-        result = sheet_logging.drain_pending()
-
-        assert result["appended"] == 0
-        assert result["already_logged"] == 1
-        assert result["failed"] == 0
-        assert result["recovered_with_duplicate"] == 0
-
-        con = storage.get_connection()
-        try:
-            assert list_logging_jobs(con) == []
-        finally:
-            con.close()
+def _add_rows(rows: int, per_row: int = 1) -> None:
+    for number in range(rows * per_row):
+        add_expense(f"e{number}", day=date(2026, 1 + number % rows, 5))
 
 
 @allure.epic("Sheets Sync")
 @allure.feature("Sheet logging")
-class TestSheetLoggingDisabled:
-    """When ``DINARY_SHEET_LOGGING_SPREADSHEET`` is empty, the drain
-    is a no-op that returns a bare ``{"disabled": True}``."""
-
-    def test_drain_pending_returns_disabled(self, setup, monkeypatch):
+class TestSweepStart:
+    def test_disabled_without_a_spreadsheet(self, monkeypatch):
         monkeypatch.setattr(settings, "sheet_logging_spreadsheet", "")
-        result = sheet_logging.drain_pending()
-        assert result == {"disabled": True}
+        assert sheet_logging.drain_pending() == {"disabled": True}
 
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestCircuitBreaker:
-    """Module-level backoff state means a transient failure stalls the
-    next drain attempt with ``{backoff_active: True}`` instead of
-    re-hammering Sheets."""
-
-    def test_backoff_active_short_circuits_drain(self, setup):
+    def test_active_backoff_short_circuits(self, ledger, worksheet):
+        add_expense("a")
         sheet_logging._backoff.activate()
-        result = sheet_logging.drain_pending()
-        assert result == {"backoff_active": True}
+        assert sheet_logging.drain_pending() == {"backoff_active": True}
+        assert worksheet.calls == []
 
+    def test_empty_queue_makes_no_calls(self, ledger, worksheet):
+        assert sheet_logging.drain_pending()["attempted"] == 0
+        assert worksheet.calls == []
 
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestClaimLoggingJobLockConflict:
-    """A ``sqlite3.OperationalError`` raised by SQLite's write-lock
-    timeout when two workers race on the same row surfaces as a clean
-    ``None`` return — the caller treats ``None`` as "skip this row, the
-    winner will handle it"."""
-
-    def test_lock_conflict_on_begin_returns_none(self, setup):
-        expense_pk = setup
-        # A real write-lock conflict (timeout=0, not a mock): the exact shape
-        # two drain workers hit racing on the same queue row.
-        holder = storage.get_connection()
-        loser = sqlite3.connect(
-            str(storage.DB_PATH),
-            isolation_level=None,
-            detect_types=sqlite3.PARSE_DECLTYPES,
-            check_same_thread=False,
-            timeout=0,
-        )
-        try:
-            holder.execute("BEGIN IMMEDIATE")
-            token = claim_logging_job(loser, expense_pk)
-            assert token is None
-            holder.execute("COMMIT")
-        finally:
-            loser.close()
-            holder.close()
-
-
-def _insert_additional_expenses(n: int, currency: str = "EUR") -> None:
-    con = storage.get_connection()
-    try:
-        for i in range(n):
-            insert_expense(
-                con,
-                ExpensePayload(
-                    client_expense_id=f"extra-{i:03d}",
-                    expense_datetime=datetime(2026, 6, 1 + i % 25, 10),
-                    amount=10.0,
-                    amount_original=10.0,
-                    currency_original=currency,
-                    category_id=1,
-                    event_id=None,
-                    comment="",
-                    sheet_category=None,
-                    sheet_group=None,
-                    tag_ids=[],
-                ),
-                enqueue_logging=True,
-            )
-    finally:
-        con.close()
-
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestDrainRateLimit:
-    """Rate-limiting and inter-row sleep on ``drain_pending``:
-    ``max_attempts_per_iteration`` and ``inter_row_delay_sec``."""
-
-    @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
-    @patch("dinary.background.sheet_logging.sheet_logging.fetch_row_years", return_value=[])
-    @patch("dinary.background.sheet_logging.sheet_logging._drain_one_job")
-    def test_cap_honored(self, mock_drain_one, _fry, _gs, setup, monkeypatch):
-        """Hard cap stops the sweep after ``max_attempts``."""
-        monkeypatch.setattr(settings, "sheet_logging_drain_max_attempts_per_iteration", 5)
-        monkeypatch.setattr(settings, "sheet_logging_drain_inter_row_delay_sec", 0)
-
-        _insert_additional_expenses(25)
-
-        mock_drain_one.return_value = sheet_logging.DrainResult.APPENDED
-        summary = sheet_logging.drain_pending()
-
-        assert mock_drain_one.call_count == 5
-        assert summary["cap_reached"] is True
-        assert summary["attempted"] == 5
-
-    @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
-    @patch("dinary.background.sheet_logging.sheet_logging.fetch_row_years", return_value=[])
-    @patch("dinary.background.sheet_logging.sheet_logging._drain_one_job")
-    def test_inter_row_sleep_observed(self, mock_drain_one, _fry, _gs, setup, monkeypatch):
-        """Sleep is called between attempts (before each except the first)."""
-        monkeypatch.setattr(settings, "sheet_logging_drain_max_attempts_per_iteration", 10)
-        monkeypatch.setattr(settings, "sheet_logging_drain_inter_row_delay_sec", 0.001)
-
-        _insert_additional_expenses(3)
-
-        mock_drain_one.return_value = sheet_logging.DrainResult.APPENDED
-        sleep_mock = MagicMock()
-        monkeypatch.setattr(sheet_logging.time, "sleep", sleep_mock)
-
+    def test_poisoned_jobs_without_a_batch_make_no_calls(self, ledger, worksheet):
+        add_expense("a")
+        execute("UPDATE sheet_logging_jobs SET status = 'poisoned'")
         sheet_logging.drain_pending()
+        assert worksheet.calls == []
 
-        # 1 expense from setup + 3 new = 4 total attempts; sleep before
-        # 2nd, 3rd, 4th.
-        assert sleep_mock.call_count == 3
-        for call in sleep_mock.call_args_list:
-            assert call.args[0] == 0.001
-
-
-@allure.epic("Sheets Sync")
-@allure.feature("Sheet logging")
-class TestSweepReadsGridOnce:
-    """Read quota is the drain's binding constraint: a per-row grid re-read put a
-    multi-item receipt over the Sheets per-minute limit."""
-
-    @patch("dinary.background.sheet_logging.sheet_logging.get_rate", return_value="117.0")
-    @patch("dinary.background.sheet_logging.sheet_logging.ensure_category_row")
-    @patch("dinary.background.sheet_logging.sheet_logging.append_expense_atomic", return_value=True)
-    @patch("dinary.background.sheet_logging.sheet_logging.fetch_row_years", return_value=[None])
-    @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
-    def test_grid_is_fetched_once_per_sweep(
+    def test_rate_limited_grid_read_backs_off_without_poisoning(
         self,
-        mock_sheet,
-        mock_years,
-        _aea,
-        mock_ecr,
-        _gr,
-        setup,
+        ledger,
+        worksheet,
         monkeypatch,
     ):
-        monkeypatch.setattr(settings, "sheet_logging_drain_inter_row_delay_sec", 0)
-        ws = MagicMock()
-        values = [["header"], ["row1"], ["row2"], ["row3"]]
-        ws.get_all_values.return_value = values
-        mock_sheet.return_value.sheet1 = ws
-        mock_ecr.return_value = (3, values)
-
-        _insert_additional_expenses(5, currency="RSD")
-        summary = sheet_logging.drain_pending()
-
-        assert summary["appended"] == 6
-        assert mock_sheet.call_count == 1
-        assert ws.get_all_values.call_count == 1
-        assert mock_years.call_count == 1
-
-    @patch("dinary.background.sheet_logging.sheet_logging.get_sheet")
-    def test_rate_limited_grid_read_backs_off_without_poisoning(self, mock_sheet, setup):
-        mock_sheet.side_effect = api_error(
-            429,
-            {"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED"}},
-        )
+        pk = add_expense("a")
+        quota = api_error(429, {"error": {"code": 429, "message": "Quota exceeded"}})
+        monkeypatch.setattr(sheet_logging, "get_sheet", MagicMock(side_effect=quota))
 
         summary = sheet_logging.drain_pending()
 
         assert summary["failed"] == 1
         assert summary["poisoned"] == 0
         assert sheet_logging._backoff.is_active()
-        con = storage.get_connection()
-        try:
-            assert list_logging_jobs(con) == [setup]
-        finally:
-            con.close()
+        assert jobs() == [(pk, "pending", None)]
+
+
+@allure.epic("Sheets Sync")
+@allure.feature("Sheet logging")
+class TestSweepLimits:
+    def test_limit_counts_rows_not_expenses(self, ledger, worksheet):
+        _add_rows(5, per_row=6)
+        execute("DELETE FROM sheet_logging_jobs WHERE expense_id > 28")
+
+        summary = sheet_logging.drain_pending()
+
+        assert summary["appended"] == 28
+        assert summary["rows_written"] == 5
+        assert summary["cap_reached"] is False
+        assert jobs() == []
+        assert worksheet.row_writes == 5
+
+    def test_limit_leaves_the_rest_for_the_next_sweep(self, ledger, worksheet, monkeypatch):
+        monkeypatch.setattr(settings, "sheet_logging_drain_max_attempts_per_iteration", 2)
+        _add_rows(3)
+
+        first = sheet_logging.drain_pending()
+        assert (first["rows_written"], first["cap_reached"]) == (2, True)
+
+        second = sheet_logging.drain_pending()
+        assert (second["rows_written"], second["cap_reached"]) == (1, False)
+        assert jobs() == []
+
+    def test_reaching_the_limit_on_the_last_row_is_not_a_cap(
+        self,
+        ledger,
+        worksheet,
+        monkeypatch,
+    ):
+        monkeypatch.setattr(settings, "sheet_logging_drain_max_attempts_per_iteration", 2)
+        _add_rows(2)
+        assert sheet_logging.drain_pending()["cap_reached"] is False
+
+    def test_pauses_between_rows(self, ledger, worksheet, monkeypatch):
+        sleep = MagicMock()
+        monkeypatch.setattr(sheet_logging.time, "sleep", sleep)
+        monkeypatch.setattr(settings, "sheet_logging_drain_inter_row_delay_sec", 0.5)
+        _add_rows(3, per_row=2)
+
+        sheet_logging.drain_pending()
+
+        assert [call.args for call in sleep.call_args_list] == [(0.5,), (0.5,)]
+
+    def test_groups_without_rates_use_neither_the_limit_nor_the_pause(
+        self,
+        ledger,
+        worksheet,
+        monkeypatch,
+    ):
+        sleep = MagicMock()
+        monkeypatch.setattr(sheet_logging.time, "sleep", sleep)
+        monkeypatch.setattr(settings, "sheet_logging_drain_inter_row_delay_sec", 0.5)
+        monkeypatch.setattr(settings, "sheet_logging_drain_max_attempts_per_iteration", 1)
+        monkeypatch.setattr(
+            "dinary.background.sheet_logging.row_batches.get_rate",
+            MagicMock(side_effect=ValueError("no rate")),
+        )
+        for month in (1, 2, 3):
+            add_expense(f"eur{month}", day=date(2026, month, 5), currency="EUR")
+        add_expense("rsd", day=date(2026, 4, 5))
+
+        summary = sheet_logging.drain_pending()
+
+        assert (summary["failed"], summary["appended"]) == (3, 1)
+        assert summary["cap_reached"] is False
+        sleep.assert_not_called()
+
+    def test_one_row_costs_one_read_and_one_write(self, ledger, worksheet):
+        _add_rows(1)
+        sheet_logging.drain_pending()
+        worksheet.calls.clear()
+        execute("DELETE FROM expenses")
+        for number in range(5):
+            add_expense(f"more{number}", day=date(2026, 1, 5))
+
+        sheet_logging.drain_pending()
+
+        assert worksheet.calls == ["get_all_values", "read_years", "read_row", "write_row"]
+
+
+@allure.epic("Sheets Sync")
+@allure.feature("Sheet logging")
+class TestPermanentOpenFailure:
+    @pytest.mark.parametrize("status", [403, 404])
+    def test_stops_without_backoff_or_poisoning(self, ledger, worksheet, monkeypatch, status):
+        pk = add_expense("a")
+        denied = api_error(status, {"error": {"code": status, "message": "denied"}})
+        monkeypatch.setattr(sheet_logging, "get_sheet", MagicMock(side_effect=denied))
+
+        assert sheet_logging.drain_pending()["failed"] == 1
+        assert not sheet_logging._backoff.is_active()
+        assert jobs() == [(pk, "pending", None)]

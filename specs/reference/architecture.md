@@ -156,10 +156,10 @@ losing each other's changes.
 
 ### Google Sheets as export-only
 
-From Phase 1 onward Sheets are append-only output, never the source of truth.
+From Phase 1 onward Sheets are export-only output, never the source of truth.
 A `sheet_logging_jobs` queue row is inserted in the same DB transaction as each
-new expense. A single lifespan-managed drain task appends rows asynchronously
-and handles retries, poisoning, and a circuit breaker for transient Sheets
+new expense. A single lifespan-managed drain task adds them to the spreadsheet
+asynchronously and handles retries, poisoning, and a circuit breaker for transient Sheets
 failures. See [sheets.md](sheets.md) for the column
 layout, map-tab resolver, and idempotency design.
 

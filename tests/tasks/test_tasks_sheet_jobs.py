@@ -88,7 +88,8 @@ class TestRequeueSheetJobsLocal:
         assert "1 expense job(s), 1 income job(s)" in out
         assert "Requeued 2 job(s)" in out
 
-    def test_claim_state_and_error_are_cleared(self, _db):
+    def test_error_is_cleared_and_batch_id_is_kept(self, _db):
+        """The next sweep needs the batch ID to tell whether the write had landed."""
         con = sqlite3.connect(_db)
         con.execute(
             "INSERT INTO sheet_logging_jobs"
@@ -107,7 +108,7 @@ class TestRequeueSheetJobsLocal:
             ).fetchone()
         finally:
             con.close()
-        assert row == (None, None, None)
+        assert row == ("tok", None, None)
 
     def test_in_progress_rows_are_left_alone(self, _db):
         """A row the drain is working on right now must not be yanked back to pending."""

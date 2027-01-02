@@ -1,7 +1,11 @@
-"""Sheet logging row operations: insert and atomically append expense rows."""
+"""Sheet logging row operations: insert a row and add a batch of expenses to it."""
 
+import dataclasses
 import logging
+from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
+from typing import Any
 
 import gspread
 from gspread.utils import ValueInputOption, ValueRenderOption
@@ -10,7 +14,6 @@ from dinary.sheets.sheets import (
     _find_insertion_row,
     _is_numeric,
     find_category_row,
-    fmt_amount,
 )
 
 logger = logging.getLogger(__name__)
@@ -20,7 +23,7 @@ COL_DATE = 1
 COL_AMOUNT_APP = 2
 COL_COMMENT = 6
 COL_RATE = 8
-COL_EXPENSE_IDS = 10
+COL_MARKER = 10
 
 
 def insert_logging_row(
@@ -34,7 +37,7 @@ def insert_logging_row(
     rate: str | None = None,
 ) -> None:
     """H is written as an explicit empty string when *rate* is None, enabling
-    ``append_expense_atomic``'s set-if-missing backfill path."""
+    ``add_batch_to_row``'s set-if-missing backfill path."""
     ws.insert_rows([[]], row=insert_at)
     r = insert_at
     date_str = expense_date.replace(day=1).strftime("%Y-%m-%d")
@@ -97,81 +100,70 @@ def ensure_category_row(
     return insert_at, refreshed
 
 
-def extend_amount_formula(existing: str, amount_app: float) -> str:
-    """Return the new B-cell formula after appending *amount_app*.
-
-    Input is the live cell value rendered with ``ValueRenderOption.formula``.
-    Empty / non-numeric / unrecognised values restart the formula from scratch.
-    """
-    amount_str = fmt_amount(amount_app)
-    if existing.startswith("="):
-        return f"{existing}+{amount_str}"
-    if existing and _is_numeric(existing):
-        return f"={existing}+{amount_str}"
-    return f"={amount_str}"
+class UnreadableAmountError(ValueError):
+    """Column B holds something the batch cannot be added to without losing it."""
 
 
-def extend_comment(existing: str, new_comment: str) -> str:
-    """Return the new F-cell value after appending *new_comment* with ``"; "`` separator."""
-    if not new_comment:
-        return existing
-    separator = "; " if existing else ""
-    return f"{existing}{separator}{new_comment}"
+@dataclasses.dataclass(frozen=True, slots=True)
+class RowAddition:
+    amount: Decimal
+    comments: list[str]
+    rate: str | None
 
 
-def _first_cell(batch_get_result: list[list[str]]) -> str:
-    if not batch_get_result:
+def _first_cell(cell_range: Sequence[Sequence[object]]) -> object:
+    """Returns "" for an empty cell, which the API sends as a missing one."""
+    if not cell_range or not cell_range[0] or cell_range[0][0] is None:
         return ""
-    first_row = batch_get_result[0]
-    if not first_row:
-        return ""
-    return str(first_row[0]) if first_row[0] is not None else ""
+    return cell_range[0][0]
 
 
-def append_expense_atomic(
+def _stored_amount(value: object, address: str) -> Decimal:
+    if isinstance(value, str) and not value.strip():
+        return Decimal(0)
+    amount: Decimal | None = None
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        amount = Decimal(str(value))
+    elif isinstance(value, str) and _is_numeric(value):
+        amount = Decimal(value.replace(",", ".").replace(" ", ""))
+    if amount is None or not amount.is_finite():
+        msg = f"Cell {address} holds {value!r}, which is not a number; fix it and requeue"
+        raise UnreadableAmountError(msg)
+    return amount
+
+
+def add_batch_to_row(
     ws: gspread.Worksheet,
     row: int,
     *,
-    marker_key: str,
-    amount_app: float,
-    comment: str,
-    rate: str | None = None,
-) -> bool:
-    """Idempotently append one expense to *row*. Returns False if already recorded.
-    One atomic batch_get + batch_update closes the timeout-after-success duplicate
-    hole — see ``specs/reference/sheets.md`` for the column-J idempotency contract."""
-    formula_addr = gspread.utils.rowcol_to_a1(row, COL_AMOUNT_APP)
+    batch_id: str,
+    addition: RowAddition,
+) -> None:
+    """The amount and the batch ID must stay in one request: the ID is the only proof
+    that the amount landed, see ``specs/reference/sheets.md``."""
+    amount_addr = gspread.utils.rowcol_to_a1(row, COL_AMOUNT_APP)
     comment_addr = gspread.utils.rowcol_to_a1(row, COL_COMMENT)
-    marker_addr = gspread.utils.rowcol_to_a1(row, COL_EXPENSE_IDS)
     rate_addr = gspread.utils.rowcol_to_a1(row, COL_RATE)
+    marker_addr = gspread.utils.rowcol_to_a1(row, COL_MARKER)
 
     fetched = ws.batch_get(
-        [formula_addr, comment_addr, marker_addr, rate_addr],
-        value_render_option=ValueRenderOption.formula,
+        [amount_addr, comment_addr, rate_addr],
+        value_render_option=ValueRenderOption.unformatted,
     )
-    existing_formula = _first_cell(fetched[0])
-    existing_comment = _first_cell(fetched[1])
-    existing_marker = _first_cell(fetched[2])
-    existing_rate = _first_cell(fetched[3])
+    stored_amount, stored_comment, stored_rate = (_first_cell(cell) for cell in fetched)
+    total = (_stored_amount(stored_amount, amount_addr) + addition.amount).quantize(
+        Decimal("0.01"),
+    )
 
-    if existing_marker == marker_key:
-        logger.info(
-            "Expense %s already recorded at row %d (J marker equal); skipping",
-            marker_key,
-            row,
-        )
-        return False
-
-    updates = [
-        {"range": formula_addr, "values": [[extend_amount_formula(existing_formula, amount_app)]]},
-        {"range": marker_addr, "values": [[marker_key]]},
+    updates: list[dict[str, Any]] = [
+        {"range": amount_addr, "values": [[float(total)]]},
+        {"range": marker_addr, "values": [[batch_id]]},
     ]
-    if comment:
-        updates.append(
-            {"range": comment_addr, "values": [[extend_comment(existing_comment, comment)]]},
-        )
-    if rate is not None and not existing_rate:
-        updates.append({"range": rate_addr, "values": [[rate]]})
+    comments = [comment for comment in addition.comments if comment]
+    if comments:
+        stored = [str(stored_comment)] if stored_comment != "" else []
+        updates.append({"range": comment_addr, "values": [["; ".join(stored + comments)]]})
+    if addition.rate is not None and stored_rate == "":
+        updates.append({"range": rate_addr, "values": [[addition.rate]]})
 
     ws.batch_update(updates, value_input_option=ValueInputOption.user_entered)
-    return True

@@ -14,9 +14,10 @@ _COUNT_SQL = (
     " (SELECT COUNT(*) FROM income_logging_jobs WHERE status = 'poisoned')"
 )
 
+# The expense claim_token stays: with it the next sweep can tell whether the write landed.
 _REQUEUE_STATEMENTS = (
-    "UPDATE sheet_logging_jobs SET status = 'pending', claim_token = NULL,"
-    " claimed_at = NULL, last_error = NULL WHERE status = 'poisoned'",
+    "UPDATE sheet_logging_jobs SET status = 'pending', claimed_at = NULL,"
+    " last_error = NULL WHERE status = 'poisoned'",
     "UPDATE income_logging_jobs SET status = 'pending', claimed_at = NULL,"
     " last_error = NULL WHERE status = 'poisoned'",
 )
