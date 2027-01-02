@@ -286,3 +286,32 @@ def test_missing_rate_of_an_existing_row_is_sent_as_a_number(ws, monkeypatch):
     sent = {u["range"]: u["values"][0][0] for u in ws.batch_update.call_args.args[0]}
     assert sent["D2"] == 117.5
     assert isinstance(sent["D2"], float)
+
+
+@allure.epic("Income")
+@allure.feature("Sheets")
+@pytest.mark.parametrize("app_entry", ["RSD", "rsd"])
+def test_app_currency_income_is_exported_as_entered(ws, monkeypatch, app_entry):
+    monkeypatch.setattr(settings, "app_currency", "RSD")
+    monkeypatch.setattr(income_sheet_logging, "get_rate", lambda *_: Decimal("117.644"))
+    with storage.connection() as con:
+        for day, entered, stored in ((20, 150000.75, 1273.51), (21, 1000.0, 8.49)):
+            insert_income(
+                con,
+                IncomeData(
+                    year=2026,
+                    month=6,
+                    income_date=date(2026, 6, day),
+                    amount=stored,
+                    amount_original=entered,
+                    currency_original=app_entry,
+                ),
+                enqueue_logging=True,
+            )
+        insert_income(con, _income_data(2026, 6, 10.0), enqueue_logging=True)
+
+    assert drain_income_pending()["appended"] == 2
+
+    amounts = {c.args[0][0]: c.args[0][1] for c in ws.append_row.call_args_list}
+    # 151000.75 as entered + 10 EUR * 117.644; May holds 540 EUR only.
+    assert amounts == {"2026-06-01": 152177.19, "2026-05-01": 63527.76}

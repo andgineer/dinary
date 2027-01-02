@@ -202,3 +202,23 @@ def get_income_total_for_month(
     if row[0] is None:
         return None
     return Decimal(str(row[0]))
+
+
+def get_income_month_split(
+    con: sqlite3.Connection,
+    year: int,
+    month: int,
+    currency: str,
+) -> tuple[Decimal, Decimal] | None:
+    """Return the month's income entered in ``currency``, as entered, and all its other
+    income in the accounting currency, or None if the month has no income."""
+    count, entered, other = con.execute(
+        "SELECT COUNT(*),"
+        " SUM(CASE WHEN UPPER(currency_original) = :currency THEN amount_original ELSE 0 END),"
+        " SUM(CASE WHEN UPPER(currency_original) = :currency THEN 0 ELSE amount END)"
+        " FROM income WHERE year = :year AND month = :month",
+        {"currency": currency.upper(), "year": year, "month": month},
+    ).fetchone()
+    if not count:
+        return None
+    return Decimal(str(entered)), Decimal(str(other))

@@ -108,6 +108,10 @@ adding, editing, deleting or moving an income queues every affected month that s
 income, and the drain rewrites the month's row with the current total. Nothing is queued
 while sheet logging is disabled.
 
+Income entered in the app currency is added up exactly as entered. All other income of the
+month is converted from the accounting currency at the rate of the first day of the month. That
+rate also fills the month's rate cell, so a month waits for it even when nothing is converted.
+
 A month left without income is removed from the queue, and its existing spreadsheet row
 stays as it is.
 

@@ -26,7 +26,7 @@ from dinary.background.sheet_logging.backoff import Backoff, is_transient
 from dinary.background.sheet_logging.sheet_logging import get_logging_spreadsheet_id
 from dinary.config import settings
 from dinary.db import storage
-from dinary.db.income import get_income_total_for_month
+from dinary.db.income import get_income_month_split
 from dinary.db.storage import best_effort_rollback, default_claim_stale_timeout
 from dinary.sheets.sheet_layout import INCOME_TAB_HEADER, INCOME_TAB_TITLE
 from dinary.sheets.sheets import fetch_row_years
@@ -151,19 +151,21 @@ def _find_income_row(
 
 def _to_app_currency(
     con: sqlite3.Connection,
-    total: Decimal,
+    entered_in_app: Decimal,
+    other: Decimal,
     for_date: date,
 ) -> tuple[float, float | None] | None:
-    """Returns (amount, rate used if any), or None when a needed rate is unavailable."""
+    """Returns (amount, month's rate if any), or None when that rate is unavailable. The rate is
+    needed even when nothing is converted: the EUR column divides by it."""
     accounting = settings.accounting_currency.upper()
     app = settings.app_currency.upper()
     if accounting == app:
-        return float(total), None
+        return float((entered_in_app + other).quantize(Decimal("0.01"))), None
     try:
         rate = get_rate(con, for_date, accounting, app)
     except (ValueError, OSError):
         return None
-    return float((total * rate).quantize(Decimal("0.01"))), float(rate)
+    return float((entered_in_app + other * rate).quantize(Decimal("0.01"))), float(rate)
 
 
 def _write_row_to_worksheet(
@@ -225,12 +227,12 @@ def _export_month(job: _ClaimedMonth, *, spreadsheet_id: str) -> str:
     """Returns 'appended', 'updated', 'skipped', 'orphan' or 'failed' (no rate yet)."""
     year, month = job.year, job.month
     with storage.connection() as con:
-        total = get_income_total_for_month(con, year, month)
-        if total is None:
+        split = get_income_month_split(con, year, month, settings.app_currency)
+        if split is None:
             logger.warning("Income job (%d, %d) has no income rows; clearing", year, month)
             _clear_income_job(con, job)
             return "orphan"
-        converted = _to_app_currency(con, total, date(year, month, 1))
+        converted = _to_app_currency(con, *split, date(year, month, 1))
         if converted is None:
             logger.warning(
                 "Skip income export for (%d, %d): no exchange rate; will retry on next sweep",

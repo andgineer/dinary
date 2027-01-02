@@ -11,6 +11,7 @@ from dinary.db.income import (
     IncomeData,
     delete_income,
     get_income_by_id,
+    get_income_month_split,
     get_income_total_for_month,
     insert_income,
     list_incomes,
@@ -254,3 +255,28 @@ class TestGetIncomeTotalForMonth:
 
     def test_returns_none_when_no_records(self, con):
         assert get_income_total_for_month(con, 2026, 5) is None
+
+
+@allure.epic("Income")
+@allure.feature("DB layer")
+class TestGetIncomeMonthSplit:
+    def test_separates_the_given_currency_from_the_rest(self, con):
+        for amount, original, currency in (
+            (1273.51, 150000.75, "RSD"),
+            (8.49, 1000.0, "rsd"),
+            (540.0, 540.0, "EUR"),
+            (92.5, 100.0, "USD"),
+        ):
+            insert_income(
+                con,
+                _data(amount=amount, amount_original=original, currency_original=currency),
+                enqueue_logging=False,
+            )
+
+        entered, other = get_income_month_split(con, 2026, 5, "RSD")
+
+        assert entered == pytest.approx(Decimal("151000.75"))
+        assert other == pytest.approx(Decimal("632.50"))
+
+    def test_returns_none_when_no_records(self, con):
+        assert get_income_month_split(con, 2026, 5, "RSD") is None
