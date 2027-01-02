@@ -13,7 +13,8 @@
 | src/dinary/adapters/receipts/serbian.py                        |      181 |       24 |     87% |81, 90-91, 126-127, 171, 181, 184-185, 200, 226-227, 231-232, 235, 260-262, 289-295, 303-304, 306 |
 | src/dinary/adapters/receipts/types.py                          |       16 |        0 |    100% |           |
 | src/dinary/adapters/sheets\_client.py                          |       47 |       22 |     53% |31, 45, 57-66, 75-87 |
-| src/dinary/api/analytics.py                                    |      168 |        1 |     99% |        57 |
+| src/dinary/analytics\_chat.py                                  |        8 |        0 |    100% |           |
+| src/dinary/api/analytics.py                                    |      186 |        1 |     99% |        59 |
 | src/dinary/api/catalog.py                                      |       81 |        9 |     89% |68-70, 105-113, 158-169 |
 | src/dinary/api/category\_templates.py                          |       33 |        0 |    100% |           |
 | src/dinary/api/controllers/catalog.py                          |      140 |        0 |    100% |           |
@@ -104,10 +105,11 @@
 | src/dinary/version.py                                          |       37 |        0 |    100% |           |
 | src/dinary\_analytics/ai\_service.py                           |       81 |        8 |     90% |142-148, 152 |
 | src/dinary\_analytics/backup.py                                |       73 |       21 |     71% |17-18, 50-51, 66-67, 81-99, 103 |
-| src/dinary\_analytics/charts.py                                |       59 |        0 |    100% |           |
+| src/dinary\_analytics/charts.py                                |       58 |        0 |    100% |           |
+| src/dinary\_analytics/chat\_key.py                             |       68 |        0 |    100% |           |
 | src/dinary\_analytics/connection.py                            |      102 |        9 |     91% |142-145, 188-189, 217-219 |
-| src/dinary\_analytics/llm.py                                   |       58 |        2 |     97% |    81, 84 |
-| src/dinary\_analytics/notebooks/dashboard.py                   |      495 |      134 |     73% |44, 93, 102, 115, 132, 148-151, 165-207, 229-231, 233, 237-238, 295-365, 378, 470, 482-552, 566-578, 592-622, 636-670, 682-695, 700-702, 737-745, 756, 761-765, 770-774, 800, 816, 979, 1067, 1172, 1209-1212, 1245, 1303-1305, 1318-1319, 1324, 1363 |
+| src/dinary\_analytics/llm.py                                   |       86 |        2 |     98% |   97, 100 |
+| src/dinary\_analytics/notebooks/dashboard.py                   |      496 |      105 |     79% |45, 93, 102, 115, 132, 148-151, 165-207, 229-231, 233, 237-238, 362, 375, 467, 487-496, 549, 563-575, 589-619, 633-667, 679-692, 697-699, 734-742, 753, 758-762, 767-771, 797, 813, 991, 1177, 1214-1217, 1250, 1308-1310, 1323-1324, 1329, 1368 |
 | src/dinary\_analytics/paths.py                                 |       18 |        0 |    100% |           |
 | src/dinary\_analytics/receipt\_replay.py                       |      113 |        2 |     98% |  102, 132 |
 | src/dinary\_analytics/receipt\_replay\_metrics.py              |       99 |        1 |     99% |       191 |
@@ -120,10 +122,10 @@
 | src/dinary\_analytics/recurrence\_replay\_supplies.py          |      130 |        0 |    100% |           |
 | src/dinary\_analytics/recurrence\_replay\_validation.py        |      217 |       11 |     95% |517-526, 589-594, 598, 623-624, 628 |
 | src/dinary\_analytics/recurrence\_supply\_model.py             |       70 |        0 |    100% |           |
-| src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
+| src/dinary\_analytics/refresh.py                               |      108 |        2 |     98% |   51, 169 |
 | src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9873** |  **627** | **94%** |           |
+| **TOTAL**                                                      | **10003** |  **598** | **94%** |           |
 
 
 ## Setup coverage badge
