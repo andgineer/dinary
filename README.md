@@ -29,23 +29,26 @@ Google Sheets export and AI-assisted analysis.
   next shopping trip. Tap an item to see its payment history, and turn any expense
   into a reminder.
 
-**Try it now** on your computer. You need [Docker](https://docs.docker.com/get-started/get-docker/) and [uv](https://docs.astral.sh/uv/getting-started/installation/):
+### Try the demo
+
+On your computer, with [Docker](https://docs.docker.com/get-started/get-docker/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
 
 ```bash
 uvx dinary
 ```
 
-This is a demo. Its data stays on your computer.
+Dinary opens in your browser. Its data stays on your computer.
 
-**Install it for real** on free Oracle Cloud hosting, to use it from your phone.
-Paste this into Claude or ChatGPT (**Code** or **Codex** in the desktop app):
+### Install it for everyday use
+
+On free Oracle Cloud hosting, to use it from your phone. Let an AI agent do it: paste this into Claude or ChatGPT (**Code** or **Codex** in the desktop app):
 
 ```text
 Install dinary on Oracle Cloud for me, following
 https://andgineer.github.io/dinary/agent-install/
 ```
 
-Or [install it by hand](https://andgineer.github.io/dinary/#quick-start).
+Or [install it yourself](https://andgineer.github.io/dinary/#quick-start).
 
 [Mobile app](https://andgineer.github.io/dinary/pwa-install/) ·
 [Analytics dashboard](https://andgineer.github.io/dinary/analytics/)

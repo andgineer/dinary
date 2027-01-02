@@ -27,7 +27,10 @@ Montenegro), analyze spending with AI.
 
 ## Quick start {#quick-start}
 
-### Try it now
+There are two ways to start: try the demo on your computer, or install Dinary for
+everyday use.
+
+### 1. Try the demo
 
 On your computer, with [Docker](https://docs.docker.com/get-started/get-docker/) and
 [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
@@ -36,36 +39,36 @@ On your computer, with [Docker](https://docs.docker.com/get-started/get-docker/)
 uvx dinary
 ```
 
-This is a demo. Its data stays on your computer. [More about the demo](installation.md#try-it)
+Dinary opens in your browser. Its data stays on your computer. [More about the demo](installation.md#try-it)
 
-### Install it for real
+### 2. Install it for everyday use
 
 To use Dinary from your phone, put it on a small server of your own. It runs free on
 Oracle Cloud, and only your devices can reach it, through your private Tailscale network.
 
-=== "With an AI agent"
+#### Easiest: let an AI agent install it
 
-    Have Claude Pro or Max, or ChatGPT Plus? Open the **Code** tab of the Claude
-    desktop app, or **Codex** in the ChatGPT desktop app, and paste:
+Have Claude Pro or Max, or ChatGPT Plus? Open the **Code** tab of the Claude
+desktop app, or **Codex** in the ChatGPT desktop app, and paste:
 
-    ```text
-    Install dinary on Oracle Cloud for me, following
-    https://andgineer.github.io/dinary/agent-install/
-    ```
+```text
+Install dinary on Oracle Cloud for me, following
+https://andgineer.github.io/dinary/agent-install/
+```
 
-    The agent tells you each step only you can do — signing up for Oracle and
-    Tailscale, putting your key in a file — and does the rest.
+The agent tells you each step only you can do — signing up for Oracle and
+Tailscale, putting your key in a file — and does the rest.
 
-=== "By hand"
+#### Or install it yourself
 
-    1. Deploy the server:
-          - [Oracle Cloud Free Tier](deploy-oracle.md) — $0/month forever
-          - [Your own computer](deploy-selfhost.md) — $0 (Tailscale Funnel or Cloudflare Tunnel)
-    2. Set up HTTPS access — see the deployment guides above.
-    3. [Install the PWA](pwa-install.md) on your phone.
-    4. Optionally, [set up Google Sheets](google-sheets-setup.md) to get a row for
-       every expense in a spreadsheet.
-    5. Run `inv analytics` to talk to [your personal financial analyst](analytics.md).
+1. Deploy the server:
+      - [Oracle Cloud Free Tier](deploy-oracle.md) — $0/month forever
+      - [Your own computer](deploy-selfhost.md) — $0 (Tailscale Funnel or Cloudflare Tunnel)
+2. Set up HTTPS access — see the deployment guides above.
+3. [Install the PWA](pwa-install.md) on your phone.
+4. Optionally, [set up Google Sheets](google-sheets-setup.md) to get a row for
+   every expense in a spreadsheet.
+5. Run `inv analytics` to talk to [your personal financial analyst](analytics.md).
 
 ## What it does {#what-it-does}
 
