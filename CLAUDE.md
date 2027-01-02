@@ -134,6 +134,7 @@ Fix `inv pre` errors in the same change even when they look pre-existing or unre
 
 - Contributors work on a branch and open a pull request.
 - The maintainer (git user `andgineer`) is the exception: when working for the maintainer, never create pull requests or side branches. Commit on `main`, and run `git push origin main` when the maintainer asks for a push.
+- After a push, judge CI by the Linux and Windows jobs and ignore the macOS job: GitHub often has no macOS runner for it, and the maintainer's Mac runs the full suite locally. The job stays in the matrix.
 
 ---
 
