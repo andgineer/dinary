@@ -45,7 +45,9 @@ _lock = threading.Lock()
 _server_keys: dict[str, str] = {}
 
 
-def _local_key() -> str | None:
+def local_key() -> str | None:
+    """Return the key set on this computer, or None when it is absent or blank."""
+
     async def resolve() -> str | None:
         with contextlib.suppress(KeyError):
             return (await llmbroker.Secrets(".env").resolve(key_ref())).strip()
@@ -90,7 +92,7 @@ def _server_key() -> str:
 
 def resolve_chat_key() -> ChatKey:
     """Return the key for the next call; ask the server only when it is not known yet."""
-    local = _local_key()
+    local = local_key()
     if local:
         return ChatKey(local, KeySource.LOCAL)
     return ChatKey(_server_key(), KeySource.SERVER)
@@ -111,4 +113,4 @@ def key_label(source: KeySource) -> str:
 
 def chat_badge() -> str:
     """Name the key the next question will use, without asking the server."""
-    return key_label(KeySource.LOCAL if _local_key() else KeySource.SERVER)
+    return key_label(KeySource.LOCAL if local_key() else KeySource.SERVER)

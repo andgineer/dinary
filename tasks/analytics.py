@@ -7,6 +7,7 @@ from dotenv import dotenv_values
 from invoke import task
 
 from dinary.analytics_chat import key_ref
+from dinary_analytics.chat_key import local_key
 from dinary_analytics.paths import MCP_PORT
 from tasks.devtools.constants import LOCAL_ENV_PATH
 
@@ -38,13 +39,14 @@ def _llm_api_keys() -> dict[str, str]:
     """Resolve the chat model's key from ``.deploy/.env``, keyed by its ref.
 
     The dashboard looks the key up in its own environment by that exact ref name, so
-    the value must be exported under it unchanged. The value comes from the env
-    *file*, not the process environment.
+    the value must be exported under it unchanged. A key in the file replaces one
+    exported in the shell; without it the shell's key reaches the dashboard by itself.
     """
     ref = key_ref()
     value = dotenv_values(LOCAL_ENV_PATH).get(ref)
-    if not value:
-        print(f"No {ref} in {LOCAL_ENV_PATH} — the AI chat will ask the server for its key.")
+    if not value or not value.strip():
+        if local_key() is None:
+            print(f"No {ref} on this computer — the AI chat will ask the server for its key.")
         return {}
     return {ref: value}
 

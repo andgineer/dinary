@@ -247,6 +247,7 @@ def test_a_rejected_local_key_points_to_the_local_file(server_keys, monkeypatch,
     assert "rejected the key from this computer" in reply.text
     assert key_ref() in reply.text
     assert ".deploy/.env" in reply.text
+    assert "shell" in reply.text
     assert broker.keys == ["k1"]
     assert keys.requests == 0
 

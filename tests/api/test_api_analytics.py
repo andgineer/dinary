@@ -604,7 +604,8 @@ class TestDbSnapshot:
         finally:
             con.close()
         assert rows == [("GROQ_API_KEY", "fake-stored-key-77e1")]
-        assert storage.DB_PATH.read_bytes() == live
+        # A vacuumed live database would have lost the remains of the deleted key.
+        assert b"fake-deleted-key-31ab" in storage.DB_PATH.read_bytes()
 
     def test_db_snapshot_of_a_database_without_the_keys_table(self, client):
         con = storage.get_connection()

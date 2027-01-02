@@ -89,10 +89,10 @@ transport and tool-calling loop are shared with the server's LLM broker. The mod
 executes DuckDB queries via tool calls.
 
 **The chat's key.** A new analytics computer needs only the server address. A key set on
-this computer wins; the launcher takes it from the deploy env file. Otherwise analytics
-asks the server for the key at the first question, keeps it in memory until analytics
-closes, and never stores it. A failed request is not remembered: the next question asks
-again. When the provider rejects the server's key, analytics asks the server once more and
+this computer wins: the one in the deploy env file, or else the one exported in the shell
+that starts analytics. Otherwise analytics asks the server for the key at the first
+question, keeps it in memory until analytics closes, and never stores it. A failed request
+is not remembered: the next question asks again. When the provider rejects the server's key, analytics asks the server once more and
 repeats the question with a changed key, but only if the model has not run a tool yet,
 because a repeated tool call would change the draft twice.
 

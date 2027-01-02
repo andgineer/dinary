@@ -38,7 +38,7 @@ A new computer needs only the address of your Dinary server; the page asks for i
 
 The chat runs on one paid OpenAI model, not the free providers the receipt pipeline uses. It takes the key `OPENAI_API_KEY` from one of two places:
 
-1. **This computer** — the key in the local `.deploy/.env`. When it is there, it is always the one used.
+1. **This computer** — the key in the local `.deploy/.env`, or, if that file has none, the one exported in your shell. A key found here is always the one used.
 2. **Your server** — otherwise the chat asks the server for the key at your first question and keeps it in memory until you close the analyst. It is never saved on this computer.
 
 To give the server the key, add `OPENAI_API_KEY` to `.deploy/.env` on the computer you deploy from and run `uv run inv deploy`. The server has no login, so anyone who can open it can also read this key: keep the server on your private network.

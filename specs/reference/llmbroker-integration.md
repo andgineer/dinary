@@ -54,8 +54,8 @@ quality, the user disable) applies to the chat. A direct call has no failover: a
 or an outage of that model is reported in the chat, and the user retries. See
 [analytics-ai.md](analytics-ai.md).
 
-The provider keys in the server's database never leave it: the ledger snapshot analytics
-downloads is stripped of them.
+The ledger snapshot analytics downloads is stripped of the provider keys in the server's
+database.
 
 A provider whose key cannot be resolved is reported on the LLM screen as such, with
 the onboarding hint for that key from the curated model list the installation follows.

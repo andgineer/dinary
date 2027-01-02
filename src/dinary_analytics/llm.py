@@ -35,7 +35,8 @@ _SERVER_UNREACHABLE = (
 _KEY_REJECTED = {
     KeySource.LOCAL: (
         "**The AI model rejected the key from this computer.** Correct `{ref}` in "
-        "`.deploy/.env` and restart `inv analytics`."
+        "`.deploy/.env`, or in your shell if that file does not set it, and restart "
+        "`inv analytics`."
     ),
     KeySource.SERVER: (
         "**The AI model rejected the key from the server.** Replace `{ref}` in the server's "
