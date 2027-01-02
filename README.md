@@ -100,7 +100,7 @@
 | src/dinary/sheets/sheets.py                                    |      104 |        6 |     94% |51-52, 71, 100, 118, 201 |
 | src/dinary/version.py                                          |       37 |        0 |    100% |           |
 | src/dinary\_analytics/ai\_service.py                           |       81 |        8 |     90% |142-148, 152 |
-| src/dinary\_analytics/backup.py                                |       66 |       21 |     68% |18-19, 36-37, 54-55, 69-87, 91 |
+| src/dinary\_analytics/backup.py                                |       73 |       21 |     71% |17-18, 50-51, 66-67, 81-99, 103 |
 | src/dinary\_analytics/charts.py                                |       59 |        0 |    100% |           |
 | src/dinary\_analytics/connection.py                            |      102 |        9 |     91% |142-145, 188-189, 217-219 |
 | src/dinary\_analytics/llm.py                                   |       58 |        2 |     97% |    81, 84 |
@@ -118,9 +118,9 @@
 | src/dinary\_analytics/recurrence\_replay\_validation.py        |      217 |       11 |     95% |517-526, 589-594, 598, 623-624, 628 |
 | src/dinary\_analytics/recurrence\_supply\_model.py             |       70 |        0 |    100% |           |
 | src/dinary\_analytics/refresh.py                               |      100 |        2 |     98% |   50, 157 |
-| src/dinary\_analytics/settings.py                              |       49 |        1 |     98% |        56 |
+| src/dinary\_analytics/settings.py                              |       42 |        0 |    100% |           |
 | src/dinary\_analytics/views.py                                 |       49 |        1 |     98% |       119 |
-| **TOTAL**                                                      | **9640** |  **726** | **92%** |           |
+| **TOTAL**                                                      | **9640** |  **725** | **92%** |           |
 
 
 ## Setup coverage badge
